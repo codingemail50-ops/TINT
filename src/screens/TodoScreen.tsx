@@ -10,6 +10,7 @@ import { Colors, Spacing, BorderRadius, Typography, Fonts, TAB_BAR_CLEARANCE } f
 import { Task, getCombinedPreset, ExamType } from '../data/examPresets';
 import { StorageService, AppState } from '../utils/storage';
 import { TaskItem } from '../components/TaskItem';
+import { DurationSlider } from '../components/DurationSlider';
 import { FlameBadge } from '../components/FlameBadge';
 import { PixelFlame } from '../components/PixelFlame';
 import { Bonfire } from '../components/Bonfire';
@@ -36,146 +37,6 @@ function formatHrsMins(mins: number): string {
   if (m === 0) return `${h}h`;
   return `${h}h${m}m`;
 }
-
-// ── Duration Slider ──────────────────────────────────────────────────────────
-const PRESETS = [30, 60, 90, 120];
-const SLIDER_MIN = 15;
-const SLIDER_MAX = 180;
-const SLIDER_STEP = 15;
-
-const DurationSlider: React.FC<{ value: number; onChange: (v: number) => void }> = ({ value, onChange }) => {
-  const [trackWidth, setTrackWidth] = useState(0);
-  const pct = (value - SLIDER_MIN) / (SLIDER_MAX - SLIDER_MIN);
-
-  const label = value >= 60
-    ? `${Math.floor(value / 60)}h${value % 60 > 0 ? ` ${value % 60}m` : ''}`
-    : `${value}m`;
-
-  const handleTrackPress = (e: any) => {
-    if (trackWidth <= 0) return;
-    const x = e.nativeEvent.locationX;
-    const ratio = Math.max(0, Math.min(1, x / trackWidth));
-    const raw   = SLIDER_MIN + ratio * (SLIDER_MAX - SLIDER_MIN);
-    const snapped = Math.round(raw / SLIDER_STEP) * SLIDER_STEP;
-    onChange(Math.max(SLIDER_MIN, Math.min(SLIDER_MAX, snapped)));
-  };
-
-  return (
-    <View style={sliderSt.wrapper}>
-      <View style={sliderSt.header}>
-        <Text style={sliderSt.label}>Duration</Text>
-        <Text style={sliderSt.valueText}>{label}</Text>
-      </View>
-
-      {/* Tap-to-seek track */}
-      <TouchableOpacity
-        activeOpacity={1}
-        onPress={handleTrackPress}
-        onLayout={e => setTrackWidth(e.nativeEvent.layout.width)}
-        style={sliderSt.trackHitArea}
-      >
-        <View style={sliderSt.track}>
-          <View style={[sliderSt.fill, { width: trackWidth > 0 ? pct * trackWidth : 0 }]} />
-        </View>
-        {trackWidth > 0 && (
-          <View style={[sliderSt.thumb, {
-            left: Math.max(0, Math.min(trackWidth - 20, pct * trackWidth - 10)),
-          }]} />
-        )}
-      </TouchableOpacity>
-
-      <View style={sliderSt.controls}>
-        <TouchableOpacity
-          style={sliderSt.stepBtn}
-          onPress={() => onChange(Math.max(SLIDER_MIN, value - SLIDER_STEP))}
-        >
-          <Text style={sliderSt.stepBtnText}>− 15m</Text>
-        </TouchableOpacity>
-        <View style={sliderSt.presets}>
-          {PRESETS.map(v => (
-            <TouchableOpacity
-              key={v}
-              style={[sliderSt.preset, value === v && sliderSt.presetActive]}
-              onPress={() => onChange(v)}
-            >
-              <Text style={[sliderSt.presetText, value === v && sliderSt.presetTextActive]}>
-                {v >= 60 ? `${v / 60}h` : `${v}m`}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-        <TouchableOpacity
-          style={sliderSt.stepBtn}
-          onPress={() => onChange(Math.min(SLIDER_MAX, value + SLIDER_STEP))}
-        >
-          <Text style={sliderSt.stepBtnText}>+ 15m</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-};
-
-const sliderSt = StyleSheet.create({
-  wrapper: { marginBottom: Spacing.md },
-  header: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
-  label: { ...Typography.labelSmall, color: Colors.textSecondary },
-  valueText: { ...Typography.labelLarge, color: Colors.primary, fontFamily: Fonts.bold },
-  trackHitArea: {
-    height: 28,
-    justifyContent: 'center',
-    marginBottom: 10,
-  },
-  track: {
-    height: 5,
-    backgroundColor: Colors.border,
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  fill: {
-    height: '100%',
-    backgroundColor: Colors.primary,
-    borderRadius: 3,
-  },
-  thumb: {
-    position: 'absolute',
-    top: '50%',
-    marginTop: -10,
-    width: 20, height: 20,
-    borderRadius: 10,
-    backgroundColor: Colors.primary,
-    borderWidth: 3, borderColor: '#fff',
-    shadowColor: Colors.primary,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.6, shadowRadius: 6,
-    elevation: 4,
-  },
-  controls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  stepBtn: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 6,
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.sm,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  stepBtnText: { ...Typography.labelSmall, color: Colors.textSecondary },
-  presets: { flex: 1, flexDirection: 'row', justifyContent: 'center', gap: Spacing.xs },
-  preset: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 6,
-    borderRadius: BorderRadius.sm,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  presetActive: { backgroundColor: Colors.primaryGlow, borderColor: Colors.primary },
-  presetText: { ...Typography.labelSmall, color: Colors.textSecondary },
-  presetTextActive: { color: Colors.primary },
-});
 
 // ── Main Screen ───────────────────────────────────────────────────────────────
 interface Props {
@@ -245,10 +106,11 @@ export const TodoScreen: React.FC<Props> = ({
   const [newTaskPriority, setNewTaskPriority] = useState(false);
 
   // Edit task modal (opened from the pencil icon, see revealedTaskId below)
-  // — title, duration, priority
+  // — title, duration, repeat daily (your own tasks), priority
   const [editingTask, setEditingTask]     = useState<Task | null>(null);
   const [editTitle, setEditTitle]         = useState('');
   const [editDuration, setEditDuration]   = useState(60);
+  const [editRepeat, setEditRepeat]       = useState(false);
   const [editPriority, setEditPriority]   = useState(false);
   // Which task's pencil/cross action icons are showing right now (long
   // press reveals them; at most one task at a time).
@@ -519,7 +381,7 @@ export const TodoScreen: React.FC<Props> = ({
     buttonPress();
   };
 
-  // Pencil icon — opens the actual edit modal (title/duration/priority),
+  // Pencil icon — opens the actual edit modal (title/duration/repeat/priority),
   // now one step removed from long-press itself rather than triggered
   // directly by it.
   const handleEditTask = (id: string) => {
@@ -529,6 +391,7 @@ export const TodoScreen: React.FC<Props> = ({
     setEditingTask(task);
     setEditTitle(task.title);
     setEditDuration(task.duration);
+    setEditRepeat(!!task.repeat);
     setEditPriority(task.priority === 'high');
     buttonPress();
   };
@@ -537,7 +400,12 @@ export const TodoScreen: React.FC<Props> = ({
     if (!editingTask || !editTitle.trim()) return;
     const updated = tasks.map(t =>
       t.id === editingTask.id
-        ? { ...t, title: editTitle.trim(), duration: editDuration, priority: editPriority ? ('high' as const) : undefined }
+        ? {
+            ...t, title: editTitle.trim(), duration: editDuration,
+            // Only a task the user added can repeat; the exam's own tasks come back every day anyway.
+            repeat: t.isCustom ? editRepeat : t.repeat,
+            priority: editPriority ? ('high' as const) : undefined,
+          }
         : t
     );
     setTasks(updated);
@@ -915,6 +783,28 @@ export const TodoScreen: React.FC<Props> = ({
               maxLength={100}
             />
             <DurationSlider value={editDuration} onChange={setEditDuration} />
+            {editingTask?.isCustom ? (
+              <TouchableOpacity
+                style={styles.repeatRow}
+                onPress={() => { setEditRepeat(r => !r); buttonPress(); }}
+                activeOpacity={0.75}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.repeatLabel}>Repeat daily</Text>
+                  <Text style={styles.repeatSub}>Add this task every day automatically</Text>
+                </View>
+                <View style={[styles.toggle, editRepeat && styles.toggleOn]}>
+                  <View style={[styles.toggleThumb, editRepeat && styles.toggleThumbOn]} />
+                </View>
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.repeatRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.repeatLabel}>Repeats daily</Text>
+                  <Text style={styles.repeatSub}>This task comes back every day with your exam plan</Text>
+                </View>
+              </View>
+            )}
             <TouchableOpacity
               style={styles.repeatRow}
               onPress={() => setEditPriority(p => !p)}
