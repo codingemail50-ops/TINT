@@ -570,11 +570,17 @@ export const FocusScreen: React.FC<Props> = ({
       // Checkpoint right at the pause instant rather than waiting for the
       // next 30s tick — otherwise closing the app during a pause (which
       // clears the resumable descriptor above, by design) could shave up to
-      // 30s off what's actually credited.
+      // 30s off what's actually credited. Also sent to the leaderboard right
+      // away: the checkpoint alone only lives on this phone, so a paused
+      // session whose app was then closed showed nothing for the time already
+      // done until some later session finished.
       const elapsedSeconds = duration * 60 - remaining;
       if (elapsedSeconds > 0) {
         void upsertFocusLogEntry(sessionIdRef.current, {
           date: devNow().toDateString(), mins: elapsedSeconds / 60, timestamp: devNow().toISOString(),
+        }).then(updatedLog => {
+          setFocusLog(updatedLog);
+          if (userId) void syncFocusLog(userId, updatedLog);
         });
       }
     }

@@ -91,6 +91,9 @@ export interface LocalChallenge {
   baselineSaved: boolean;
   notificationsScheduled: boolean;
   quitDay: number | null;
+  /** When the Lock In was left (server time). Lets the leaderboard credit count
+   *  the hours held before leaving. Missing on a Lock In left before this existed. */
+  quitAtMs?: number | null;
 }
 
 // ── clock ───────────────────────────────────────────────────────────────
@@ -265,6 +268,7 @@ function toLocal(
     baselineSaved: !!priv?.baseline || !!same?.baselineSaved,
     notificationsScheduled: same?.notificationsScheduled ?? false,
     quitDay: same?.quitDay ?? null,
+    quitAtMs: same?.quitAtMs ?? null,
   };
 }
 
@@ -387,7 +391,7 @@ export async function quitChallenge(local: LocalChallenge): Promise<LocalChallen
   if (error) throw error;
   stopAppBlocking();
   await cancelChallengeNotifications();
-  const next: LocalChallenge = { ...local, status: 'quit', quitDay: dayNumber(local) };
+  const next: LocalChallenge = { ...local, status: 'quit', quitDay: dayNumber(local), quitAtMs: serverNow() };
   await saveLocalChallenge(next);
   return next;
 }

@@ -468,23 +468,36 @@ const AppNavigatorInner: React.FC = () => {
   };
   const leaveLockIn = () => setScreen('focus');
 
-  // A regular account with a 7 Day Lock In running earns leaderboard focus time
-  // (12 hours a day, see utils/lockInCredit.ts). Worked out when the app opens
-  // or comes back, when the screen changes (e.g. right after a Lock In starts)
-  // and every two minutes, and sent to the leaderboard when it grows. Accounts
-  // made through the Lock In button only earn nothing.
+  // A 7 Day Lock In earns leaderboard focus time (12 hours a day, see
+  // utils/lockInCredit.ts). Worked out when the app opens or comes back, when
+  // the screen changes (e.g. right after a Lock In starts) and every two
+  // minutes, for every signed-in account and kept on the phone. Only a regular
+  // account is on the leaderboard, so only it sends the time, whenever it
+  // grows. An account made through the Lock In button only has nothing to send
+  // yet: the time it earned is held back (creditSyncPendingRef) and sent once
+  // the account becomes a regular TINT one, so the Lock In days done before
+  // signing up for tasks (or before leaving the Lock In) are not lost.
+  const signedIn = !!appState.user;
+  const creditSyncPendingRef = useRef(false);
   useEffect(() => {
-    if (!regularAccount) return;
+    if (!signedIn) return;
     const run = async () => {
       const grew = await updateLockInCredit().catch(() => false);
+      if (!regularAccount) {
+        if (grew) creditSyncPendingRef.current = true;
+        return;
+      }
       const uid = userIdRef.current;
-      if (grew && uid) void syncFocusLog(uid, await loadFocusLog());
+      if (uid && (grew || creditSyncPendingRef.current)) {
+        creditSyncPendingRef.current = false;
+        void syncFocusLog(uid, await loadFocusLog());
+      }
     };
     void run();
     const timer = setInterval(() => void run(), 120_000);
     const sub = RNAppState.addEventListener('change', s => { if (s === 'active') void run(); });
     return () => { clearInterval(timer); sub.remove(); };
-  }, [regularAccount, screen]);
+  }, [signedIn, regularAccount, screen]);
 
   // Best-effort, quiet save of onboarding progress so far — called after
   // every remaining onboarding step (not just the last one). Before this,
@@ -635,6 +648,9 @@ const AppNavigatorInner: React.FC = () => {
   const finishOnboarding = (user: UserProfile) => {
     const cameFromChallenge = upgradingFromChallengeRef.current;
     upgradingFromChallengeRef.current = false;
+    // The Lock In time earned before this account became a regular one goes to
+    // the leaderboard as soon as it is one (see the credit effect above).
+    if (cameFromChallenge) creditSyncPendingRef.current = true;
     // Defensive, same as logout's clearing — local storage isn't namespaced
     // per-account, so without this a brand-new signup on a device someone
     // else (or a previous test account) used could silently inherit a
