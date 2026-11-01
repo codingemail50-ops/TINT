@@ -26,6 +26,7 @@
       },
       "edgeToEdgeEnabled": true,
       "package": "com.tint.focus",
+    "versionCode": 2,
       "permissions": [
         "SYSTEM_ALERT_WINDOW",
         "PACKAGE_USAGE_STATS",
