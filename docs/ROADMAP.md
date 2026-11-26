@@ -100,3 +100,22 @@ users are minors, so public profiles and data sharing need care (consent, India'
 - R2 (version 3): schedule v1 (repeating automatic sessions and reminders, no drag-and-drop calendar), widgets, motivation
   engine v1. Test in the closed test, then production.
 - Launch publicly only when blocking is reliable and the brand/marketing is ready. Staged rollout.
+
+## Progress log (updated 26 Nov 2026)
+
+All of this is committed LOCALLY on `claude/tint-etg2vi`. Nothing pushed or built yet (the owner decides the branch).
+
+- Round 1 sign-in and data safety: DONE in code. Profile load answers found / none / error (never "error = new user"); boot no
+  longer overwrites a saved profile; signed-in accounts with no profile finish setup instead of a second sign-up; names clamped.
+- Round 2 leaderboard and totals: DONE. SQL `supabase/migrations/20261126_server_side_stats.sql` HAS BEEN RUN on TINT REMASTERED
+  (Lock In credit and time zone computed on the server). App side: sync retry flag, tz sent, top 100 sorted per tab, totals include credit.
+  Verified on live data (owner's 6916.6 = 5510.9 credit + 1405.7 real focus).
+  Open product question: Lock In credit is ~80% of the owner's total (a full Lock In = 84 h). Keep, cap, or show separately?
+- Round 3: DONE. "Focus session over" notification (scheduled at the end time), plain stopwatch on the active Lock In screen,
+  shorter sign-up (opens on the goal screen; tour behind the back arrow, `SHOW_INTRO_SLIDES`; permissions asked at first Start).
+- Round 4 blocking: DONE in code, NOT tested on a phone. Watchdog alarm restarts the blocking service while a Lock In runs
+  (5 min check; if the phone refuses a background start it posts a "Lock In blocking is off, tap" notice); replay window 2 h;
+  onDestroy/onTaskRemoved ask for a quick restart; split-screen fix (an app stays "open" until its own pause event; cleared at screen-off);
+  a battery-settings tip on the Lock In screen. Needs overnight and split-screen tests on real phones.
+- Still to do: the build + phone tests, production application, trader declaration, then schedule system, widgets, motivation, monetization.
+

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal,
-  AppState as RNAppState, ActivityIndicator, BackHandler,
+  AppState as RNAppState, ActivityIndicator, BackHandler, Linking, Platform,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { captureRef } from 'react-native-view-shot';
@@ -433,6 +433,15 @@ export const ChallengeHomeScreen: React.FC<Props> = ({ onRestart, onUpgrade, onA
               <Text style={styles.warningLink}>Turn on notifications</Text>
             </TouchableOpacity>
           </View>
+        )}
+
+        {started && Platform.OS === 'android' && (
+          <TouchableOpacity onPress={() => { void Linking.openSettings().catch(() => {}); }} hitSlop={8}>
+            <Text style={cs.sub}>
+              Some phones switch blocking off after a while to save battery. If that happens, open TINT's settings,
+              choose Battery and set it to Unrestricted. <Text style={styles.warningLink}>Open settings</Text>
+            </Text>
+          </TouchableOpacity>
         )}
 
         <View style={styles.statRow}>

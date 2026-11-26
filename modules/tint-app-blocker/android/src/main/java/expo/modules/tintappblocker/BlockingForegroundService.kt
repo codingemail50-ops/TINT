@@ -81,6 +81,8 @@ class BlockingForegroundService : Service() {
     const val ACTION_NOTIF_DISMISSED = "expo.modules.tintappblocker.action.NOTIF_DISMISSED"
     // Challenge mode: bring a persisted challenge back after a reboot / kill.
     const val ACTION_RESTORE = "expo.modules.tintappblocker.action.RESTORE"
+    // Sent by the watchdog alarm (see Watchdog.kt) when the service is not running.
+    const val ACTION_WATCHDOG = "expo.modules.tintappblocker.action.WATCHDOG"
     // Challenge mode: lift blocking for a fixed number of ms, then resume.
     const val ACTION_EMERGENCY_PAUSE = "expo.modules.tintappblocker.action.EMERGENCY_PAUSE"
     const val EXTRA_CHALLENGE = "expo.modules.tintappblocker.extra.CHALLENGE"
@@ -133,7 +135,9 @@ class BlockingForegroundService : Service() {
     private const val POLL_INTERVAL_MS = 100L
     private const val LOOKBACK_MS = 10_000L
     private const val QUERY_OVERLAP_MS = 3_000L
-    private const val CHALLENGE_REPLAY_MS = 30 * 60_000L
+    // After the phone ends and restarts the service, this much history is replayed
+    // to rebuild which app is open. 30 minutes missed an app left open for longer.
+    private const val CHALLENGE_REPLAY_MS = 2 * 60 * 60_000L
     // How long the overlay holds after a blocked app was last seen in front,
     // while what's in front now is the launcher/recents switcher or system
     // UI (see transitPackages). On gesture-nav phones the recents switcher
@@ -525,6 +529,12 @@ class BlockingForegroundService : Service() {
       // right away rather than waiting on the JS round trip.
       // Challenge emergency button: stop blocking for a fixed window, then
       // the normal polling picks blocking back up on its own.
+      // The watchdog alarm found the service not running (or is just checking).
+      // Already running a challenge: nothing to do. Otherwise fall through and
+      // bring the saved challenge back, exactly like a restart after a reboot.
+      ACTION_WATCHDOG -> {
+        if (challengeMode && pollRunnable != null) return START_STICKY
+      }
       ACTION_EMERGENCY_PAUSE -> {
         val ms = intent?.getLongExtra(EXTRA_PAUSE_MS, 0L) ?: 0L
         emergencyUntilMs = System.currentTimeMillis() + ms
@@ -588,7 +598,7 @@ class BlockingForegroundService : Service() {
       return START_STICKY
     }
 
-    resumedActivities.clear()
+    tracker.clear()
     lastQueryEndMs = 0L
     lastBlockedSeenAtMs = 0L
     // After a reboot (BootReceiver) or an OS kill + restart (null intent),
@@ -597,9 +607,10 @@ class BlockingForegroundService : Service() {
     // through to the old behavior, unchanged.
     // ACTION_STOP_SESSION reaches here only when a challenge is saved but this
     // service instance is not running it.
-    val restoring = intent == null || intent.action == ACTION_RESTORE || intent.action == ACTION_STOP_SESSION
+    val restoring = intent == null || intent.action == ACTION_RESTORE || intent.action == ACTION_STOP_SESSION ||
+      intent.action == ACTION_WATCHDOG
     val restored = restoring && loadPersistedChallenge()
-    if ((intent?.action == ACTION_RESTORE || intent?.action == ACTION_STOP_SESSION) && !restored) {
+    if ((intent?.action == ACTION_RESTORE || intent?.action == ACTION_STOP_SESSION || intent?.action == ACTION_WATCHDOG) && !restored) {
       // Started with startForegroundService (BootReceiver), so Android
       // requires startForeground before stopping, or it crashes the app.
       try {
@@ -634,9 +645,21 @@ class BlockingForegroundService : Service() {
       startForeground(NOTIFICATION_ID, buildNotification())
     } catch (e: Exception) {
       // Foreground promotion can fail on some OEMs under battery-saver
-      // restrictions — fail safe rather than crash the host app.
+      // restrictions — fail safe rather than crash the host app. A running
+      // Lock In must not stay dead for good because of one refusal: the
+      // watchdog tries again in a minute and the person is told meanwhile.
+      if (hasActiveChallenge(this)) {
+        Watchdog.schedule(this, 60_000L)
+        Watchdog.showStoppedNotice(this)
+      }
       stopSelf()
       return START_NOT_STICKY
+    }
+    if (challengeMode) {
+      // Running again: the "blocking is off" notice no longer applies, and the
+      // watchdog keeps checking in case the phone ends the service again.
+      Watchdog.clearStoppedNotice(this)
+      Watchdog.schedule(this)
     }
     startPolling()
     return START_STICKY
@@ -647,10 +670,22 @@ class BlockingForegroundService : Service() {
   override fun onDestroy() {
     stopPolling()
     removeOverlay()
+    // Ended by Android or the phone's battery manager while a Lock In is still
+    // running (an explicit stop clears the saved Lock In first, so this is
+    // skipped then): ask the watchdog to bring it back in a few seconds.
+    if (hasActiveChallenge(this)) Watchdog.schedule(this, 5_000L)
     super.onDestroy()
   }
 
-  // No onTaskRemoved override — deliberately. It used to call removeOverlay()
+  // Some phones end the service together with TINT's task when it is swiped
+  // away. This only asks the watchdog to restart it soon; it deliberately does
+  // NOT touch the overlay (see the note below).
+  override fun onTaskRemoved(rootIntent: Intent?) {
+    if (hasActiveChallenge(this)) Watchdog.schedule(this, 3_000L)
+    super.onTaskRemoved(rootIntent)
+  }
+
+  // onTaskRemoved above must never call removeOverlay(). It used to call removeOverlay()
   // as a "belt-and-braces" cleanup, back when stopWithTask="true" meant the
   // whole service died with TINT's task anyway. Now that the service is
   // meant to keep blocking after TINT itself is swiped from recents (see
@@ -965,6 +1000,7 @@ class BlockingForegroundService : Service() {
 
   private fun stopBlockingAndSelf() {
     clearPersistedChallenge()
+    Watchdog.cancel(this)
     sessionExtraPackages = emptySet()
     sessionEndAtMs = 0L
     stopPolling()
@@ -979,7 +1015,18 @@ class BlockingForegroundService : Service() {
     // Screen off (or between checks) — nothing is actually visible to the
     // user right now, so skip the query and any overlay churn to save battery.
     val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
-    if (powerManager != null && !powerManager.isInteractive) return
+    if (powerManager != null && !powerManager.isInteractive) {
+      if (!screenWasOff) {
+        // Every open app pauses when the screen turns off and the visible ones
+        // log a fresh "resumed" when it comes back, so start clean: this clears
+        // any app whose pause Android never logged (see ForegroundTracker).
+        screenWasOff = true
+        tracker.clear()
+        lastQueryEndMs = System.currentTimeMillis()
+      }
+      return
+    }
+    screenWasOff = false
 
     if (blockedPackages.isEmpty() && sessionExtraPackages.isEmpty()) {
       removeOverlay()
@@ -1003,8 +1050,9 @@ class BlockingForegroundService : Service() {
       return
     }
 
-    if (lastResumedPackage == ownPackageName) returningToTintUntilMs = 0L
-    val blockedAppOpen = resumedActivities.values.any { blocked.contains(it) }
+    if (tracker.lastResumedPackage == ownPackageName) returningToTintUntilMs = 0L
+    val openBlockedPackage = tracker.firstOpenIn(blocked)
+    val blockedAppOpen = openBlockedPackage != null
 
     when {
       // Just tapped "Return to TINT" and TINT hasn't come up yet — don't
@@ -1013,7 +1061,7 @@ class BlockingForegroundService : Service() {
       }
       blockedAppOpen -> {
         lastBlockedSeenAtMs = now
-        overlayForPackage = resumedActivities.values.firstOrNull { blocked.contains(it) }
+        overlayForPackage = openBlockedPackage
         showOverlay()
       }
       // The blocked app really went away (home screen, another app):
@@ -1035,11 +1083,13 @@ class BlockingForegroundService : Service() {
   // drops the block immediately.
   //
   // Keyed by package/activity, valued by package.
-  private val resumedActivities = HashMap<String, String>()
-  private var lastResumedPackage: String? = null
+  private val tracker = ForegroundTracker()
   private var lastQueryEndMs = 0L
+  // True once a poll has seen the screen off, so the open-app list is cleared
+  // once per screen-off (see ForegroundTracker).
+  private var screenWasOff = false
 
-  // Reads new events since the last read and updates resumedActivities.
+  // Reads new events since the last read and updates the tracker.
   // Returns false only if the query itself failed.
   private fun updateForegroundState(): Boolean {
     val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return false
@@ -1062,7 +1112,6 @@ class BlockingForegroundService : Service() {
     while (events.hasNextEvent()) {
       events.getNextEvent(event)
       val pkg = event.packageName ?: continue
-      val key = pkg + "/" + (event.className ?: "")
       val isQ = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
       val resumed = if (isQ) {
         event.eventType == UsageEvents.Event.ACTIVITY_RESUMED
@@ -1077,18 +1126,12 @@ class BlockingForegroundService : Service() {
         @Suppress("DEPRECATION")
         event.eventType == UsageEvents.Event.MOVE_TO_BACKGROUND
       }
+      // No "another app resumed, so forget the rest" rule: in split screen
+      // several apps are open at once (see ForegroundTracker).
       if (resumed) {
-        // A real app (or TINT) coming to the front means anything else is
-        // no longer in front -- this also clears an entry whose pause
-        // Android never logged, so the overlay can't get stuck. The
-        // launcher/recents/system UI don't clear: that's the flick.
-        if (!transitPackages.contains(pkg)) {
-          resumedActivities.entries.removeAll { it.value != pkg }
-        }
-        resumedActivities[key] = pkg
-        lastResumedPackage = pkg
+        tracker.onResumed(pkg, event.className ?: "")
       } else if (gone) {
-        resumedActivities.remove(key)
+        tracker.onGone(pkg, event.className ?: "")
       }
     }
     lastQueryEndMs = end

@@ -33,6 +33,13 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Blocks a small set of user-selected distracting apps while a focus session or a 7 Day Lock In challenge that the user explicitly started in TINT is active. A focus session runs for its timer. A challenge runs continuously for its 7 days, so the blocks hold even when TINT is not open on screen. While running it shows a persistent notification, and for a challenge it restarts after a phone reboot or if Android stops it. It stops automatically when the timer or challenge ends, or when the user ends it." />
         </service>
+        <!-- Wakes every few minutes while a 7 Day Lock In is running and starts the
+             blocking service again if the phone ended it. An ordinary inexact
+             alarm: no exact-alarm permission. Not exported: only this app's own
+             alarm can reach it. -->
+        <receiver
+            android:name="expo.modules.tintappblocker.WatchdogReceiver"
+            android:exported="false" />
         <receiver
             android:name="expo.modules.tintappblocker.BootReceiver"
             android:exported="true">
