@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  normalizeBlocks, activeOccurrences, nextBoundaryMs, nextOccurrence, blockedApps, alertsBetween,
+  normalizeBlocks, normalizeHolidays, activeOccurrences, nextBoundaryMs, nextOccurrence, blockedApps, alertsBetween,
 } from './engine.ts';
 
 const vectors = JSON.parse(readFileSync(new URL('./schedule-vectors.json', import.meta.url), 'utf8'));
@@ -14,18 +14,21 @@ const ms = (iso: string) => Date.parse(iso);
 
 for (const group of vectors.groups.filter((g: { tz: string }) => g.tz === zone)) {
   const blocks = normalizeBlocks(group.blocks);
-  test(`${zone}: every block in the vectors is valid`, () => {
+  const holidays = normalizeHolidays(group.holidays ?? []);
+  const label = group.name ? `${zone} (${group.name})` : zone;
+  test(`${label}: every block and holiday in the vectors is valid`, () => {
     assert.equal(blocks.length, group.blocks.length);
+    assert.equal(holidays.length, (group.holidays ?? []).length);
   });
   for (const c of group.active) {
-    test(`${zone}: ${c.name}`, () => {
+    test(`${label}: ${c.name}`, () => {
       const now = ms(c.now);
-      const active = activeOccurrences(blocks, now);
+      const active = activeOccurrences(blocks, now, holidays);
       assert.deepEqual(active.map(o => o.blockId), c.activeIds, 'active blocks');
       assert.deepEqual(blockedApps(active), c.blockedApps, 'apps covered');
-      const boundary = nextBoundaryMs(blocks, now);
+      const boundary = nextBoundaryMs(blocks, now, holidays);
       assert.equal(boundary, c.nextBoundary ? ms(c.nextBoundary) : null, 'next boundary');
-      const next = nextOccurrence(blocks, now);
+      const next = nextOccurrence(blocks, now, holidays);
       if (c.nextStart) {
         assert.equal(next?.blockId, c.nextStart.blockId, 'next block');
         assert.equal(next?.startMs, ms(c.nextStart.at), 'next block start');
@@ -35,8 +38,8 @@ for (const group of vectors.groups.filter((g: { tz: string }) => g.tz === zone))
     });
   }
   for (const a of group.alerts) {
-    test(`${zone}: alerts: ${a.name}`, () => {
-      const got = alertsBetween(blocks, ms(a.from), ms(a.to), a.leadMin * 60_000)
+    test(`${label}: alerts: ${a.name}`, () => {
+      const got = alertsBetween(blocks, ms(a.from), ms(a.to), a.leadMin * 60_000, holidays)
         .map(x => ({ atMs: x.atMs, kind: x.kind, blockId: x.blockId }));
       const want = a.expect.map((x: { at: string; kind: string; blockId: string }) => ({ atMs: ms(x.at), kind: x.kind, blockId: x.blockId }));
       assert.deepEqual(got, want);

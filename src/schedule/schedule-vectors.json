@@ -59,6 +59,44 @@
       ]
     },
     {
+      "tz": "Asia/Kolkata",
+      "name": "holidays",
+      "blocks": [
+        { "id": "study", "title": "Study", "days": [1, 2, 3, 4, 5], "startMin": 540, "endMin": 660, "apps": ["instagram"], "enabled": true },
+        { "id": "night", "title": "Night", "days": [0, 1, 2, 3, 4, 5, 6], "startMin": 1320, "endMin": 60, "apps": ["youtube"], "enabled": true },
+        { "id": "special", "title": "Special", "days": [], "date": "2026-12-02", "startMin": 900, "endMin": 960, "apps": ["reddit"], "enabled": true }
+      ],
+      "holidays": [
+        { "id": "h1", "title": "Break", "startDate": "2026-12-01", "endDate": "2026-12-03" }
+      ],
+      "active": [
+        { "name": "Mon 30 Nov 09:30, the day before the break: normal", "now": "2026-11-30T09:30:00+05:30", "activeIds": ["study"], "blockedApps": ["instagram"], "nextBoundary": "2026-11-30T11:00:00+05:30", "nextStart": { "blockId": "night", "at": "2026-11-30T22:00:00+05:30" } },
+        { "name": "Mon 23:30: Night started before the break, so it still runs into it", "now": "2026-11-30T23:30:00+05:30", "activeIds": ["night"], "blockedApps": ["youtube"], "nextBoundary": "2026-12-01T01:00:00+05:30", "nextStart": { "blockId": "special", "at": "2026-12-02T15:00:00+05:30" } },
+        { "name": "Tue 1 Dec 09:30, on the break: nothing repeating runs", "now": "2026-12-01T09:30:00+05:30", "activeIds": [], "blockedApps": [], "nextBoundary": "2026-12-02T15:00:00+05:30", "nextStart": { "blockId": "special", "at": "2026-12-02T15:00:00+05:30" } },
+        { "name": "Wed 2 Dec 15:30, a one-off block still runs on a break day", "now": "2026-12-02T15:30:00+05:30", "activeIds": ["special"], "blockedApps": ["reddit"], "nextBoundary": "2026-12-02T16:00:00+05:30", "nextStart": { "blockId": "study", "at": "2026-12-04T09:00:00+05:30" } },
+        { "name": "Fri 4 Dec 00:30, Night would have started on the last break day: skipped", "now": "2026-12-04T00:30:00+05:30", "activeIds": [], "blockedApps": [], "nextBoundary": "2026-12-04T09:00:00+05:30", "nextStart": { "blockId": "study", "at": "2026-12-04T09:00:00+05:30" } },
+        { "name": "Fri 4 Dec 09:30, the break is over", "now": "2026-12-04T09:30:00+05:30", "activeIds": ["study"], "blockedApps": ["instagram"], "nextBoundary": "2026-12-04T11:00:00+05:30", "nextStart": { "blockId": "night", "at": "2026-12-04T22:00:00+05:30" } }
+      ],
+      "alerts": [
+        {
+          "name": "Alerts across a break: only what really runs",
+          "from": "2026-12-01T00:00:00+05:30", "to": "2026-12-04T12:00:00+05:30", "leadMin": 5,
+          "expect": [
+            { "at": "2026-12-01T00:55:00+05:30", "kind": "pre-end", "blockId": "night" },
+            { "at": "2026-12-01T01:00:00+05:30", "kind": "end", "blockId": "night" },
+            { "at": "2026-12-02T14:55:00+05:30", "kind": "pre-start", "blockId": "special" },
+            { "at": "2026-12-02T15:00:00+05:30", "kind": "start", "blockId": "special" },
+            { "at": "2026-12-02T15:55:00+05:30", "kind": "pre-end", "blockId": "special" },
+            { "at": "2026-12-02T16:00:00+05:30", "kind": "end", "blockId": "special" },
+            { "at": "2026-12-04T08:55:00+05:30", "kind": "pre-start", "blockId": "study" },
+            { "at": "2026-12-04T09:00:00+05:30", "kind": "start", "blockId": "study" },
+            { "at": "2026-12-04T10:55:00+05:30", "kind": "pre-end", "blockId": "study" },
+            { "at": "2026-12-04T11:00:00+05:30", "kind": "end", "blockId": "study" }
+          ]
+        }
+      ]
+    },
+    {
       "tz": "America/New_York",
       "blocks": [
         { "id": "late", "title": "Late", "days": [0, 1, 2, 3, 4, 5, 6], "startMin": 1320, "endMin": 360, "apps": ["tiktok"], "enabled": true }

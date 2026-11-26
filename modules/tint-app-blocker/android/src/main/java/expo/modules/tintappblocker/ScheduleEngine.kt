@@ -32,6 +32,10 @@ internal data class ScheduleBlock(
   val skipDates: Set<String>,
 )
 
+/** Days off: every REPEATING block whose start date falls in the range is skipped
+ *  (both dates included). One-off blocks still run. */
+internal data class DateRange(val id: String, val title: String, val startDate: String, val endDate: String)
+
 internal data class Occurrence(
   val blockId: String,
   val title: String,
@@ -91,11 +95,15 @@ internal object ScheduleEngine {
     return c.timeInMillis
   }
 
-  private fun appliesOn(b: ScheduleBlock, t: Ymd, tz: TimeZone): Boolean {
+  private fun inHoliday(key: String, holidays: List<DateRange>): Boolean =
+    holidays.any { it.startDate <= key && key <= it.endDate }
+
+  private fun appliesOn(b: ScheduleBlock, t: Ymd, tz: TimeZone, holidays: List<DateRange>): Boolean {
     if (!b.enabled) return false
     val key = t.text()
     if (b.skipDates.contains(key)) return false
     if (b.date != null) return b.date == key
+    if (inHoliday(key, holidays)) return false
     return b.days.contains(dayOfWeek(t, tz))
   }
 
@@ -106,14 +114,16 @@ internal object ScheduleEngine {
   }
 
   /** Every occurrence that overlaps [fromMs, toMs), earliest start first. */
-  fun occurrencesOverlapping(blocks: List<ScheduleBlock>, fromMs: Long, toMs: Long, tz: TimeZone = TimeZone.getDefault()): List<Occurrence> {
+  fun occurrencesOverlapping(
+    blocks: List<ScheduleBlock>, fromMs: Long, toMs: Long, tz: TimeZone = TimeZone.getDefault(), holidays: List<DateRange> = emptyList(),
+  ): List<Occurrence> {
     val out = ArrayList<Occurrence>()
     val last = ymdOf(toMs, tz)
     // A block can run up to a day, so one that started yesterday may still be on.
     var t = addDays(ymdOf(fromMs, tz), -1, tz)
     while (t.key() <= last.key()) {
       for (b in blocks) {
-        if (!appliesOn(b, t, tz)) continue
+        if (!appliesOn(b, t, tz, holidays)) continue
         val o = occurrenceOn(b, t, tz)
         if (o.endMs > fromMs && o.startMs < toMs) out.add(o)
       }
@@ -124,15 +134,19 @@ internal object ScheduleEngine {
 
   /** Blocks that are on at [nowMs], the one that started last first. A block is on
    *  from its start up to, but not including, its end. */
-  fun activeOccurrences(blocks: List<ScheduleBlock>, nowMs: Long, tz: TimeZone = TimeZone.getDefault()): List<Occurrence> =
-    occurrencesOverlapping(blocks, nowMs, nowMs + 1, tz)
+  fun activeOccurrences(
+    blocks: List<ScheduleBlock>, nowMs: Long, tz: TimeZone = TimeZone.getDefault(), holidays: List<DateRange> = emptyList(),
+  ): List<Occurrence> =
+    occurrencesOverlapping(blocks, nowMs, nowMs + 1, tz, holidays)
       .filter { it.startMs <= nowMs && nowMs < it.endMs }
       .sortedWith(compareByDescending<Occurrence> { it.startMs }.thenBy { it.blockId })
 
   /** The next moment after [nowMs] when a block starts or ends, or null. */
-  fun nextBoundaryMs(blocks: List<ScheduleBlock>, nowMs: Long, tz: TimeZone = TimeZone.getDefault(), horizonDays: Int = 8): Long? {
+  fun nextBoundaryMs(
+    blocks: List<ScheduleBlock>, nowMs: Long, tz: TimeZone = TimeZone.getDefault(), holidays: List<DateRange> = emptyList(), horizonDays: Int = 8,
+  ): Long? {
     var best: Long? = null
-    for (o in occurrencesOverlapping(blocks, nowMs, nowMs + horizonDays * DAY_MS, tz)) {
+    for (o in occurrencesOverlapping(blocks, nowMs, nowMs + horizonDays * DAY_MS, tz, holidays)) {
       for (t in longArrayOf(o.startMs, o.endMs)) {
         if (t > nowMs && (best == null || t < best)) best = t
       }
@@ -141,8 +155,10 @@ internal object ScheduleEngine {
   }
 
   /** The next block that starts after [nowMs] ("Next: Study 9:00"), or null. */
-  fun nextOccurrence(blocks: List<ScheduleBlock>, nowMs: Long, tz: TimeZone = TimeZone.getDefault(), horizonDays: Int = 8): Occurrence? =
-    occurrencesOverlapping(blocks, nowMs, nowMs + horizonDays * DAY_MS, tz).firstOrNull { it.startMs > nowMs }
+  fun nextOccurrence(
+    blocks: List<ScheduleBlock>, nowMs: Long, tz: TimeZone = TimeZone.getDefault(), holidays: List<DateRange> = emptyList(), horizonDays: Int = 8,
+  ): Occurrence? =
+    occurrencesOverlapping(blocks, nowMs, nowMs + horizonDays * DAY_MS, tz, holidays).firstOrNull { it.startMs > nowMs }
 
   /** Apps to cover for these occurrences (the union, sorted). */
   fun blockedApps(active: List<Occurrence>): List<String> = active.flatMap { it.apps }.toSortedSet().toList()
@@ -152,9 +168,10 @@ internal object ScheduleEngine {
    *  out for a block that is not longer than the lead time. */
   fun alertsBetween(
     blocks: List<ScheduleBlock>, fromMs: Long, toMs: Long, leadMs: Long = DEFAULT_LEAD_MS, tz: TimeZone = TimeZone.getDefault(),
+    holidays: List<DateRange> = emptyList(),
   ): List<ScheduleAlert> {
     val out = ArrayList<ScheduleAlert>()
-    for (o in occurrencesOverlapping(blocks, fromMs - leadMs, toMs + leadMs, tz)) {
+    for (o in occurrencesOverlapping(blocks, fromMs - leadMs, toMs + leadMs, tz, holidays)) {
       fun alert(at: Long, kind: AlertKind) = ScheduleAlert(at, kind, o.blockId, o.title, o.startMs, o.endMs)
       val candidates = ArrayList<ScheduleAlert>()
       candidates.add(alert(o.startMs - leadMs, AlertKind.PRE_START))

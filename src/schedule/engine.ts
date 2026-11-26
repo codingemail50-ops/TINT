@@ -31,6 +31,16 @@ export interface ScheduleBlock {
   skipDates?: string[];
 }
 
+/** Days off: every REPEATING block whose start date falls in the range is skipped
+ *  (both dates included). One-off blocks still run, because the person put them
+ *  there on purpose. */
+export interface DateRange {
+  id: string;
+  title: string;
+  startDate: string; // YYYY-MM-DD
+  endDate: string;   // YYYY-MM-DD, not before startDate
+}
+
 export interface Occurrence {
   blockId: string;
   title: string;
@@ -131,11 +141,38 @@ export function normalizeBlocks(raw: unknown): ScheduleBlock[] {
   return out;
 }
 
-function appliesOn(b: ScheduleBlock, t: Ymd): boolean {
+/** 0 = Sunday ... 6 = Saturday for a YYYY-MM-DD date, or null if it is not a real date. */
+export function weekdayOf(date: string): number | null {
+  const t = parseYmd(date);
+  return t ? dayOfWeek(t) : null;
+}
+
+export function normalizeHolidays(raw: unknown): DateRange[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: DateRange[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    if (typeof r.id !== 'string' || r.id.length === 0 || seen.has(r.id)) continue;
+    if (!parseYmd(r.startDate) || !parseYmd(r.endDate)) continue;
+    if ((r.startDate as string) > (r.endDate as string)) continue;
+    seen.add(r.id);
+    out.push({ id: r.id, title: typeof r.title === 'string' ? r.title : '', startDate: r.startDate as string, endDate: r.endDate as string });
+  }
+  return out;
+}
+
+function inHoliday(key: string, holidays: DateRange[]): boolean {
+  return holidays.some(h => h.startDate <= key && key <= h.endDate);
+}
+
+function appliesOn(b: ScheduleBlock, t: Ymd, holidays: DateRange[]): boolean {
   if (!b.enabled) return false;
   const key = ymdString(t);
   if (b.skipDates && b.skipDates.includes(key)) return false;
   if (b.date) return b.date === key;
+  if (inHoliday(key, holidays)) return false;
   return b.days.includes(dayOfWeek(t));
 }
 
@@ -146,13 +183,13 @@ function occurrenceOn(b: ScheduleBlock, t: Ymd): Occurrence {
 }
 
 /** Every occurrence that overlaps [fromMs, toMs), earliest start first. */
-export function occurrencesOverlapping(blocks: ScheduleBlock[], fromMs: number, toMs: number): Occurrence[] {
+export function occurrencesOverlapping(blocks: ScheduleBlock[], fromMs: number, toMs: number, holidays: DateRange[] = []): Occurrence[] {
   const out: Occurrence[] = [];
   const last = ymdOf(toMs);
   // A block can run up to a day, so one that started yesterday may still be on.
   for (let t = addDays(ymdOf(fromMs), -1); ymdString(t) <= ymdString(last); t = addDays(t, 1)) {
     for (const b of blocks) {
-      if (!appliesOn(b, t)) continue;
+      if (!appliesOn(b, t, holidays)) continue;
       const o = occurrenceOn(b, t);
       if (o.endMs > fromMs && o.startMs < toMs) out.push(o);
     }
@@ -162,16 +199,16 @@ export function occurrencesOverlapping(blocks: ScheduleBlock[], fromMs: number, 
 
 /** Blocks that are on at `nowMs`, the one that started last first. A block is
  *  on from its start up to, but not including, its end. */
-export function activeOccurrences(blocks: ScheduleBlock[], nowMs: number): Occurrence[] {
-  return occurrencesOverlapping(blocks, nowMs, nowMs + 1)
+export function activeOccurrences(blocks: ScheduleBlock[], nowMs: number, holidays: DateRange[] = []): Occurrence[] {
+  return occurrencesOverlapping(blocks, nowMs, nowMs + 1, holidays)
     .filter(o => o.startMs <= nowMs && nowMs < o.endMs)
     .sort((a, b) => b.startMs - a.startMs || a.blockId.localeCompare(b.blockId));
 }
 
 /** The next moment after `nowMs` when a block starts or ends, or null. */
-export function nextBoundaryMs(blocks: ScheduleBlock[], nowMs: number, horizonDays = 8): number | null {
+export function nextBoundaryMs(blocks: ScheduleBlock[], nowMs: number, holidays: DateRange[] = [], horizonDays = 8): number | null {
   let best: number | null = null;
-  for (const o of occurrencesOverlapping(blocks, nowMs, nowMs + horizonDays * DAY_MS)) {
+  for (const o of occurrencesOverlapping(blocks, nowMs, nowMs + horizonDays * DAY_MS, holidays)) {
     for (const t of [o.startMs, o.endMs]) {
       if (t > nowMs && (best === null || t < best)) best = t;
     }
@@ -180,8 +217,8 @@ export function nextBoundaryMs(blocks: ScheduleBlock[], nowMs: number, horizonDa
 }
 
 /** The next block that starts after `nowMs` ("Next: Study 9:00"), or null. */
-export function nextOccurrence(blocks: ScheduleBlock[], nowMs: number, horizonDays = 8): Occurrence | null {
-  const upcoming = occurrencesOverlapping(blocks, nowMs, nowMs + horizonDays * DAY_MS).filter(o => o.startMs > nowMs);
+export function nextOccurrence(blocks: ScheduleBlock[], nowMs: number, holidays: DateRange[] = [], horizonDays = 8): Occurrence | null {
+  const upcoming = occurrencesOverlapping(blocks, nowMs, nowMs + horizonDays * DAY_MS, holidays).filter(o => o.startMs > nowMs);
   return upcoming.length > 0 ? upcoming[0] : null;
 }
 
@@ -196,10 +233,10 @@ export function blockedApps(active: Occurrence[]): string[] {
  *  starts, 5 minutes before it ends, and when it ends. The "before the end"
  *  alert is left out for a block that is not longer than the lead time. */
 export function alertsBetween(
-  blocks: ScheduleBlock[], fromMs: number, toMs: number, leadMs = DEFAULT_LEAD_MS,
+  blocks: ScheduleBlock[], fromMs: number, toMs: number, leadMs = DEFAULT_LEAD_MS, holidays: DateRange[] = [],
 ): ScheduleAlert[] {
   const out: ScheduleAlert[] = [];
-  for (const o of occurrencesOverlapping(blocks, fromMs - leadMs, toMs + leadMs)) {
+  for (const o of occurrencesOverlapping(blocks, fromMs - leadMs, toMs + leadMs, holidays)) {
     const base = { blockId: o.blockId, title: o.title, startMs: o.startMs, endMs: o.endMs };
     const candidates: ScheduleAlert[] = [
       { ...base, atMs: o.startMs - leadMs, kind: 'pre-start' },
