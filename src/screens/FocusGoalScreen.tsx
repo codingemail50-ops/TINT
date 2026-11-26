@@ -68,9 +68,11 @@ export const FocusGoalScreen: React.FC<Props> = ({ initialMins = DEFAULT_MINS, o
   // Smaller phones get a smaller dial, so the app list below it keeps room.
   const dialSize = screenH >= 780 ? 220 : screenH >= 700 ? 195 : 150;
   const signUp = !onBack;
-  // Gate only where blocking can really work (a phone build). In Expo Go or the
-  // web preview there is nothing to grant, so nobody gets stuck.
-  const needsPermissions = signUp && isNativeBlockingAvailable();
+  // Sign-up no longer asks for the two blocking permissions: that moved to the
+  // first time a focus session is started (FocusScreen), where the explanation
+  // screen is still shown before Android Settings opens. Nothing here gates
+  // "Lock This In" any more.
+  const needsPermissions = false;
   const permissionsDone = overlayGranted === true && usageGranted === true;
   const canLockIn = !needsPermissions || permissionsDone;
 
@@ -179,7 +181,13 @@ export const FocusGoalScreen: React.FC<Props> = ({ initialMins = DEFAULT_MINS, o
       <View style={styles.divider} />
 
       <View style={styles.blockSection}>
-        <Text style={styles.permissionsHeading}>Needed to block distracting apps</Text>
+        {signUp ? (
+          <Text style={styles.gateHint}>
+            The first time you start a focus session, TINT explains and asks for the two permissions it needs to block apps.
+          </Text>
+        ) : null}
+        {!signUp ? <Text style={styles.permissionsHeading}>Needed to block distracting apps</Text> : null}
+        {!signUp ? (<>
         <TouchableOpacity
           style={styles.permissionRow}
           onPress={() => handlePermissionPress('overlay')}
@@ -208,9 +216,7 @@ export const FocusGoalScreen: React.FC<Props> = ({ initialMins = DEFAULT_MINS, o
             <Text style={styles.permissionAction}>Allow</Text>
           )}
         </TouchableOpacity>
-        {needsPermissions && !permissionsDone ? (
-          <Text style={styles.gateHint}>Allow both to continue.</Text>
-        ) : null}
+        </>) : null}
         {!signUp ? (
           <View style={styles.appIconsRow}>
             {blockedApps.map(id => {

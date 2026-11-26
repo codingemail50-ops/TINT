@@ -251,6 +251,12 @@ const FutureSlide: React.FC<FutureSlideProps> = ({
 const SLIDE_COUNT = 5;
 const isLastSlide = (index: number) => index === SLIDE_COUNT - 1;
 
+// Sign-up used to open on a 4-slide tour before the one screen that asks for
+// the person's goal. Now it opens straight on the goal screen; the tour is
+// still one tap away (the back arrow). Set to true to open on the tour again.
+const SHOW_INTRO_SLIDES = false;
+const FIRST_SLIDE = SHOW_INTRO_SLIDES ? 0 : SLIDE_COUNT - 1;
+
 // Short, skippable feature tour shown once on a genuinely first launch.
 // Leads with the emotional problem (not a feature pitch), gives each
 // practical piece of TINT its own short beat, then closes on an
@@ -258,7 +264,7 @@ const isLastSlide = (index: number) => index === SLIDE_COUNT - 1;
 // goal — the central idea being future-self -> today's priority -> lock in,
 // not a permanent stream of motivational quotes.
 export const WalkthroughScreen: React.FC<Props> = ({ onDone }) => {
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(FIRST_SLIDE);
   const [goalText, setGoalText] = useState('');
   const [goalDate, setGoalDate] = useState<string | null>(null);
   const [goalConfirmed, setGoalConfirmed] = useState(false);
@@ -266,6 +272,14 @@ export const WalkthroughScreen: React.FC<Props> = ({ onDone }) => {
   const [pageHeight, setPageHeight] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
   const { buttonPress } = useHaptics();
+
+  // Land on the first slide we want (the goal screen). contentOffset covers the
+  // first paint; the scrollTo covers platforms that ignore it.
+  useEffect(() => {
+    if (FIRST_SLIDE === 0) return;
+    const t = setTimeout(() => scrollRef.current?.scrollTo({ x: FIRST_SLIDE * W, animated: false }), 0);
+    return () => clearTimeout(t);
+  }, []);
 
   const goToIndex = (next: number) => {
     scrollRef.current?.scrollTo({ x: next * W, animated: true });
@@ -342,6 +356,7 @@ export const WalkthroughScreen: React.FC<Props> = ({ onDone }) => {
           pagingEnabled
           showsHorizontalScrollIndicator={false}
           scrollEnabled={!isLastSlide(index)}
+          contentOffset={{ x: FIRST_SLIDE * W, y: 0 }}
           onMomentumScrollEnd={handleMomentumEnd}
           onLayout={e => setPageHeight(e.nativeEvent.layout.height)}
           keyboardShouldPersistTaps="handled"
