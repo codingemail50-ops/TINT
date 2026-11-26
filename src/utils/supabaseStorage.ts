@@ -29,6 +29,15 @@ interface UserDataRow {
   class_twelve_stream?: string | null;
 }
 
+// The database refuses a name over 40 characters and an email over 254 (see
+// supabase/migrations/20261014_input_limits.sql). A refused save used to fail
+// silently and leave the account with no profile, so cut to fit first.
+export const MAX_NAME_LENGTH = 24; // what the Profile screen allows
+const DB_NAME_LIMIT = 40;
+export function clampName(name: string | null | undefined, max = MAX_NAME_LENGTH): string {
+  return (name ?? '').trim().slice(0, max);
+}
+
 // ── Save a brand-new user to Supabase (upsert) ───────────────────────────────
 // Called fire-and-forget right after onboarding completes, so a transient
 // network blip at that exact moment used to leave the row permanently
@@ -46,8 +55,8 @@ export async function saveNewUserToSupabase(
   try {
     const row: Partial<UserDataRow> = {
       id: userId,
-      email,
-      name: profile.name,
+      email: (email ?? '').slice(0, 254),
+      name: clampName(profile.name, DB_NAME_LIMIT),
       avatar: profile.avatar,
       exams: profile.examTypes,
       streak: 0,
@@ -86,6 +95,47 @@ export async function saveNewUserToSupabase(
   }
 }
 
+// ── Create the profile row ONLY if there is none ────────────────────────────
+// Used when the phone already has this account's data but the cloud has no
+// row. Unlike saveNewUserToSupabase (an upsert that resets streak/history and
+// is meant for brand-new signups) this never overwrites an existing row, and
+// it carries the phone's real streak, history and email up with it.
+export async function createProfileIfMissing(
+  userId: string,
+  profile: UserProfile,
+  state: AppState,
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const row: Partial<UserDataRow> = {
+      id: userId,
+      email: (profile.email ?? '').slice(0, 254),
+      name: clampName(profile.name, DB_NAME_LIMIT),
+      avatar: profile.avatar,
+      exams: profile.examTypes,
+      streak: state.streak ?? 0,
+      longest_streak: state.longestStreak ?? 0,
+      last_active_date: state.lastActiveDate ?? null,
+      total_tasks_completed: state.totalTasksCompleted ?? 0,
+      history: state.history ?? [],
+      daily_focus_goal_mins: profile.dailyFocusGoalMins,
+      future_goal_text: profile.futureGoal?.text ?? null,
+      future_goal_date: profile.futureGoal?.targetDate ?? null,
+      class_twelve_stream: profile.classTwelveStream ?? null,
+    };
+    const { error } = await supabase
+      .from('user_data')
+      .upsert(row, { onConflict: 'id', ignoreDuplicates: true });
+    if (error) {
+      console.error('[supabaseStorage] createProfileIfMissing error:', error.message);
+      return { success: false, error: error.message };
+    }
+    return { success: true };
+  } catch (err: any) {
+    console.error('[supabaseStorage] createProfileIfMissing exception:', err);
+    return { success: false, error: err?.message ?? 'Unknown error' };
+  }
+}
+
 // ── Load a user's AppState from Supabase, also cache to AsyncStorage ─────────
 // lastLoadError is set only on a genuine failure (network, RLS, etc.) — never
 // for "no such row", so callers can tell "this account really has no
@@ -93,6 +143,23 @@ export async function saveNewUserToSupabase(
 // identical (both just resolve to null) and were impossible to tell apart
 // from a release build with no visible logs.
 export let lastLoadUserError: string | null = null;
+
+// The three answers a profile load can give. "none" is ONLY a definite "this
+// account has no profile row". Everything that went wrong (network, timeout,
+// permissions, server) is "error" -- callers must never treat it like "none",
+// because that sent real returning users back through onboarding and let the
+// app overwrite their saved profile.
+export type LoadUserOutcome =
+  | { kind: 'found'; state: AppState }
+  | { kind: 'none' }
+  | { kind: 'error'; message: string };
+
+// Old-style wrapper kept for callers that only want the state or null.
+export async function loadUserFromSupabase(userId: string, resetLocalLogs = false): Promise<AppState | null> {
+  const outcome = await loadUserOutcome(userId, resetLocalLogs);
+  lastLoadUserError = outcome.kind === 'error' ? outcome.message : null;
+  return outcome.kind === 'found' ? outcome.state : null;
+}
 
 // resetLocalLogs: true for an explicit login into an (possibly different)
 // existing account — local storage isn't namespaced per-account, so
@@ -103,8 +170,7 @@ export let lastLoadUserError: string | null = null;
 // already-logged-in account" path, where local can legitimately be a
 // session or two ahead of the last successful (fire-and-forget) sync and
 // overwriting it with the older remote copy would lose real data.
-export async function loadUserFromSupabase(userId: string, resetLocalLogs = false, attempt = 1): Promise<AppState | null> {
-  lastLoadUserError = null;
+export async function loadUserOutcome(userId: string, resetLocalLogs = false, attempt = 1): Promise<LoadUserOutcome> {
   try {
     const { data, error } = await supabase
       .from('user_data')
@@ -116,7 +182,7 @@ export async function loadUserFromSupabase(userId: string, resetLocalLogs = fals
       if (error?.code === 'PGRST116') {
         // No rows found — a real, immediate answer ("this account has no
         // profile"), not a failure. Never worth retrying.
-        return null;
+        return { kind: 'none' };
       }
       // Every write in this file retries a couple of times on a transient
       // failure (saveNewUserToSupabase, syncFocusLog below) — this read
@@ -125,13 +191,12 @@ export async function loadUserFromSupabase(userId: string, resetLocalLogs = fals
       // account genuinely has none," and silently sends a real returning
       // user through onboarding again over what might be one dropped
       // request. Same retry pattern as the writes below.
-      console.error('[supabaseStorage] loadUserFromSupabase error:', error?.message);
+      console.error('[supabaseStorage] loadUserOutcome error:', error?.message);
       if (attempt < 3) {
         await new Promise(r => setTimeout(r, 1500 * attempt));
-        return loadUserFromSupabase(userId, resetLocalLogs, attempt + 1);
+        return loadUserOutcome(userId, resetLocalLogs, attempt + 1);
       }
-      lastLoadUserError = error?.message ?? 'Unknown error';
-      return null;
+      return { kind: 'error', message: error?.message ?? 'Unknown error' };
     }
 
     const row = data as UserDataRow;
@@ -182,15 +247,14 @@ export async function loadUserFromSupabase(userId: string, resetLocalLogs = fals
       await saveBestFlameMins(bestSingleDayMinutes(restoredLog));
     }
 
-    return appState;
+    return { kind: 'found', state: appState };
   } catch (err: any) {
-    console.error('[supabaseStorage] loadUserFromSupabase exception:', err);
+    console.error('[supabaseStorage] loadUserOutcome exception:', err);
     if (attempt < 3) {
       await new Promise(r => setTimeout(r, 1500 * attempt));
-      return loadUserFromSupabase(userId, resetLocalLogs, attempt + 1);
+      return loadUserOutcome(userId, resetLocalLogs, attempt + 1);
     }
-    lastLoadUserError = err?.message ?? 'Unknown error';
-    return null;
+    return { kind: 'error', message: err?.message ?? 'Unknown error' };
   }
 }
 
@@ -209,7 +273,7 @@ export async function syncAppStateToSupabase(
     };
 
     if (appState.user) {
-      updates.name = appState.user.name;
+      updates.name = clampName(appState.user.name, DB_NAME_LIMIT);
       updates.avatar = appState.user.avatar;
       updates.exams = appState.user.examTypes;
       updates.daily_focus_goal_mins = appState.user.dailyFocusGoalMins;

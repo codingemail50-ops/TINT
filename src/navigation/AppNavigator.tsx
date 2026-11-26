@@ -38,11 +38,13 @@ import { MotivationalMessage } from '../data/motivationalMessages';
 import { MotivationalPostcard } from '../components/MotivationalPostcard';
 import { SplashAnimation } from '../components/SplashAnimation';
 import {
-  loadUserFromSupabase,
+  loadUserOutcome,
   syncAppStateToSupabase,
   saveNewUserToSupabase,
+  createProfileIfMissing,
+  clampName,
   syncFocusLog,
-  lastLoadUserError,
+  type LoadUserOutcome,
 } from '../utils/supabaseStorage';
 import { tintAlert } from '../utils/dialog';
 
@@ -92,6 +94,18 @@ function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T
       () => { clearTimeout(timer); resolve(fallback); },
     );
   });
+}
+
+// Loads this account's profile and returns one of three answers (see
+// LoadUserOutcome). Running out of time is an ERROR, never "no profile" --
+// treating a slow answer as "this person is new" is what sent returning users
+// back to the avatar screen.
+async function loadProfile(userId: string, resetLocalLogs: boolean, ms: number): Promise<LoadUserOutcome> {
+  const result = await raceTimeout(loadUserOutcome(userId, resetLocalLogs), ms);
+  if (result === TIMED_OUT || result === null) {
+    return { kind: 'error', message: 'The server took too long to answer.' };
+  }
+  return result;
 }
 
 // This project has "Allow anonymous sign-ins" turned off in Supabase, so
@@ -205,6 +219,9 @@ const AppNavigatorInner: React.FC = () => {
   const draftRef = useRef<OnboardingDraft>({ avatar: 'star', examTypes: [], dailyFocusGoalMins: 60, name: '', email: '' });
   // A challenge user, already signed in, picking exams to use regular TINT.
   const upgradingFromChallengeRef = useRef(false);
+  // A signed-in account that has no profile yet: it only needs avatar + exam
+  // (no second sign-up form) before the rest of onboarding.
+  const finishingSetupRef = useRef(false);
   // The optional "Choose your avatar" pop-up, shown once after moving from the Lock In to studying.
   const [avatarPromptOpen, setAvatarPromptOpen] = useState(false);
   // Waiting for the app's own daily pop-ups (today's message, the recap) to be
@@ -292,13 +309,17 @@ const AppNavigatorInner: React.FC = () => {
             const userId = await withTimeout(ensureSession(), REMOTE_TIMEOUT_MS, null);
             userIdRef.current = userId;
             if (!userId) return;
-            const loaded = await withTimeout(loadUserFromSupabase(userId), REMOTE_TIMEOUT_MS, null);
-            if (loaded) {
-              setAppState(loaded);
-            } else {
-              // Existing local user with no cloud row yet (e.g. was offline before) — push it up now
-              void saveNewUserToSupabase(userId, '', localUser);
+            const outcome = await loadProfile(userId, false, REMOTE_TIMEOUT_MS);
+            if (outcome.kind === 'found') {
+              setAppState(outcome.state);
+            } else if (outcome.kind === 'none') {
+              // The cloud definitely has no row for this account (e.g. it was offline
+              // at signup). Create it, keeping the phone's streak, history and email,
+              // and never overwriting a row that exists.
+              void createProfileIfMissing(userId, localUser, localState);
             }
+            // outcome 'error': say nothing and write nothing. The phone's own copy
+            // keeps working, and the next launch asks again.
           })();
           return;
         }
@@ -324,13 +345,15 @@ const AppNavigatorInner: React.FC = () => {
           // brand-new-user path over a transient network hiccup.
           // loadUserFromSupabase already returns null for both cases and
           // is the one path actually exercised/trusted elsewhere.
-          const loadedResult = await raceTimeout(loadUserFromSupabase(userId), timeLeft());
-          if (loadedResult === TIMED_OUT) {
+          const outcome = await loadProfile(userId, false, timeLeft());
+          if (outcome.kind === 'error') {
+            // Could not read the account. Never send a returning person to the
+            // avatar screen for that: show "Try again" instead.
             setBootSlow(true);
             return;
           }
-          const loaded = loadedResult;
-          if (loaded) {
+          if (outcome.kind === 'found') {
+            const loaded = outcome.state;
             setAppState(loaded);
             if (isChallengeOnly(loaded.user)) {
               setBootTargetScreen('challengeHome');
@@ -340,6 +363,9 @@ const AppNavigatorInner: React.FC = () => {
             }
             return;
           }
+          // 'none': signed in, but this account has no profile. Finish its setup
+          // (avatar + exam) instead of asking for a second sign-up.
+          await prepareFinishSetup();
         }
       }
 
@@ -535,6 +561,30 @@ const AppNavigatorInner: React.FC = () => {
     });
   };
 
+  // ── Self-heal: signed in, but no profile row ──
+  // Name and email come from the sign-in itself, so nothing is asked twice.
+  const readSessionIdentity = async (): Promise<{ email: string; name: string }> => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const u = session?.user;
+      const meta = (u?.user_metadata ?? {}) as Record<string, unknown>;
+      const email = u?.email ?? '';
+      const metaName = typeof meta.full_name === 'string' ? meta.full_name
+        : typeof meta.name === 'string' ? meta.name : '';
+      return { email, name: clampName(metaName || email.split('@')[0] || 'Friend') };
+    } catch {
+      return { email: '', name: 'Friend' };
+    }
+  };
+
+  const prepareFinishSetup = async (knownEmail?: string) => {
+    const identity = await readSessionIdentity();
+    draftRef.current.email = knownEmail || identity.email;
+    draftRef.current.name = identity.name || clampName((knownEmail ?? '').split('@')[0]) || 'Friend';
+    draftRef.current.challengePath = false;
+    finishingSetupRef.current = true;
+  };
+
   // ── Onboarding flow: avatarExam -> createAccount -> walkthrough -> focusGoal ──
   const handleAvatarExamComplete = (data: { avatar: string; examTypes: ExamType[]; customExam?: CustomExam; classTwelveStream?: ClassTwelveStream }) => {
     draftRef.current.avatar = data.avatar;
@@ -544,7 +594,7 @@ const AppNavigatorInner: React.FC = () => {
     draftRef.current.challengePath = false;
     // Already signed in (finished a challenge, now wants regular TINT):
     // skip account creation and go straight to the walkthrough.
-    setScreen(upgradingFromChallengeRef.current ? 'walkthrough' : 'createAccount');
+    setScreen(upgradingFromChallengeRef.current || finishingSetupRef.current ? 'walkthrough' : 'createAccount');
   };
 
   // ── 7 Day Lock In: avatarExam -> createAccount -> challengeIntro -> challengeSetup -> challengeHome ──
@@ -621,6 +671,7 @@ const AppNavigatorInner: React.FC = () => {
     setShowTabs(false);
     setLoginShortcut(false);
     upgradingFromChallengeRef.current = false;
+    finishingSetupRef.current = false;
     draftRef.current.challengePath = false;
     setRecapData(null);
     recapCheckedRef.current = false;
@@ -648,6 +699,7 @@ const AppNavigatorInner: React.FC = () => {
   const finishOnboarding = (user: UserProfile) => {
     const cameFromChallenge = upgradingFromChallengeRef.current;
     upgradingFromChallengeRef.current = false;
+    finishingSetupRef.current = false;
     // The Lock In time earned before this account became a regular one goes to
     // the leaderboard as soon as it is one (see the credit effect above).
     if (cameFromChallenge) creditSyncPendingRef.current = true;
@@ -692,7 +744,7 @@ const AppNavigatorInner: React.FC = () => {
           if (!result.success) {
             tintAlert(
               'Your account needs one more step',
-              `Signed up, but your profile couldn't be saved yet: ${result.error ?? 'unknown error'}. You may need to sign up again once this is fixed, or check your connection.`
+              `Signed up, but your profile couldn't be saved yet: ${result.error ?? 'unknown error'}. Check your connection. TINT will try again the next time you open it.`
             );
           }
         } else if (!userIdRef.current) {
@@ -760,8 +812,10 @@ const AppNavigatorInner: React.FC = () => {
       // loadUserFromSupabase overwrite local focus/distraction logs with
       // this account's own synced history instead of leaving the stale
       // ones in place.
-      const loaded = await withTimeout(loadUserFromSupabase(userIdRef.current, true), REMOTE_TIMEOUT_MS, null);
-      if (loaded) {
+      finishingSetupRef.current = false;
+      const outcome = await loadProfile(userIdRef.current, true, REMOTE_TIMEOUT_MS);
+      if (outcome.kind === 'found') {
+        const loaded = outcome.state;
         // Same reasoning, for the active-session descriptor: if a previous
         // account on this device left a focus session running when the app
         // got killed, its stale descriptor would still be sitting in
@@ -785,42 +839,33 @@ const AppNavigatorInner: React.FC = () => {
       // itself failed" (network, RLS, a timeout) — the two used to look
       // identical from here, which is exactly why login bouncing back to
       // onboarding was impossible to diagnose without device logs.
-      if (lastLoadUserError) {
-        tintAlert('Couldn\'t log in', `Your account exists, but loading its data failed: ${lastLoadUserError}. Check your connection and try again.`);
-        return;
-      }
-      // No profile row, and this wasn't a Google sign-in (googleEmail is
-      // only ever passed from that path) -- so this is the plain email/
-      // password Log In form succeeding at authentication for an account
-      // that never actually finished signing up (e.g. signup was
-      // interrupted before its profile row got written). Silently routing
-      // that into onboarding looked identical to a real brand-new signup,
-      // with no indication anything was wrong — send them back to the
-      // login screen with a clear explanation instead. Google sign-in
-      // genuinely can be a real first-time user with no profile row yet,
-      // so that path still correctly falls through to onboarding below.
-      if (!googleEmail) {
-        tintAlert(
-          'Account not fully set up',
-          'This account was never finished signing up, so there\'s no profile to log into. Please sign up instead.'
-        );
+      if (outcome.kind === 'error') {
+        tintAlert('Couldn\'t log in', `You are signed in, but loading your data failed: ${outcome.message} Check your connection and try again.`);
         return;
       }
     }
-    // New Google account that came in through the 7 Day Lock In button:
-    // it already picked an avatar, so treat this like finishing signup
-    // instead of sending it back to the avatar/exam screen.
-    if (googleEmail && draftRef.current.challengePath) {
+    // Signed in (Google or email + password) but this account has no profile
+    // row: a brand-new Google user, or an account whose signup was cut off.
+    // Either way the login itself is valid, so finish the setup for it. It
+    // never asks them to sign up a second time (that failed with "already
+    // registered", which is what trapped people in the avatar-screen loop).
+    if (!userIdRef.current) {
+      tintAlert('Couldn\'t log in', 'We could not confirm your sign-in. Check your connection and try again.');
+      return;
+    }
+    const identity = await readSessionIdentity();
+    const email = googleEmail || identity.email;
+    // Came in through the 7 Day Lock In button: it already picked an avatar,
+    // so treat this like finishing signup.
+    if (draftRef.current.challengePath) {
       handleSignedUp({
-        name: googleEmail.split('@')[0] || 'Friend',
-        email: googleEmail,
+        name: identity.name,
+        email,
         userId: userIdRef.current ?? undefined,
       });
       return;
     }
-    // Logged in but no cloud profile row yet — run through the same
-    // onboarding a brand-new signup goes through, starting from avatar/exam.
-    if (googleEmail) draftRef.current.email = googleEmail;
+    await prepareFinishSetup(email);
     setLoginShortcut(false);
     setScreen('avatarExam');
   };
@@ -893,7 +938,7 @@ const AppNavigatorInner: React.FC = () => {
             <AvatarExamScreen
               onComplete={handleAvatarExamComplete}
               onLogin={handleLoginShortcut}
-              onChallenge={upgradingFromChallengeRef.current ? undefined : handleChallengeChosen}
+              onChallenge={upgradingFromChallengeRef.current || finishingSetupRef.current ? undefined : handleChallengeChosen}
               showLogin={!upgradingFromChallengeRef.current}
             />
           )}
