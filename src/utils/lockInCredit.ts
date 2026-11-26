@@ -48,6 +48,13 @@ export async function clearLockInCredit(): Promise<void> {
   try { await AsyncStorage.removeItem(KEY); } catch {}
 }
 
+/** All Lock In credit earned so far, in minutes. Added to the lifetime totals so
+ *  Progress, Focus and the Hall of Fame agree with each other. */
+export async function lockInCreditTotalMins(): Promise<number> {
+  const credit = await loadLockInCredit();
+  return credit.reduce((sum, e) => sum + (Number.isFinite(e.mins) ? e.mins : 0), 0);
+}
+
 /** The person's own log plus the Lock In credit (for the leaderboard only). */
 export async function withLockInCredit(log: FocusLogEntry[]): Promise<FocusLogEntry[]> {
   const credit = await loadLockInCredit();

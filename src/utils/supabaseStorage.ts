@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import { AppState, UserProfile, computeLifetimeConsistency } from './storage';
-import { FocusLogEntry, computeFocusStats, saveFocusLog, saveBestFlameMins, bestSingleDayMinutes } from './focusLog';
+import { FocusLogEntry, computeFocusStats, loadFocusLog, saveFocusLog, saveBestFlameMins, bestSingleDayMinutes } from './focusLog';
 import { withLockInCredit, splitRestoredLog } from './lockInCredit';
 import { saveDistractionLog } from './distractionLog';
 
@@ -305,6 +305,56 @@ export async function syncAppStateToSupabase(
 // work" for anyone whose connection hiccups right as a session ends. A few
 // retries with backoff, same pattern as saveNewUserToSupabase, covers the
 // common transient case.
+// The person's time zone (e.g. "Asia/Kolkata"), so the server can work out
+// "today" and "this week" on their own calendar. Needs the user_data.tz column
+// from supabase/migrations/20261126_server_side_stats.sql; until that has been
+// run, the update is retried without it so syncing keeps working.
+const TZ_SYNCED_KEY = 'tint_tz_synced';
+let tzColumnMissing = false;
+function deviceTimeZone(): string | null {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { return null; }
+}
+function isMissingTzColumn(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  return error.code === 'PGRST204' || error.code === '42703'
+    || (/\btz\b/.test(error.message ?? '') && /column/i.test(error.message ?? ''));
+}
+
+export async function syncTimezone(userId: string): Promise<void> {
+  const tz = deviceTimeZone();
+  if (!tz || tzColumnMissing) return;
+  try {
+    const stamp = `${userId}:${tz}`;
+    if ((await AsyncStorage.getItem(TZ_SYNCED_KEY)) === stamp) return;
+    const { error } = await supabase.from('user_data').update({ tz }).eq('id', userId);
+    if (error) {
+      if (isMissingTzColumn(error)) tzColumnMissing = true;
+      return;
+    }
+    await AsyncStorage.setItem(TZ_SYNCED_KEY, stamp);
+  } catch {}
+}
+
+// A focus-log sync that failed even after its retries is remembered here, so
+// it is tried again the next time the app is open instead of staying wrong on
+// everyone else's leaderboard until the next session happens to finish.
+const FOCUS_SYNC_PENDING_KEY = 'tint_focus_sync_pending';
+async function setFocusSyncPending(pending: boolean): Promise<void> {
+  try {
+    if (pending) await AsyncStorage.setItem(FOCUS_SYNC_PENDING_KEY, '1');
+    else await AsyncStorage.removeItem(FOCUS_SYNC_PENDING_KEY);
+  } catch {}
+}
+export async function isFocusSyncPending(): Promise<boolean> {
+  try { return (await AsyncStorage.getItem(FOCUS_SYNC_PENDING_KEY)) === '1'; } catch { return false; }
+}
+/** Sends the focus log again if the last sync failed. Returns true if it tried. */
+export async function retryPendingFocusSync(userId: string): Promise<boolean> {
+  if (!(await isFocusSyncPending())) return false;
+  await syncFocusLog(userId, await loadFocusLog());
+  return true;
+}
+
 export async function syncFocusLog(
   userId: string,
   ownLog: FocusLogEntry[],
@@ -319,15 +369,20 @@ export async function syncFocusLog(
     // in schema.sql) — recomputed here rather than trusted from elsewhere
     // since this is the one place the full log is already at hand.
     const stats = computeFocusStats(focusLog);
-    const { error } = await supabase
-      .from('user_data')
-      .update({
-        focus_log: focusLog,
-        focus_today_mins: stats.today,
-        focus_week_mins: stats.week,
-        focus_alltime_mins: stats.allTime,
-      })
-      .eq('id', userId);
+    const updates: Record<string, unknown> = {
+      focus_log: focusLog,
+      focus_today_mins: stats.today,
+      focus_week_mins: stats.week,
+      focus_alltime_mins: stats.allTime,
+    };
+    const tz = tzColumnMissing ? null : deviceTimeZone();
+    if (tz) updates.tz = tz;
+    let { error } = await supabase.from('user_data').update(updates).eq('id', userId);
+    if (error && tz && isMissingTzColumn(error)) {
+      tzColumnMissing = true;
+      delete updates.tz;
+      ({ error } = await supabase.from('user_data').update(updates).eq('id', userId));
+    }
 
     if (error) {
       console.error('[supabaseStorage] syncFocusLog error:', error.message);
@@ -335,13 +390,17 @@ export async function syncFocusLog(
         await new Promise(r => setTimeout(r, 1500 * attempt));
         return syncFocusLog(userId, ownLog, attempt + 1);
       }
+      await setFocusSyncPending(true);
+      return;
     }
+    await setFocusSyncPending(false);
   } catch (err) {
     console.error('[supabaseStorage] syncFocusLog exception:', err);
     if (attempt < 3) {
       await new Promise(r => setTimeout(r, 1500 * attempt));
       return syncFocusLog(userId, ownLog, attempt + 1);
     }
+    await setFocusSyncPending(true);
   }
 }
 
@@ -374,14 +433,25 @@ function toLeaderboardRow(row: UserDataRow): CloudLeaderboardRow {
   };
 }
 
-export async function loadLeaderboard(): Promise<CloudLeaderboardRow[]> {
+// The top 100 by the time the person is looking at (today, this week or all
+// time), optionally only people studying one exam. It used to be the top 100
+// by streak, so someone with a low streak but lots of hours never showed up.
+export async function loadLeaderboard(
+  period: 'today' | 'week' | 'overall' = 'overall',
+  exam?: string,
+): Promise<CloudLeaderboardRow[]> {
   try {
+    const sortColumn = period === 'today' ? 'focus_today_mins'
+      : period === 'week' ? 'focus_week_mins' : 'focus_alltime_mins';
     // leaderboard_view (see supabase/schema.sql) exposes only public-safe
     // columns — never query user_data directly here, since RLS restricts
     // that table to the owning user's own row.
-    const { data, error } = await supabase
+    let query = supabase
       .from('leaderboard_view')
-      .select('id, name, avatar, exams, streak, history, total_tasks_completed, focus_today_mins, focus_week_mins, focus_alltime_mins')
+      .select('id, name, avatar, exams, streak, history, total_tasks_completed, focus_today_mins, focus_week_mins, focus_alltime_mins');
+    if (exam) query = query.contains('exams', [exam]);
+    const { data, error } = await query
+      .order(sortColumn, { ascending: false })
       .order('streak', { ascending: false })
       .limit(100);
 

@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path } from 'react-native-svg';
 import { Colors, Spacing, BorderRadius, Typography, Fonts, TAB_BAR_CLEARANCE } from '../constants/theme';
 import { AppState } from '../utils/storage';
+import { useLockInCreditMins } from '../hooks/useLockInCreditMins';
 import { FocusLogEntry, loadFocusLog, FocusTimeframe, FocusBucket, getFocusSummary, getFocusHeatmap, computeFocusStats } from '../utils/focusLog';
 import { DistractionLogEntry, loadDistractionLog } from '../utils/distractionLog';
 import { subscribeDevClock, now as devNow } from '../utils/devClock';
@@ -344,6 +345,8 @@ export const ProductivityScreen: React.FC<Props> = ({ appState }) => {
   }), []);
 
   const summary = useMemo(() => getFocusSummary(focusLog, timeframe, distractionLog), [focusLog, distractionLog, timeframe]);
+  // 7 Day Lock In credit counts toward the lifetime total, as on the Hall of Fame.
+  const creditMins = useLockInCreditMins(focusLog);
 
   const consistencyLast7 = useMemo(() => {
     let sum = 0, count = 0;
@@ -366,7 +369,7 @@ export const ProductivityScreen: React.FC<Props> = ({ appState }) => {
   // since day one" number for motivation, not one more thing that changes
   // when you switch tabs (the All Time tab's own "Time focused" stat
   // already shows this same total, but only while that tab is selected).
-  const lifetimeMins = useMemo(() => computeFocusStats(focusLog).allTime, [focusLog]);
+  const lifetimeMins = useMemo(() => computeFocusStats(focusLog).allTime + creditMins, [focusLog, creditMins]);
 
   const categoryTime = useMemo(() => {
     if (!todayRecord) return [];
@@ -413,7 +416,7 @@ export const ProductivityScreen: React.FC<Props> = ({ appState }) => {
         <View style={styles.summaryGrid}>
           <View style={styles.statCard}>
             <Ionicons name="time-outline" size={18} color={Colors.textPrimary} />
-            <Text style={styles.statValue}>{formatHours(summary.totalMins)}</Text>
+            <Text style={styles.statValue}>{formatHours(summary.totalMins + (timeframe === 'allTime' ? creditMins : 0))}</Text>
             <Text style={styles.statLabel}>Time focused</Text>
           </View>
           <View style={styles.statCard}>

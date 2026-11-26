@@ -7,7 +7,7 @@ import { LeaderboardCard } from '../components/LeaderboardCard';
 import { LeaderboardPodium } from '../components/LeaderboardPodium';
 import { FriendsPanel } from '../components/FriendsPanel';
 import { AppState, computeLifetimeConsistency } from '../utils/storage';
-import { loadLeaderboard, loadFriendsLeaderboard, CloudLeaderboardRow } from '../utils/supabaseStorage';
+import { loadLeaderboard, loadFriendsLeaderboard, CloudLeaderboardRow, isFocusSyncPending } from '../utils/supabaseStorage';
 import { loadFocusLog, computeFocusStats } from '../utils/focusLog';
 import { withLockInCredit } from '../utils/lockInCredit';
 import { EXAM_TYPES } from '../data/examPresets';
@@ -33,9 +33,21 @@ export const LeaderboardScreen: React.FC<Props> = ({ appState, userId }) => {
   const [myFocus, setMyFocus] = useState({ today: 0, week: 0, allTime: 0 });
   const [examFilter, setExamFilter] = useState<string>(EXAM_ALL);
 
+  // Global is the top 100 for the tab being looked at (and the chosen exam),
+  // sorted on the server, so a high-hours player is never cut off by a low streak.
   useEffect(() => {
-    (scope === 'local' ? loadFriendsLeaderboard() : loadLeaderboard()).then(setRows);
-  }, [scope]);
+    let current = true;
+    const request = scope === 'local'
+      ? loadFriendsLeaderboard()
+      : loadLeaderboard(period, examFilter === EXAM_ALL ? undefined : examFilter);
+    request.then(r => { if (current) setRows(r); });
+    return () => { current = false; };
+  }, [scope, period, examFilter]);
+
+  // True while the last attempt to send this phone's focus time failed: others
+  // are still seeing the older number until the automatic retry succeeds.
+  const [syncPending, setSyncPending] = useState(false);
+  useEffect(() => { void isFocusSyncPending().then(setSyncPending); }, [rows]);
 
   useEffect(() => {
     loadFocusLog().then(async log => setMyFocus(computeFocusStats(await withLockInCredit(log))));
@@ -113,6 +125,11 @@ export const LeaderboardScreen: React.FC<Props> = ({ appState, userId }) => {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>Locked In</Text>
+        {syncPending && (
+          <Text style={styles.syncNote}>
+            Your latest focus time has not synced yet. Others still see an older number. TINT will retry on its own.
+          </Text>
+        )}
 
         <View style={styles.periodRow}>
           {PERIOD_TABS.map(tab => (
@@ -208,6 +225,8 @@ const styles = StyleSheet.create({
   scrollContent: { paddingHorizontal: Spacing.xl, paddingTop: 56, paddingBottom: TAB_BAR_CLEARANCE },
 
   title: { fontSize: 32, fontFamily: Fonts.pixel, color: Colors.textPrimary, letterSpacing: 0.5, marginBottom: Spacing.md },
+
+  syncNote: { fontSize: 12, fontFamily: Fonts.regular, color: Colors.textSecondary, marginBottom: Spacing.md },
 
   periodRow: { flexDirection: 'row', gap: Spacing.lg, marginBottom: Spacing.md },
   periodTab: { fontSize: 12, fontFamily: Fonts.semibold, color: Colors.textMuted, letterSpacing: 0.5, textTransform: 'uppercase' },

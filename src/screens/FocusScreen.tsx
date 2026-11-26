@@ -10,6 +10,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Colors, Spacing, BorderRadius, Typography, Fonts } from '../constants/theme';
 import { useHaptics } from '../hooks/useHaptics';
 import { syncFocusLog } from '../utils/supabaseStorage';
+import { useLockInCreditMins } from '../hooks/useLockInCreditMins';
 import { FocusLogEntry, loadFocusLog, computeFocusStats, subscribeFocusLog, upsertFocusLogEntry } from '../utils/focusLog';
 import { loadDistractionLog, saveDistractionLog } from '../utils/distractionLog';
 import { saveActiveSession, loadActiveSession, clearActiveSession } from '../utils/activeFocusSession';
@@ -702,6 +703,8 @@ export const FocusScreen: React.FC<Props> = ({
   };
 
   const stats = computeFocusStats(focusLog);
+  // The All-Time card includes 7 Day Lock In credit, like the Hall of Fame.
+  const lockInCreditMins = useLockInCreditMins(focusLog);
 
   // Swipe down (Spotify's full-player-to-mini-player gesture) to jump back
   // to Today while the session keeps running underneath — works for both
@@ -799,7 +802,7 @@ export const FocusScreen: React.FC<Props> = ({
                   <Text style={styles.statLabel}>This Week</Text>
                 </View>
                 <View style={styles.statCard}>
-                  <Text style={styles.statValue}>{Math.round(stats.allTime)}</Text>
+                  <Text style={styles.statValue}>{Math.round(stats.allTime + lockInCreditMins)}</Text>
                   <Text style={styles.statLabel}>All-Time</Text>
                 </View>
               </View>

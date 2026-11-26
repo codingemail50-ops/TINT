@@ -44,6 +44,8 @@ import {
   createProfileIfMissing,
   clampName,
   syncFocusLog,
+  syncTimezone,
+  retryPendingFocusSync,
   type LoadUserOutcome,
 } from '../utils/supabaseStorage';
 import { tintAlert } from '../utils/dialog';
@@ -517,7 +519,12 @@ const AppNavigatorInner: React.FC = () => {
       if (uid && (grew || creditSyncPendingRef.current)) {
         creditSyncPendingRef.current = false;
         void syncFocusLog(uid, await loadFocusLog());
+      } else if (uid) {
+        // A sync that failed earlier is tried again here (every two minutes and
+        // whenever the app comes back), so the leaderboard does not stay stale.
+        void retryPendingFocusSync(uid);
       }
+      if (uid) void syncTimezone(uid);
     };
     void run();
     const timer = setInterval(() => void run(), 120_000);
