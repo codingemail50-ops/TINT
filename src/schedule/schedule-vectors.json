@@ -1,0 +1,108 @@
+{
+  "_about": "Shared test cases for the schedule engine. The TypeScript engine (src/schedule/engine.ts) and the Kotlin engine (modules/tint-app-blocker/.../ScheduleEngine.kt) must both give exactly these answers. Times are ISO with offsets. Run: node scripts/test-schedule.mjs",
+  "groups": [
+    {
+      "tz": "Asia/Kolkata",
+      "blocks": [
+        { "id": "study", "title": "Study", "days": [1, 2, 3, 4, 5], "startMin": 540, "endMin": 660, "apps": ["instagram"], "enabled": true, "skipDates": ["2026-11-27"] },
+        { "id": "night", "title": "Night", "days": [0, 1, 2, 3, 4, 5, 6], "startMin": 1320, "endMin": 60, "apps": ["youtube"], "enabled": true },
+        { "id": "oneoff", "title": "One-off", "days": [], "date": "2026-11-28", "startMin": 840, "endMin": 900, "apps": ["reddit"], "enabled": true },
+        { "id": "off", "title": "Disabled", "days": [1], "startMin": 600, "endMin": 660, "apps": ["x"], "enabled": false },
+        { "id": "math", "title": "Math", "days": [4], "startMin": 600, "endMin": 720, "apps": ["whatsapp"], "enabled": true },
+        { "id": "quick", "title": "Quick", "days": [3], "startMin": 1000, "endMin": 1005, "apps": ["snap"], "enabled": true }
+      ],
+      "active": [
+        { "name": "Thu 09:30, only Study", "now": "2026-11-26T09:30:00+05:30", "activeIds": ["study"], "blockedApps": ["instagram"], "nextBoundary": "2026-11-26T10:00:00+05:30", "nextStart": { "blockId": "math", "at": "2026-11-26T10:00:00+05:30" } },
+        { "name": "Thu 08:59:59, nothing yet", "now": "2026-11-26T08:59:59+05:30", "activeIds": [], "blockedApps": [], "nextBoundary": "2026-11-26T09:00:00+05:30", "nextStart": { "blockId": "study", "at": "2026-11-26T09:00:00+05:30" } },
+        { "name": "Thu 09:00:00, a block is on from its start instant", "now": "2026-11-26T09:00:00+05:30", "activeIds": ["study"], "blockedApps": ["instagram"], "nextBoundary": "2026-11-26T10:00:00+05:30", "nextStart": { "blockId": "math", "at": "2026-11-26T10:00:00+05:30" } },
+        { "name": "Thu 10:30, two overlap (latest start first), apps are the union", "now": "2026-11-26T10:30:00+05:30", "activeIds": ["math", "study"], "blockedApps": ["instagram", "whatsapp"], "nextBoundary": "2026-11-26T11:00:00+05:30", "nextStart": { "blockId": "night", "at": "2026-11-26T22:00:00+05:30" } },
+        { "name": "Thu 11:00:00, Study ends exactly now (end is not included)", "now": "2026-11-26T11:00:00+05:30", "activeIds": ["math"], "blockedApps": ["whatsapp"], "nextBoundary": "2026-11-26T12:00:00+05:30", "nextStart": { "blockId": "night", "at": "2026-11-26T22:00:00+05:30" } },
+        { "name": "Thu 12:00, gap in the day", "now": "2026-11-26T12:00:00+05:30", "activeIds": [], "blockedApps": [], "nextBoundary": "2026-11-26T22:00:00+05:30", "nextStart": { "blockId": "night", "at": "2026-11-26T22:00:00+05:30" } },
+        { "name": "Thu 23:30, Night is on (started 22:00)", "now": "2026-11-26T23:30:00+05:30", "activeIds": ["night"], "blockedApps": ["youtube"], "nextBoundary": "2026-11-27T01:00:00+05:30", "nextStart": { "blockId": "night", "at": "2026-11-27T22:00:00+05:30" } },
+        { "name": "Fri 00:30, Night started yesterday and crosses midnight", "now": "2026-11-27T00:30:00+05:30", "activeIds": ["night"], "blockedApps": ["youtube"], "nextBoundary": "2026-11-27T01:00:00+05:30", "nextStart": { "blockId": "night", "at": "2026-11-27T22:00:00+05:30" } },
+        { "name": "Fri 09:30, Study is skipped on 2026-11-27", "now": "2026-11-27T09:30:00+05:30", "activeIds": [], "blockedApps": [], "nextBoundary": "2026-11-27T22:00:00+05:30", "nextStart": { "blockId": "night", "at": "2026-11-27T22:00:00+05:30" } },
+        { "name": "Sat 14:30, a one-off block on its date", "now": "2026-11-28T14:30:00+05:30", "activeIds": ["oneoff"], "blockedApps": ["reddit"], "nextBoundary": "2026-11-28T15:00:00+05:30", "nextStart": { "blockId": "night", "at": "2026-11-28T22:00:00+05:30" } },
+        { "name": "Sun 10:00, Study does not run at weekends", "now": "2026-11-29T10:00:00+05:30", "activeIds": [], "blockedApps": [], "nextBoundary": "2026-11-29T22:00:00+05:30", "nextStart": { "blockId": "night", "at": "2026-11-29T22:00:00+05:30" } },
+        { "name": "Mon 09:00, a disabled block is ignored", "now": "2026-11-30T09:00:00+05:30", "activeIds": ["study"], "blockedApps": ["instagram"], "nextBoundary": "2026-11-30T11:00:00+05:30", "nextStart": { "blockId": "night", "at": "2026-11-30T22:00:00+05:30" } }
+      ],
+      "alerts": [
+        {
+          "name": "Thu morning: two overlapping blocks, 5 minute lead",
+          "from": "2026-11-26T08:00:00+05:30", "to": "2026-11-26T12:30:00+05:30", "leadMin": 5,
+          "expect": [
+            { "at": "2026-11-26T08:55:00+05:30", "kind": "pre-start", "blockId": "study" },
+            { "at": "2026-11-26T09:00:00+05:30", "kind": "start", "blockId": "study" },
+            { "at": "2026-11-26T09:55:00+05:30", "kind": "pre-start", "blockId": "math" },
+            { "at": "2026-11-26T10:00:00+05:30", "kind": "start", "blockId": "math" },
+            { "at": "2026-11-26T10:55:00+05:30", "kind": "pre-end", "blockId": "study" },
+            { "at": "2026-11-26T11:00:00+05:30", "kind": "end", "blockId": "study" },
+            { "at": "2026-11-26T11:55:00+05:30", "kind": "pre-end", "blockId": "math" },
+            { "at": "2026-11-26T12:00:00+05:30", "kind": "end", "blockId": "math" }
+          ]
+        },
+        {
+          "name": "A 5 minute block has no 'before the end' alert",
+          "from": "2026-12-02T16:00:00+05:30", "to": "2026-12-02T17:00:00+05:30", "leadMin": 5,
+          "expect": [
+            { "at": "2026-12-02T16:35:00+05:30", "kind": "pre-start", "blockId": "quick" },
+            { "at": "2026-12-02T16:40:00+05:30", "kind": "start", "blockId": "quick" },
+            { "at": "2026-12-02T16:45:00+05:30", "kind": "end", "blockId": "quick" }
+          ]
+        },
+        {
+          "name": "A window that starts after the start alert does not repeat it",
+          "from": "2026-11-26T09:00:00+05:30", "to": "2026-11-26T09:56:00+05:30", "leadMin": 5,
+          "expect": [
+            { "at": "2026-11-26T09:55:00+05:30", "kind": "pre-start", "blockId": "math" }
+          ]
+        }
+      ]
+    },
+    {
+      "tz": "America/New_York",
+      "blocks": [
+        { "id": "late", "title": "Late", "days": [0, 1, 2, 3, 4, 5, 6], "startMin": 1320, "endMin": 360, "apps": ["tiktok"], "enabled": true }
+      ],
+      "active": [
+        { "name": "Clocks go back 2026-11-01: the block ends at 06:00 EST (9 hours long)", "now": "2026-11-01T05:30:00-05:00", "activeIds": ["late"], "blockedApps": ["tiktok"], "nextBoundary": "2026-11-01T06:00:00-05:00", "nextStart": { "blockId": "late", "at": "2026-11-01T22:00:00-05:00" } },
+        { "name": "After the block on the clock-change day", "now": "2026-11-01T06:00:00-05:00", "activeIds": [], "blockedApps": [], "nextBoundary": "2026-11-01T22:00:00-05:00", "nextStart": { "blockId": "late", "at": "2026-11-01T22:00:00-05:00" } },
+        { "name": "Evening before the change, boundary lands after the shift", "now": "2026-10-31T23:00:00-04:00", "activeIds": ["late"], "blockedApps": ["tiktok"], "nextBoundary": "2026-11-01T06:00:00-05:00", "nextStart": { "blockId": "late", "at": "2026-11-01T22:00:00-05:00" } },
+        { "name": "First 01:30 (EDT) on the clock-change night is still inside", "now": "2026-11-01T01:30:00-04:00", "activeIds": ["late"], "blockedApps": ["tiktok"], "nextBoundary": "2026-11-01T06:00:00-05:00", "nextStart": { "blockId": "late", "at": "2026-11-01T22:00:00-05:00" } },
+        { "name": "Clocks go forward 2026-03-08: the block ends at 06:00 EDT (7 hours long)", "now": "2026-03-08T05:59:00-04:00", "activeIds": ["late"], "blockedApps": ["tiktok"], "nextBoundary": "2026-03-08T06:00:00-04:00", "nextStart": { "blockId": "late", "at": "2026-03-08T22:00:00-04:00" } },
+        { "name": "Just after the block on the spring change day", "now": "2026-03-08T06:00:00-04:00", "activeIds": [], "blockedApps": [], "nextBoundary": "2026-03-08T22:00:00-04:00", "nextStart": { "blockId": "late", "at": "2026-03-08T22:00:00-04:00" } },
+        { "name": "03:30 EDT on the spring change day is inside", "now": "2026-03-08T03:30:00-04:00", "activeIds": ["late"], "blockedApps": ["tiktok"], "nextBoundary": "2026-03-08T06:00:00-04:00", "nextStart": { "blockId": "late", "at": "2026-03-08T22:00:00-04:00" } }
+      ],
+      "alerts": []
+    },
+    {
+      "tz": "UTC",
+      "blocks": [
+        { "id": "w", "title": "W", "days": [1, 2, 3, 4, 5], "startMin": 480, "endMin": 540, "apps": ["a"], "enabled": true },
+        { "id": "allday", "title": "All day", "days": [], "date": "2026-12-31", "startMin": 0, "endMin": 1440, "apps": ["b"], "enabled": true }
+      ],
+      "active": [
+        { "name": "A whole-day block is on at its first second", "now": "2026-12-31T00:00:00Z", "activeIds": ["allday"], "blockedApps": ["b"], "nextBoundary": "2026-12-31T08:00:00Z", "nextStart": { "blockId": "w", "at": "2026-12-31T08:00:00Z" } },
+        { "name": "...and its last second", "now": "2026-12-31T23:59:59Z", "activeIds": ["allday"], "blockedApps": ["b"], "nextBoundary": "2027-01-01T00:00:00Z", "nextStart": { "blockId": "w", "at": "2027-01-01T08:00:00Z" } },
+        { "name": "...and is over at midnight", "now": "2027-01-01T00:00:00Z", "activeIds": [], "blockedApps": [], "nextBoundary": "2027-01-01T08:00:00Z", "nextStart": { "blockId": "w", "at": "2027-01-01T08:00:00Z" } },
+        { "name": "Two on at once, unions the apps", "now": "2026-12-31T08:30:00Z", "activeIds": ["w", "allday"], "blockedApps": ["a", "b"], "nextBoundary": "2026-12-31T09:00:00Z", "nextStart": { "blockId": "w", "at": "2027-01-01T08:00:00Z" } }
+      ],
+      "alerts": []
+    }
+  ],
+  "normalize": {
+    "input": [
+      { "id": "ok", "startMin": 0, "endMin": 30, "days": [1, 1, 9, "x"], "apps": ["a", 5, ""], "title": 7 },
+      { "id": "", "startMin": 0, "endMin": 30 },
+      { "id": "zero", "startMin": 600, "endMin": 600 },
+      { "id": "late-end", "startMin": 10, "endMin": 1441 },
+      { "id": "bad-date", "startMin": 1, "endMin": 2, "date": "2026-02-30" },
+      null,
+      "text",
+      { "id": "ok", "startMin": 5, "endMin": 6 },
+      { "id": "two", "startMin": 1439, "endMin": 1440, "enabled": "yes", "skipDates": ["2026-01-02", "nope"] }
+    ],
+    "expectIds": ["ok", "two"],
+    "expectOk": { "days": [1], "apps": ["a"], "title": "", "enabled": true },
+    "expectTwo": { "enabled": false, "skipDates": ["2026-01-02"] }
+  }
+}
