@@ -119,3 +119,13 @@ All of this is committed LOCALLY on `claude/tint-etg2vi`. Nothing pushed or buil
   a battery-settings tip on the Lock In screen. Needs overnight and split-screen tests on real phones.
 - Still to do: the build + phone tests, production application, trader declaration, then schedule system, widgets, motivation, monetization.
 
+## Final release scope (owner's decision, 26 Nov 2026)
+
+The release after the test build has ONLY these, nothing more. Details: docs/SCHEDULE_AND_WIDGETS_DESIGN.md.
+1. Schedule system, fully automatic (no tapping), blended with tasks, timer runs inside a block.
+2. Laptop version (Windows + Mac); blocking there = Chrome/Edge extension for websites (a web page cannot block apps).
+3. Visible alarms/notifications when a task/block is over, plus 5 minutes before start and end.
+4. Widgets: exam countdown (most important), start focus session, timer, hours heat map.
+Owner's own work: motivation system, design polish, mascot, calendar UI research, distribution/marketing.
+Backend first, then the owner's UI on top.
+
