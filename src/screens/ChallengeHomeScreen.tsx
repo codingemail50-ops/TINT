@@ -26,6 +26,7 @@ import { useHaptics } from '../hooks/useHaptics';
 import { confirmDeleteAccount, openPrivacyPolicy } from '../utils/accountDeletion';
 import { ConfirmDialog, DialogConfig } from '../components/ConfirmDialog';
 import { notificationsAllowed, askForNotifications } from '../utils/notificationAccess';
+import { LockInStopwatch } from '../components/LockInStopwatch';
 
 interface Props {
   /** No challenge on this account, or they chose to go again. */
@@ -461,6 +462,8 @@ export const ChallengeHomeScreen: React.FC<Props> = ({ onRestart, onUpgrade, onA
             })}
           </View>
         )}
+
+        {started && <LockInStopwatch />}
 
         <Text style={cs.sub}>Blocked: {blockedPkgs.map(appLabel).join(', ') || 'nothing'}</Text>
 

@@ -16,6 +16,8 @@ import { PRIVACY_POLICY_URL, ACCOUNT_DELETION_URL } from '../constants/links';
 import { BLOCKED_APPS_STORAGE_KEY } from '../data/blockableApps';
 import { clearPermissionConsent } from './permissionConsent';
 import { clearLockInCredit } from './lockInCredit';
+import { clearStopwatch } from './stopwatch';
+import { cancelSessionEndNotification } from './sessionNotifications';
 import { tintAlert } from './dialog';
 
 // Whatever else TINT saved under its own names (last-shown dates, wording
@@ -42,6 +44,8 @@ export async function clearLeftoversOnLogout(): Promise<void> {
     AsyncStorage.removeItem(BLOCKED_APPS_STORAGE_KEY).catch(() => {}),
     clearPermissionConsent(),
     clearLockInCredit(),
+    clearStopwatch(),
+    cancelSessionEndNotification(),
   ]).catch(() => {});
 }
 

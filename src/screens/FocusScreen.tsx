@@ -25,7 +25,9 @@ import {
   subscribeFocusNotificationAction, BlockingPermission,
 } from '../utils/appBlocking';
 import { BLOCKABLE_APPS, DEFAULT_BLOCKED_APPS, BLOCKED_APPS_STORAGE_KEY, packageNamesFor } from '../data/blockableApps';
-import { ensureNotificationPermission, notifySessionComplete } from '../utils/sessionNotifications';
+import {
+  ensureNotificationPermission, notifySessionComplete, scheduleSessionEndNotification, cancelSessionEndNotification,
+} from '../utils/sessionNotifications';
 import { usePermissionConsentGate } from '../components/PermissionDisclosure';
 import { lockInDay, LOCK_IN_ON_MESSAGE } from '../utils/challenge';
 import { useLockInRunning } from '../hooks/useLockInRunning';
@@ -237,6 +239,8 @@ export const FocusScreen: React.FC<Props> = ({
     // in-app "Session Complete" screen this same call is about to show.
     if (RNAppState.currentState !== 'active') {
       void notifySessionComplete(completedDurationMins);
+    } else {
+      void cancelSessionEndNotification();
     }
 
     const distractedMins = distractedSecondsRef.current / 60;
@@ -321,6 +325,7 @@ export const FocusScreen: React.FC<Props> = ({
           // for whatever's left of this session (e.g. app was force-closed
           // and reopened mid-session).
           startAppBlocking(packageNamesFor(blockedIds), plannedEnd, saved.title, saved.durationMins);
+          void scheduleSessionEndNotification(plannedEnd, saved.durationMins);
         }
         return;
       }
@@ -337,6 +342,7 @@ export const FocusScreen: React.FC<Props> = ({
         });
         startAppBlocking(packageNamesFor(blockedIds), endTimeRef.current, externalTask.title, externalTask.durationMins);
         void ensureNotificationPermission();
+        void scheduleSessionEndNotification(endTimeRef.current, externalTask.durationMins);
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -463,6 +469,7 @@ export const FocusScreen: React.FC<Props> = ({
     await clearActiveSession();
     // Session left or ended early. Never ends a running 7 Day Lock In.
     stopSessionBlocking();
+    void cancelSessionEndNotification();
 
     if (mode === 'early') {
       const distractedMins = distractedSecondsRef.current / 60;
@@ -527,6 +534,7 @@ export const FocusScreen: React.FC<Props> = ({
       void saveActiveSession({ source: sessionSource, startedAtMs, durationMins: duration, title: 'Focus Session' });
       startAppBlocking(packageNamesFor(blockedApps), endTimeRef.current, 'Focus Session', duration);
       void ensureNotificationPermission();
+      void scheduleSessionEndNotification(endTimeRef.current, duration);
       blobEnterAnim.setValue(0);
       Animated.timing(blobEnterAnim, { toValue: 1, duration: 320, useNativeDriver: true }).start();
     });
@@ -559,6 +567,7 @@ export const FocusScreen: React.FC<Props> = ({
         taskId: externalTask?.id,
       });
       setBlockingPaused(false, endTimeRef.current);
+      void scheduleSessionEndNotification(endTimeRef.current, duration);
     } else {
       const remaining = Math.max(0, Math.round((endTimeRef.current - Date.now()) / 1000));
       setTimeLeft(remaining);
@@ -568,6 +577,7 @@ export const FocusScreen: React.FC<Props> = ({
       // auto-resume a session that was deliberately paused.
       void clearActiveSession();
       setBlockingPaused(true, endTimeRef.current);
+      void cancelSessionEndNotification();
       // Checkpoint right at the pause instant rather than waiting for the
       // next 30s tick — otherwise closing the app during a pause (which
       // clears the resumable descriptor above, by design) could shave up to
