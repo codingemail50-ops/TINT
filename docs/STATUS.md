@@ -42,3 +42,10 @@ Done: desktop layout, installable, all app fixes merged in.
 9. Test on Windows and Mac.
 Not now: Safari, Firefox, blocking desktop apps.
 
+## Web + blocker: how they connect (decided 27 Nov)
+- The blocker is a separate browser extension. A website cannot block other sites by itself, and cannot install or embed an extension.
+- Two-step for the person: (1) install the extension once, from a button on the website (the browser shows its own "Add TINT Blocker" permission box);
+  (2) after that the website controls it: start a focus session or schedule on the site and the extension blocks by itself, no extra clicks.
+- To get a link to try: host the web page (needs the owner's hosting pick), put the zip on it for now; later publish the extension as UNLISTED on the Chrome Web Store (US$5 once) for a clean install link.
+- I build next: the connection between the website and the extension (needs the final web address).
+
