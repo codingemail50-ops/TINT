@@ -55,3 +55,9 @@ Not now: Safari, Firefox, blocking desktop apps.
 - Tested: real Chromium (37 checks) and Mozilla's add-on checker (0 errors). NOT tested in a real Firefox, Brave or Opera.
 - Owner's part: open the store accounts (Chrome US$5, Firefox free, Opera free). Hosting pick still needed for the website link.
 
+## Blocker page for users (27 Nov)
+- Built (web branch): one HTML page = one-time setup (add extension, optional private windows) + blocking controls. File: dist/website/blocker.html (built by scripts/build-extension.mjs).
+- It finds the extension by itself and shows "Setup complete" when done. Without the extension it works as a preview.
+- To go live: host the page, then rebuild with --site=<your address> and the store links. Needs the owner's hosting pick.
+- To try it now: load the extension (Developer mode), click the flame, "Open the full page".
+
