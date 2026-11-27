@@ -62,7 +62,12 @@ export interface ScheduleAlert {
 }
 
 const DAY_MS = 86_400_000;
-export const DEFAULT_LEAD_MS = 5 * 60_000;
+/** How long before a block starts / ends its reminder goes out. */
+export interface AlertLeads {
+  preStartMs: number;
+  preEndMs: number;
+}
+export const DEFAULT_LEADS: AlertLeads = { preStartMs: 10 * 60_000, preEndMs: 5 * 60_000 };
 
 interface Ymd { y: number; m: number; d: number } // m is 1..12
 
@@ -229,20 +234,22 @@ export function blockedApps(active: Occurrence[]): string[] {
   return Array.from(set).sort();
 }
 
-/** Alerts due in (fromMs, toMs]: 5 minutes before a block starts, when it
- *  starts, 5 minutes before it ends, and when it ends. The "before the end"
- *  alert is left out for a block that is not longer than the lead time. */
+/** Alerts due in (fromMs, toMs]: `preStartMs` before a block starts (10 minutes by
+ *  default), when it starts, `preEndMs` before it ends (5 minutes by default), and
+ *  when it ends. The "before the end" alert is left out for a block that is not
+ *  longer than its lead time. */
 export function alertsBetween(
-  blocks: ScheduleBlock[], fromMs: number, toMs: number, leadMs = DEFAULT_LEAD_MS, holidays: DateRange[] = [],
+  blocks: ScheduleBlock[], fromMs: number, toMs: number, leads: AlertLeads = DEFAULT_LEADS, holidays: DateRange[] = [],
 ): ScheduleAlert[] {
   const out: ScheduleAlert[] = [];
-  for (const o of occurrencesOverlapping(blocks, fromMs - leadMs, toMs + leadMs, holidays)) {
+  const pad = Math.max(leads.preStartMs, leads.preEndMs);
+  for (const o of occurrencesOverlapping(blocks, fromMs - pad, toMs + pad, holidays)) {
     const base = { blockId: o.blockId, title: o.title, startMs: o.startMs, endMs: o.endMs };
     const candidates: ScheduleAlert[] = [
-      { ...base, atMs: o.startMs - leadMs, kind: 'pre-start' },
+      { ...base, atMs: o.startMs - leads.preStartMs, kind: 'pre-start' },
       { ...base, atMs: o.startMs, kind: 'start' },
     ];
-    if (o.endMs - o.startMs > leadMs) candidates.push({ ...base, atMs: o.endMs - leadMs, kind: 'pre-end' });
+    if (o.endMs - o.startMs > leads.preEndMs) candidates.push({ ...base, atMs: o.endMs - leads.preEndMs, kind: 'pre-end' });
     candidates.push({ ...base, atMs: o.endMs, kind: 'end' });
     for (const c of candidates) if (c.atMs > fromMs && c.atMs <= toMs) out.push(c);
   }

@@ -1,55 +1,29 @@
-// Local (device-only) "Focus session over" notification — no push infra, no
-// server involvement. It is SCHEDULED for the session's end time when the
-// session starts (and re-scheduled on resume, cancelled on pause or early
-// end), so it still arrives when Android has frozen or killed the app. If the
-// app is in the foreground at that moment the in-app "Session Complete"
-// screen covers it and the system notification stays hidden.
-// expo-notifications is an official Expo SDK package (unlike the Google
-// Sign-In package) and is safe to import statically: it degrades itself
-// gracefully on web/Expo Go rather than throwing at import time.
+// The "Focus session over" alert. It is SCHEDULED for the session's end time when the
+// session starts (and re-scheduled on resume, cancelled on pause or early end), so it
+// still arrives when Android has frozen or killed the app. It is a loud "Study alerts"
+// notification and is shown even while the app is open. When the app itself notices
+// the end while it is in the background it sends the same alert straight away, unless
+// the scheduled one has already been shown (no duplicate).
+//
+// The words, including "Today: 1h 20m of 2h, 40 min to go", come from
+// src/schedule/alertPlan.ts.
 
-import { Platform, AppState as RNAppState } from 'react-native';
+import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import { sessionOverText, type Progress } from '../schedule/alertPlan';
+import { CHANNEL_ALERTS, setupAlerts, postAlertNow } from './alerts';
 
 const END_ID = 'tint-session-end';
 let endScheduled = false;
-
-function endContent(durationMins: number) {
-  const mins = Math.max(1, Math.round(durationMins));
-  return {
-    title: 'Focus session over',
-    body: `${mins} minute${mins === 1 ? '' : 's'} of focus done. Start another or take a break.`,
-    sound: true,
-  };
-}
-
-let handlerConfigured = false;
-function ensureHandler() {
-  if (handlerConfigured) return;
-  handlerConfigured = true;
-  Notifications.setNotificationHandler({
-    handleNotification: async (notification) => {
-      // The end-of-session notice is pointless while the person is looking at
-      // the app's own "Session Complete" screen.
-      const hide = notification.request.identifier === END_ID && RNAppState.currentState === 'active';
-      return {
-        shouldShowBanner: !hide,
-        shouldShowList: !hide,
-        shouldPlaySound: false,
-        shouldSetBadge: false,
-      };
-    },
-  });
-}
 
 let permissionRequested = false;
 
 /** Requests notification permission once per app run — call on first
  *  focus-session start (not app launch), so the OS prompt appears with
- *  clear context for why TINT wants it. */
+ *  clear context for why TINT wants it. Also sets up the alert channels. */
 export async function ensureNotificationPermission(): Promise<void> {
   if (Platform.OS === 'web') return;
-  ensureHandler();
+  await setupAlerts();
   if (permissionRequested) return;
   permissionRequested = true;
   try {
@@ -63,20 +37,22 @@ export async function ensureNotificationPermission(): Promise<void> {
   }
 }
 
-/** Schedules "Focus session over" for the moment the timer ends. Replaces any
- *  earlier one. Call on start, on resume and when a running session is picked
- *  up again after the app was closed. */
-export async function scheduleSessionEndNotification(endAtMs: number, durationMins: number): Promise<void> {
+/** Schedules "Focus session over" for the moment the timer ends. Replaces any earlier
+ *  one. `progress` is what today's total will be once this session is done. */
+export async function scheduleSessionEndNotification(
+  endAtMs: number, durationMins: number, progress?: Progress | null,
+): Promise<void> {
   if (Platform.OS === 'web') return;
   endScheduled = false;
   try {
-    ensureHandler();
+    await setupAlerts();
     await Notifications.cancelScheduledNotificationAsync(END_ID).catch(() => {});
     if (endAtMs <= Date.now() + 1000) return;
+    const text = sessionOverText(durationMins, progress);
     await Notifications.scheduleNotificationAsync({
       identifier: END_ID,
-      content: endContent(durationMins),
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(endAtMs) },
+      content: { title: text.title, body: text.body, sound: true, data: { target: 'focus', quiet: false } },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(endAtMs), channelId: CHANNEL_ALERTS },
     });
     endScheduled = true;
   } catch {
@@ -84,7 +60,7 @@ export async function scheduleSessionEndNotification(endAtMs: number, durationMi
   }
 }
 
-/** Call on pause, early end and when the session finishes in the foreground. */
+/** Call on pause, early end and when the session finishes. */
 export async function cancelSessionEndNotification(): Promise<void> {
   if (Platform.OS === 'web') return;
   endScheduled = false;
@@ -94,7 +70,7 @@ export async function cancelSessionEndNotification(): Promise<void> {
 /** Called when the app notices a session finished while it was backgrounded.
  *  If the scheduled notification is still waiting it is replaced by an
  *  immediate one; if it already fired, nothing more is sent (no duplicate). */
-export async function notifySessionComplete(durationMins: number): Promise<void> {
+export async function notifySessionComplete(durationMins: number, progress?: Progress | null): Promise<void> {
   if (Platform.OS === 'web') return;
   try {
     const pending = (await Notifications.getAllScheduledNotificationsAsync()).some(n => n.identifier === END_ID);
@@ -104,10 +80,7 @@ export async function notifySessionComplete(durationMins: number): Promise<void>
       endScheduled = false;
       return; // already shown at the end time
     }
-    await Notifications.scheduleNotificationAsync({
-      content: endContent(durationMins),
-      trigger: null,
-    });
+    await postAlertNow(sessionOverText(durationMins, progress), { channelId: CHANNEL_ALERTS, target: 'focus' });
   } catch {
     // Best-effort — never let a notification failure affect session logging.
   }

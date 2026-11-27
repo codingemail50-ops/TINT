@@ -40,17 +40,24 @@ round 4 keeps it alive, and now watches "a Lock In OR a schedule is saved".
   inside a block just runs; it counts as the block's time (no double counting).
 - Times use the phone's local clock and zone (DST safe because blocks are minutes-of-day, not fixed timestamps).
 
-## 3. Alarms and notifications
+## 3. Alarms and notifications (BUILT in the app, owner's list)
 
-- Native, from the engine, not from JS: 5 min before start, "starting", 5 min before end, "block over". Posted on one
-  explicit high-importance channel "Study alerts" (sound + vibration), also while the app is open.
-- Timing: while the service is awake (screen on) these are exact. While the screen is off they use an ordinary inexact
-  alarm (can slip a few minutes in deep sleep). Exact alarms need SCHEDULE_EXACT_ALARM, a user-granted permission with
-  Play rules; OPEN DECISION, default is not to ask for it.
-- Task/session end: the existing "Focus session over" notification moves to the same channel.
-- Notification bug reported by owner ("not visible"): checked the code. Expo's fallback channel is already high importance,
-  so the channel is not the obvious cause. The old build only notified when the app was NOT on screen, and the new build
-  hides the scheduled one while the app is open. Still need the owner's exact scenario (see questions).
+Three Android channels (src/utils/alerts.ts): "Study alerts" (loud, vibrates, public on the lock screen), "Daily progress"
+and "7 Day Lock In" (normal). Alerts are shown and play their sound EVEN WHILE THE APP IS OPEN. Tapping one opens the right
+screen (Focus, Today/schedule, or the 7 Day Lock In). Texts and timing: src/schedule/alertPlan.ts (tested).
+- Timer over: scheduled for the end time when a session starts/resumes ("25 minutes of focus done. Today: 1h 20m of 2h,
+  40 min to go."), replaced by an immediate one if the app notices first, never twice.
+- 7 Day Lock In over: loud, "Start a focus session, or begin another 7 Day Lock In." Opens the Lock In screen.
+- Daily progress: 8 pm check-in with today's real numbers ("1h 20m of 2h today. 40 min to go. One more session?"), skipped
+  when the goal is reached; the numbers are refreshed whenever the app opens or a session ends.
+- Schedule reminders (needs the schedule UI to call syncBlockAlerts): 10 minutes before a block starts, 5 minutes before
+  it ends, and when it ends. Engine leads are configurable (DEFAULT_LEADS).
+- Timing: scheduled through Android's alarm system. While the screen is off they use an ordinary inexact alarm and can slip
+  a few minutes in deep sleep. Exact alarms need SCHEDULE_EXACT_ALARM (user-granted; Play rules); default is not to ask.
+- Notification icon: a white flame silhouette (assets/notification-icon.png) with the orange accent colour. Without a
+  monochrome icon Android shows the colour launcher icon as a plain white square, which can look like "nothing".
+- Owner's report of an invisible notification: the old build only notified when the app was NOT on screen and used
+  Expo's fallback channel and the colour icon. All three are changed. NOT VERIFIED on a phone.
 
 ## 4. Tasks blended with the schedule
 
@@ -86,15 +93,25 @@ All read a small snapshot the app writes to SharedPreferences (the exam countdow
 
 ## 8. Laptop (web) version, and blocking on it
 
-- Works on Windows and Mac in Chrome, Edge and Safari and installs as an app. Already built (branch `tint-web`): desktop
-  layout, installable. Still to do: host it, set the sign-in redirect for that address, add the schedule once built.
-- A web page CANNOT block other apps or other sites. What is possible:
-  - Chrome extension (Chrome, Edge, Brave: one extension): blocks chosen websites while a block/session is active. Reads
-    the cloud schedule so it can start and stop by itself with no tab open. This is the plan for release.
-  - Safari: needs a separate Safari extension and an Apple developer account (US$99/year). Not in this release unless
-    the owner wants it.
-  - Blocking desktop APPS (games, Discord...) needs a real desktop program (Electron or native) with OS permissions. A
-    separate large project. Not in this release.
+- Works on Windows and Mac in Chrome, Edge and Safari and installs as an app. Built (branch `tint-web`, merged with the
+  app work): desktop layout, installable. Still to do: host it, set the sign-in redirect for that address, add the schedule.
+- A web page CANNOT block other sites or apps by itself. Owner wants it to block sites like Instagram and YouTube, maybe
+  incognito, and whatever the person chooses. Recommended way: a browser EXTENSION does the blocking, the web page is where
+  the person sets it up.
+  - One Manifest V3 extension for Chrome, Edge, Brave and Opera. Blocks chosen sites (a ready list: Instagram, YouTube,
+    Reddit, X, Facebook, TikTok, Netflix, plus any address the person types) with declarativeNetRequest rules that redirect to a
+    TINT "blocked" page. Rules are switched on and off by chrome.alarms at the schedule's block times, with no tab open.
+  - The web page saves the chosen sites and the schedule in the cloud (Supabase). The extension keeps a local copy so it works
+    offline, and reads the same account.
+  - Incognito: extensions are OFF in incognito until the person turns on "Allow in Incognito" for TINT (a one-time switch in
+    the browser's extension settings; no extension can turn it on itself). The extension detects whether it is allowed and shows
+    a how-to if not. Once allowed it blocks the same sites in incognito and can close a new incognito window while a block runs.
+    To remove incognito completely the person must use a browser policy (admin setting); an extension cannot do that.
+  - Honest limits: the person can disable or remove the extension, or use a browser that does not have it. This is a
+    commitment tool, not a lock. A stronger lock needs a real desktop program (separate large project, not in this release).
+  - Other browsers: Firefox needs a second package (small changes); Safari needs a separate extension, Xcode and an Apple
+    developer account (US$99/year). Not in this release unless the owner wants it.
+  - Store: Chrome Web Store (US$5 one-time fee) and Edge Add-ons (free); review takes a few days. Can be installed unpacked for testing.
 - No Lock In on the laptop (decided earlier).
 
 ## 9. Build order (backend first)

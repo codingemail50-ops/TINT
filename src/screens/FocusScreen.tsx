@@ -11,6 +11,8 @@ import { Colors, Spacing, BorderRadius, Typography, Fonts } from '../constants/t
 import { useHaptics } from '../hooks/useHaptics';
 import { syncFocusLog } from '../utils/supabaseStorage';
 import { useLockInCreditMins } from '../hooks/useLockInCreditMins';
+import { progressAfterSession, currentProgress } from '../utils/dailyProgress';
+import { syncProgressAlerts } from '../utils/alerts';
 import { FocusLogEntry, loadFocusLog, computeFocusStats, subscribeFocusLog, upsertFocusLogEntry } from '../utils/focusLog';
 import { loadDistractionLog, saveDistractionLog } from '../utils/distractionLog';
 import { saveActiveSession, loadActiveSession, clearActiveSession } from '../utils/activeFocusSession';
@@ -237,11 +239,13 @@ export const FocusScreen: React.FC<Props> = ({
 
     // Only worth a notification if the user isn't already looking at the
     // in-app "Session Complete" screen this same call is about to show.
-    if (RNAppState.currentState !== 'active') {
-      void notifySessionComplete(completedDurationMins);
-    } else {
-      void cancelSessionEndNotification();
-    }
+    // The alert is loud and shown even while the app is open. It also says how close
+    // today's goal is, and the evening check-in is refreshed with the new total.
+    void (async () => {
+      const progress = await currentProgress(updatedLog);
+      await notifySessionComplete(completedDurationMins, progress);
+      if (progress) await syncProgressAlerts(progress.doneMin, progress.goalMin);
+    })();
 
     const distractedMins = distractedSecondsRef.current / 60;
     distractedSecondsRef.current = 0;
@@ -325,7 +329,7 @@ export const FocusScreen: React.FC<Props> = ({
           // for whatever's left of this session (e.g. app was force-closed
           // and reopened mid-session).
           startAppBlocking(packageNamesFor(blockedIds), plannedEnd, saved.title, saved.durationMins);
-          void scheduleSessionEndNotification(plannedEnd, saved.durationMins);
+          void progressAfterSession(saved.durationMins, sessionIdRef.current).then(p => scheduleSessionEndNotification(plannedEnd, saved.durationMins, p));
         }
         return;
       }
@@ -342,7 +346,7 @@ export const FocusScreen: React.FC<Props> = ({
         });
         startAppBlocking(packageNamesFor(blockedIds), endTimeRef.current, externalTask.title, externalTask.durationMins);
         void ensureNotificationPermission();
-        void scheduleSessionEndNotification(endTimeRef.current, externalTask.durationMins);
+        void progressAfterSession(externalTask.durationMins, sessionIdRef.current).then(p => scheduleSessionEndNotification(endTimeRef.current, externalTask.durationMins, p));
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -534,7 +538,7 @@ export const FocusScreen: React.FC<Props> = ({
       void saveActiveSession({ source: sessionSource, startedAtMs, durationMins: duration, title: 'Focus Session' });
       startAppBlocking(packageNamesFor(blockedApps), endTimeRef.current, 'Focus Session', duration);
       void ensureNotificationPermission();
-      void scheduleSessionEndNotification(endTimeRef.current, duration);
+      void progressAfterSession(duration, sessionIdRef.current).then(p => scheduleSessionEndNotification(endTimeRef.current, duration, p));
       blobEnterAnim.setValue(0);
       Animated.timing(blobEnterAnim, { toValue: 1, duration: 320, useNativeDriver: true }).start();
     });
@@ -567,7 +571,7 @@ export const FocusScreen: React.FC<Props> = ({
         taskId: externalTask?.id,
       });
       setBlockingPaused(false, endTimeRef.current);
-      void scheduleSessionEndNotification(endTimeRef.current, duration);
+      void progressAfterSession(duration, sessionIdRef.current).then(p => scheduleSessionEndNotification(endTimeRef.current, duration, p));
     } else {
       const remaining = Math.max(0, Math.round((endTimeRef.current - Date.now()) / 1000));
       setTimeLeft(remaining);

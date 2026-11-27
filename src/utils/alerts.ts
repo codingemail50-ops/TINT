@@ -1,0 +1,203 @@
+// TINT's alerts on the phone: the channels they use, how they show up, and the
+// functions that post or schedule them. The words and timing live in
+// src/schedule/alertPlan.ts (plain logic, tested); this file only talks to Android.
+//
+// Channels (Android groups notifications into channels, and the person can change a
+// channel's sound in Settings, so each kind of alert gets its own):
+//  - "Study alerts"   loud: timer over, Lock In over, study block reminders
+//  - "Daily progress" normal: how far today's goal is
+//  - "7 Day Lock In"  normal: the Lock In's morning and evening messages
+//
+// Alerts are shown (and play their sound) even while the app is open.
+
+import { Platform } from 'react-native';
+import * as Notifications from 'expo-notifications';
+import {
+  planBlockAlerts, planEveningCheckIns, type AlertTarget, type AlertText, type Progress,
+} from '../schedule/alertPlan';
+import type { DateRange, ScheduleBlock } from '../schedule/engine';
+
+export const CHANNEL_ALERTS = 'tint-alerts';
+export const CHANNEL_PROGRESS = 'tint-progress';
+export const CHANNEL_LOCKIN = 'tint-lockin';
+
+export const SCHEDULE_ID_PREFIX = 'tint-sched-';
+export const PROGRESS_ID_PREFIX = 'tint-progress-';
+
+const ORANGE = '#FF6A00';
+const isWeb = Platform.OS === 'web';
+
+let channelsReady: Promise<void> | null = null;
+
+/** Creates the three channels (Android 8+). Safe to call many times. */
+export function ensureAlertChannels(): Promise<void> {
+  if (isWeb || Platform.OS !== 'android') return Promise.resolve();
+  if (!channelsReady) {
+    channelsReady = (async () => {
+      try {
+        await Notifications.setNotificationChannelAsync(CHANNEL_ALERTS, {
+          name: 'Study alerts',
+          description: 'Timer over, 7 Day Lock In over and study block reminders',
+          importance: Notifications.AndroidImportance.HIGH,
+          sound: 'default',
+          enableVibrate: true,
+          vibrationPattern: [0, 250, 200, 250],
+          lightColor: ORANGE,
+          lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+          showBadge: false,
+        });
+        await Notifications.setNotificationChannelAsync(CHANNEL_PROGRESS, {
+          name: 'Daily progress',
+          description: "How much focus you have done today and how close you are to your goal",
+          importance: Notifications.AndroidImportance.DEFAULT,
+          sound: 'default',
+          lightColor: ORANGE,
+          lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+          showBadge: false,
+        });
+        await Notifications.setNotificationChannelAsync(CHANNEL_LOCKIN, {
+          name: '7 Day Lock In',
+          description: 'Morning and evening messages during a 7 Day Lock In',
+          importance: Notifications.AndroidImportance.DEFAULT,
+          sound: 'default',
+          lightColor: ORANGE,
+          lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+          showBadge: false,
+        });
+      } catch {
+        channelsReady = null; // try again next time
+      }
+    })();
+  }
+  return channelsReady;
+}
+
+let handlerSet = false;
+
+/** Shows every alert, also while TINT is open on screen. A notification marked
+ *  `quiet` (progress and Lock In messages) shows without a sound while the app is open. */
+export function ensureAlertHandler(): void {
+  if (isWeb || handlerSet) return;
+  handlerSet = true;
+  Notifications.setNotificationHandler({
+    handleNotification: async notification => {
+      const data = notification.request.content.data as Record<string, unknown> | null | undefined;
+      return {
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: data?.quiet !== true,
+        shouldSetBadge: false,
+      };
+    },
+  });
+}
+
+/** Handler plus channels. Call once when the app starts, and before any alert is posted. */
+export async function setupAlerts(): Promise<void> {
+  if (isWeb) return;
+  ensureAlertHandler();
+  await ensureAlertChannels();
+}
+
+export interface AlertOptions {
+  channelId: string;
+  target: AlertTarget;
+  /** No sound while the app is open (progress and Lock In messages). */
+  quiet?: boolean;
+}
+
+const contentFor = (text: AlertText, opts: AlertOptions) => ({
+  title: text.title,
+  body: text.body,
+  sound: opts.quiet ? false : true,
+  data: { target: opts.target, quiet: opts.quiet === true },
+});
+
+/** Post an alert right now. */
+export async function postAlertNow(text: AlertText, opts: AlertOptions): Promise<void> {
+  if (isWeb) return;
+  try {
+    await setupAlerts();
+    await Notifications.scheduleNotificationAsync({
+      content: contentFor(text, opts),
+      trigger: { channelId: opts.channelId },
+    });
+  } catch {
+    // Best-effort: an alert must never break what the person is doing.
+  }
+}
+
+/** Schedule an alert for a moment. The same id replaces the earlier one. */
+export async function scheduleAlertAt(id: string, atMs: number, text: AlertText, opts: AlertOptions): Promise<boolean> {
+  if (isWeb || atMs <= Date.now() + 1000) return false;
+  try {
+    await setupAlerts();
+    await Notifications.scheduleNotificationAsync({
+      identifier: id,
+      content: contentFor(text, opts),
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(atMs), channelId: opts.channelId },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function cancelAlert(id: string): Promise<void> {
+  if (isWeb) return;
+  try { await Notifications.cancelScheduledNotificationAsync(id); } catch {}
+}
+
+export async function cancelAlertsWithPrefix(prefix: string): Promise<void> {
+  if (isWeb) return;
+  try {
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    await Promise.all(
+      scheduled.filter(n => n.identifier.startsWith(prefix)).map(n => Notifications.cancelScheduledNotificationAsync(n.identifier)),
+    );
+  } catch {}
+}
+
+const DAY_MS = 86_400_000;
+/** Android keeps a limited number of alarms per app; this is far below it. */
+const MAX_BLOCK_ALERTS = 60;
+
+/**
+ * Replace every scheduled study-block reminder with the ones due in the next
+ * `daysAhead` days: 10 minutes before a block starts, 5 before it ends, and when
+ * it ends. Call whenever the schedule changes and whenever the app opens.
+ * Returns how many were scheduled.
+ */
+export async function syncBlockAlerts(
+  blocks: ScheduleBlock[], holidays: DateRange[], nowMs = Date.now(), daysAhead = 3,
+): Promise<number> {
+  if (isWeb) return 0;
+  await cancelAlertsWithPrefix(SCHEDULE_ID_PREFIX);
+  const planned = planBlockAlerts(blocks, holidays, nowMs, nowMs + daysAhead * DAY_MS, { max: MAX_BLOCK_ALERTS });
+  let n = 0;
+  for (const p of planned) {
+    if (await scheduleAlertAt(p.id, p.atMs, p, { channelId: CHANNEL_ALERTS, target: p.target })) n++;
+  }
+  return n;
+}
+
+/**
+ * Replace the evening progress check-ins (8 pm) with up-to-date ones: today's, with
+ * today's real numbers, if the goal is not reached yet, and tomorrow's. Call when the
+ * app opens and after each session.
+ */
+export async function syncProgressAlerts(doneTodayMin: number, goalMin: number, nowMs = Date.now()): Promise<void> {
+  if (isWeb) return;
+  await cancelAlertsWithPrefix(PROGRESS_ID_PREFIX);
+  for (const c of planEveningCheckIns(nowMs, doneTodayMin, goalMin)) {
+    await scheduleAlertAt(c.id, c.atMs, c, { channelId: CHANNEL_PROGRESS, target: c.target, quiet: true });
+  }
+}
+
+export type { Progress };
+
+/** Where a tapped alert wants to go, or null. */
+export function targetFromResponse(response: Notifications.NotificationResponse | null | undefined): AlertTarget | null {
+  const t = (response?.notification.request.content.data as Record<string, unknown> | null | undefined)?.target;
+  return t === 'focus' || t === 'lockin' || t === 'today' || t === 'schedule' ? t : null;
+}

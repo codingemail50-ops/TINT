@@ -10,7 +10,7 @@ const zones = [...new Set(vectors.groups.map(g => g.tz))];
 let failed = false;
 for (const tz of zones) {
   console.log(`\n=== ${tz} ===`);
-  const r = spawnSync(process.execPath, ['--test', 'src/schedule/engine.test.ts', 'src/schedule/plan.test.ts'], {
+  const r = spawnSync(process.execPath, ['--test', 'src/schedule/engine.test.ts', 'src/schedule/plan.test.ts', 'src/schedule/alertPlan.test.ts'], {
     cwd: root, stdio: 'inherit', env: { ...process.env, TZ: tz, SCHEDULE_TEST_TZ: tz },
   });
   if (r.status !== 0) failed = true;

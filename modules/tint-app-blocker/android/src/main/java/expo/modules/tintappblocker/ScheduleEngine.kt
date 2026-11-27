@@ -60,7 +60,9 @@ internal data class ScheduleAlert(
 
 internal object ScheduleEngine {
   const val DAY_MS = 86_400_000L
-  const val DEFAULT_LEAD_MS = 5 * 60_000L
+  /** How long before a block starts / ends its reminder goes out. */
+  const val DEFAULT_PRE_START_MS = 10 * 60_000L
+  const val DEFAULT_PRE_END_MS = 5 * 60_000L
 
   private data class Ymd(val y: Int, val m: Int, val d: Int) // m is 1..12
   private fun Ymd.key() = y * 10_000 + m * 100 + d
@@ -163,20 +165,22 @@ internal object ScheduleEngine {
   /** Apps to cover for these occurrences (the union, sorted). */
   fun blockedApps(active: List<Occurrence>): List<String> = active.flatMap { it.apps }.toSortedSet().toList()
 
-  /** Alerts due in (fromMs, toMs]: [leadMs] before a block starts, when it starts,
-   *  [leadMs] before it ends, and when it ends. The "before the end" alert is left
-   *  out for a block that is not longer than the lead time. */
+  /** Alerts due in (fromMs, toMs]: [preStartMs] before a block starts, when it starts,
+   *  [preEndMs] before it ends, and when it ends. The "before the end" alert is left
+   *  out for a block that is not longer than [preEndMs]. */
   fun alertsBetween(
-    blocks: List<ScheduleBlock>, fromMs: Long, toMs: Long, leadMs: Long = DEFAULT_LEAD_MS, tz: TimeZone = TimeZone.getDefault(),
-    holidays: List<DateRange> = emptyList(),
+    blocks: List<ScheduleBlock>, fromMs: Long, toMs: Long,
+    preStartMs: Long = DEFAULT_PRE_START_MS, preEndMs: Long = DEFAULT_PRE_END_MS,
+    tz: TimeZone = TimeZone.getDefault(), holidays: List<DateRange> = emptyList(),
   ): List<ScheduleAlert> {
     val out = ArrayList<ScheduleAlert>()
-    for (o in occurrencesOverlapping(blocks, fromMs - leadMs, toMs + leadMs, tz, holidays)) {
+    val pad = maxOf(preStartMs, preEndMs)
+    for (o in occurrencesOverlapping(blocks, fromMs - pad, toMs + pad, tz, holidays)) {
       fun alert(at: Long, kind: AlertKind) = ScheduleAlert(at, kind, o.blockId, o.title, o.startMs, o.endMs)
       val candidates = ArrayList<ScheduleAlert>()
-      candidates.add(alert(o.startMs - leadMs, AlertKind.PRE_START))
+      candidates.add(alert(o.startMs - preStartMs, AlertKind.PRE_START))
       candidates.add(alert(o.startMs, AlertKind.START))
-      if (o.endMs - o.startMs > leadMs) candidates.add(alert(o.endMs - leadMs, AlertKind.PRE_END))
+      if (o.endMs - o.startMs > preEndMs) candidates.add(alert(o.endMs - preEndMs, AlertKind.PRE_END))
       candidates.add(alert(o.endMs, AlertKind.END))
       for (c in candidates) if (c.atMs > fromMs && c.atMs <= toMs) out.add(c)
     }

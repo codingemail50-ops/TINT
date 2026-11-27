@@ -39,7 +39,7 @@ for (const group of vectors.groups.filter((g: { tz: string }) => g.tz === zone))
   }
   for (const a of group.alerts) {
     test(`${label}: alerts: ${a.name}`, () => {
-      const got = alertsBetween(blocks, ms(a.from), ms(a.to), a.leadMin * 60_000, holidays)
+      const got = alertsBetween(blocks, ms(a.from), ms(a.to), { preStartMs: a.preStartMin * 60_000, preEndMs: a.preEndMin * 60_000 }, holidays)
         .map(x => ({ atMs: x.atMs, kind: x.kind, blockId: x.blockId }));
       const want = a.expect.map((x: { at: string; kind: string; blockId: string }) => ({ atMs: ms(x.at), kind: x.kind, blockId: x.blockId }));
       assert.deepEqual(got, want);

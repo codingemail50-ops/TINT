@@ -24,7 +24,7 @@ fun main() {
       check("$label / next block", next?.blockId == c.nextStartBlock && next?.startMs == c.nextStartMs, "got ${next?.blockId}@${next?.startMs} want ${c.nextStartBlock}@${c.nextStartMs}")
     }
     for (a in g.alerts) {
-      val got = ScheduleEngine.alertsBetween(g.blocks, a.fromMs, a.toMs, a.leadMs, tz, g.holidays).map { Triple(it.atMs, it.kind, it.blockId) }
+      val got = ScheduleEngine.alertsBetween(g.blocks, a.fromMs, a.toMs, a.preStartMs, a.preEndMs, tz, g.holidays).map { Triple(it.atMs, it.kind, it.blockId) }
       check("${g.tz}: alerts: ${a.name}", got == a.expect, "got $got want ${a.expect}")
     }
   }

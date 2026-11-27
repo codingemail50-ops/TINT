@@ -53,7 +53,13 @@
     },
     "plugins": [
       "@react-native-google-signin/google-signin",
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#FF6A00"
+        }
+      ],
       "./plugins/withAndroidReleaseSigning.js",
       [
         "expo-build-properties",

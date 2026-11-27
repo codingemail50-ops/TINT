@@ -49,6 +49,9 @@ import {
   type LoadUserOutcome,
 } from '../utils/supabaseStorage';
 import { tintAlert } from '../utils/dialog';
+import * as Notifications from 'expo-notifications';
+import { setupAlerts, targetFromResponse, syncProgressAlerts } from '../utils/alerts';
+import { currentProgress } from '../utils/dailyProgress';
 
 // Supabase auth is fully wired up — returning users go straight back into
 // the app instead of onboarding. (This used to force onboarding on every
@@ -495,6 +498,40 @@ const AppNavigatorInner: React.FC = () => {
     else setScreen('challengeIntro');                                     // first time: intro slides, then permissions
   };
   const leaveLockIn = () => setScreen('focus');
+
+  // Alerts: channels and the "show while the app is open" handler are set up as soon as
+  // the app starts (the Android channel has to exist before the first alert is posted).
+  useEffect(() => { void setupAlerts(); }, []);
+
+  // Tapping an alert opens the right place: the Focus tab for timer and progress alerts,
+  // Today for schedule reminders, and the 7 Day Lock In screen for its alerts. Also works
+  // when the tap is what opened the app. Each tap is handled once.
+  const lastResponse = Notifications.useLastNotificationResponse();
+  const handledAlertRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!lastResponse || screen === 'boot' || !appState.user) return;
+    const key = `${lastResponse.notification.request.identifier}:${lastResponse.notification.date}`;
+    if (handledAlertRef.current === key) return;
+    handledAlertRef.current = key;
+    const target = targetFromResponse(lastResponse);
+    if (target === 'lockin') void openLockInFromFocus();
+    else if (target === 'focus' && regularAccount) navigateTo('focus');
+    else if ((target === 'today' || target === 'schedule') && regularAccount) navigateTo('todo');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastResponse, screen, appState.user]);
+
+  // Evening progress check-in (8 pm): "1h 20m of 2h today, 40 min to go". Rescheduled with
+  // today's real numbers whenever the app opens or comes back (and after each session).
+  useEffect(() => {
+    if (!regularAccount) return;
+    const refresh = async () => {
+      const progress = await currentProgress();
+      if (progress) await syncProgressAlerts(progress.doneMin, progress.goalMin);
+    };
+    void refresh();
+    const sub = RNAppState.addEventListener('change', s => { if (s === 'active') void refresh(); });
+    return () => sub.remove();
+  }, [regularAccount, appState.user?.dailyFocusGoalMins]);
 
   // A 7 Day Lock In earns leaderboard focus time (12 hours a day, see
   // utils/lockInCredit.ts). Worked out when the app opens or comes back, when

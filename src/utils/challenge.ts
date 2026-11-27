@@ -21,6 +21,8 @@ import {
   getChallengeBlockStats, getUsageSummary,
 } from './appBlocking';
 import { ensureNotificationPermission } from './sessionNotifications';
+import { CHANNEL_ALERTS, CHANNEL_LOCKIN } from './alerts';
+import { lockInOverText } from '../schedule/alertPlan';
 
 export const CHALLENGE_DAYS = 7;
 export const MAX_SQUAD = 6;
@@ -579,16 +581,17 @@ export async function scheduleChallengeNotifications(local: LocalChallenge): Pro
       const copy = DAY_NOTIFICATIONS[day][slot];
       jobs.push(Notifications.scheduleNotificationAsync({
         identifier: `${NOTIFICATION_PREFIX}${day}-${slot}`,
-        content: { title: copy.title, body: copy.body, sound: false },
-        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at },
+        content: { title: copy.title, body: copy.body, sound: false, data: { target: 'lockin', quiet: true } },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL_LOCKIN },
       }));
     }
   }
   if (endPhone > nowPhone) {
     jobs.push(Notifications.scheduleNotificationAsync({
       identifier: `${NOTIFICATION_PREFIX}done`,
-      content: { title: 'You did it. 7 days locked in.', body: 'Open TINT to see your week.', sound: false },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(endPhone) },
+      // Loud: the Lock In is over, so ask them what comes next (a focus session or another Lock In).
+      content: { title: lockInOverText().title, body: lockInOverText().body, sound: true, data: { target: 'lockin', quiet: false } },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(endPhone), channelId: CHANNEL_ALERTS },
     }));
   }
   try {

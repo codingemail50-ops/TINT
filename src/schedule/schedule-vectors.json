@@ -28,7 +28,7 @@
       "alerts": [
         {
           "name": "Thu morning: two overlapping blocks, 5 minute lead",
-          "from": "2026-11-26T08:00:00+05:30", "to": "2026-11-26T12:30:00+05:30", "leadMin": 5,
+          "from": "2026-11-26T08:00:00+05:30", "to": "2026-11-26T12:30:00+05:30", "preStartMin": 5, "preEndMin": 5,
           "expect": [
             { "at": "2026-11-26T08:55:00+05:30", "kind": "pre-start", "blockId": "study" },
             { "at": "2026-11-26T09:00:00+05:30", "kind": "start", "blockId": "study" },
@@ -41,8 +41,31 @@
           ]
         },
         {
+          "name": "Default leads: 10 minutes before a start, 5 before an end",
+          "from": "2026-11-26T08:00:00+05:30", "to": "2026-11-26T12:30:00+05:30", "preStartMin": 10, "preEndMin": 5,
+          "expect": [
+            { "at": "2026-11-26T08:50:00+05:30", "kind": "pre-start", "blockId": "study" },
+            { "at": "2026-11-26T09:00:00+05:30", "kind": "start", "blockId": "study" },
+            { "at": "2026-11-26T09:50:00+05:30", "kind": "pre-start", "blockId": "math" },
+            { "at": "2026-11-26T10:00:00+05:30", "kind": "start", "blockId": "math" },
+            { "at": "2026-11-26T10:55:00+05:30", "kind": "pre-end", "blockId": "study" },
+            { "at": "2026-11-26T11:00:00+05:30", "kind": "end", "blockId": "study" },
+            { "at": "2026-11-26T11:55:00+05:30", "kind": "pre-end", "blockId": "math" },
+            { "at": "2026-11-26T12:00:00+05:30", "kind": "end", "blockId": "math" }
+          ]
+        },
+        {
+          "name": "A 10 minute lead still applies to a 5 minute block (no pre-end)",
+          "from": "2026-12-02T16:00:00+05:30", "to": "2026-12-02T17:00:00+05:30", "preStartMin": 10, "preEndMin": 5,
+          "expect": [
+            { "at": "2026-12-02T16:30:00+05:30", "kind": "pre-start", "blockId": "quick" },
+            { "at": "2026-12-02T16:40:00+05:30", "kind": "start", "blockId": "quick" },
+            { "at": "2026-12-02T16:45:00+05:30", "kind": "end", "blockId": "quick" }
+          ]
+        },
+        {
           "name": "A 5 minute block has no 'before the end' alert",
-          "from": "2026-12-02T16:00:00+05:30", "to": "2026-12-02T17:00:00+05:30", "leadMin": 5,
+          "from": "2026-12-02T16:00:00+05:30", "to": "2026-12-02T17:00:00+05:30", "preStartMin": 5, "preEndMin": 5,
           "expect": [
             { "at": "2026-12-02T16:35:00+05:30", "kind": "pre-start", "blockId": "quick" },
             { "at": "2026-12-02T16:40:00+05:30", "kind": "start", "blockId": "quick" },
@@ -51,7 +74,7 @@
         },
         {
           "name": "A window that starts after the start alert does not repeat it",
-          "from": "2026-11-26T09:00:00+05:30", "to": "2026-11-26T09:56:00+05:30", "leadMin": 5,
+          "from": "2026-11-26T09:00:00+05:30", "to": "2026-11-26T09:56:00+05:30", "preStartMin": 5, "preEndMin": 5,
           "expect": [
             { "at": "2026-11-26T09:55:00+05:30", "kind": "pre-start", "blockId": "math" }
           ]
@@ -80,7 +103,7 @@
       "alerts": [
         {
           "name": "Alerts across a break: only what really runs",
-          "from": "2026-12-01T00:00:00+05:30", "to": "2026-12-04T12:00:00+05:30", "leadMin": 5,
+          "from": "2026-12-01T00:00:00+05:30", "to": "2026-12-04T12:00:00+05:30", "preStartMin": 5, "preEndMin": 5,
           "expect": [
             { "at": "2026-12-01T00:55:00+05:30", "kind": "pre-end", "blockId": "night" },
             { "at": "2026-12-01T01:00:00+05:30", "kind": "end", "blockId": "night" },
