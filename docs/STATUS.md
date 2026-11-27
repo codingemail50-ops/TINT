@@ -49,3 +49,9 @@ Not now: Safari, Firefox, blocking desktop apps.
 - To get a link to try: host the web page (needs the owner's hosting pick), put the zip on it for now; later publish the extension as UNLISTED on the Chrome Web Store (US$5 once) for a clean install link.
 - I build next: the connection between the website and the extension (needs the final web address).
 
+## Blocker in all browsers (27 Nov)
+- Built for Chrome, Brave, Opera (one package) and Firefox (second package). Edge dropped from the plan.
+- Where to publish: Chrome Web Store US$5 once (covers Chrome + Brave); Opera Add-ons free; Firefox (addons.mozilla.org) free.
+- Tested: real Chromium (37 checks) and Mozilla's add-on checker (0 errors). NOT tested in a real Firefox, Brave or Opera.
+- Owner's part: open the store accounts (Chrome US$5, Firefox free, Opera free). Hosting pick still needed for the website link.
+
