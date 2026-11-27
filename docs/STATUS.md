@@ -61,3 +61,15 @@ Not now: Safari, Firefox, blocking desktop apps.
 - To go live: host the page, then rebuild with --site=<your address> and the store links. Needs the owner's hosting pick.
 - To try it now: load the extension (Developer mode), click the flame, "Open the full page".
 
+
+## Chrome file to try now (27 Nov)
+- One zip: TINT-Blocker-for-Chrome.zip = START-HERE.html (5 steps) + the TINT-Blocker folder. Built on the web branch (build: node scripts/build-extension.mjs --zip --user).
+- After you load it in Chrome, its setup page opens by itself. Step "allow private windows" has an "Open the setting for me" button.
+- Tested in real Chromium (28 checks). NOT tested in real Firefox, Brave, Opera or on a Mac.
+- Chrome on Windows/Mac only allows hand-installs through Developer mode; a one-click install needs the Chrome Web Store (US$5 once).
+
+## Landing page idea (owner, 27 Nov), not built yet
+- A simple landing page: "Install" then pick Desktop or Mobile. Desktop = guided steps, not automatic.
+- A website cannot install an extension by itself (browsers forbid it). It can open the store page, wait, notice the install, then lead to the next step.
+- Free shortcut: "Install as app" button (browser's own install) puts an icon on the Windows desktop/Start menu or Mac Dock.
+- Mobile = Google Play link (website blocking is laptop-only; the phone app blocks apps).
