@@ -80,3 +80,4 @@ Not now: Safari, Firefox, blocking desktop apps.
 - Needs the final web address so the site and the extension can talk. Until then the screen works as a preview and the downloaded extension opens its own full page.
 - Tested in real Chromium: app + downloaded extension (29 checks). NOT tested: signing in on a hosted copy, Mac, Firefox/Brave/Opera.
 - File given to owner: tint-website-full.zip (unzip, drag the folder onto app.netlify.com/drop).
+- Fix (27 Nov): the site folder showed a black page when index.html was double-clicked (file paths started from the root of a web address). Paths are now relative; opens from a folder and from a web address. Verified in Chromium only, NOT in Firefox. From a folder, Block sites is preview-only and Google sign-in needs a web address.
