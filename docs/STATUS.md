@@ -35,7 +35,7 @@ Done: desktop layout, installable, all app fixes merged in.
 2. Add the web address to Supabase sign-in settings (you click, I tell you where).
 3. Google sign-in on the web (needs one Google Cloud setting from you).
 4. Save the schedule and chosen sites online (short SQL for you to run).
-5. Chrome/Edge extension that blocks sites (Instagram, YouTube, your own list), on schedule.
+5. DONE (on the web branch): TINT Blocker extension for Chrome/Edge. Blocks sites and look-alikes, timer, schedule, incognito option. Install steps in extension/README.md. Not on the Chrome Web Store yet.
 6. Incognito: a how-to inside the extension (you switch on "Allow in Incognito" once).
 7. Schedule screens on the web (after your designs).
 8. Today screen laptop layout (after the schedule design).
