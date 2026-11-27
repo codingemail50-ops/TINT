@@ -28,3 +28,17 @@ Updated 27 Nov 2026. Plain words. Ask for details only when you want them.
 - Always-on service that starts/stops blocking by itself (after build #30 is tested).
 - Widgets: exam countdown first.
 - Save the schedule online, then the Chrome/Edge extension for blocking websites.
+
+## Web page (laptop) to-do
+Done: desktop layout, installable, all app fixes merged in.
+1. Pick where to host it (free: Netlify or Vercel). You choose, I set it up.
+2. Add the web address to Supabase sign-in settings (you click, I tell you where).
+3. Google sign-in on the web (needs one Google Cloud setting from you).
+4. Save the schedule and chosen sites online (short SQL for you to run).
+5. Chrome/Edge extension that blocks sites (Instagram, YouTube, your own list), on schedule.
+6. Incognito: a how-to inside the extension (you switch on "Allow in Incognito" once).
+7. Schedule screens on the web (after your designs).
+8. Today screen laptop layout (after the schedule design).
+9. Test on Windows and Mac.
+Not now: Safari, Firefox, blocking desktop apps.
+
