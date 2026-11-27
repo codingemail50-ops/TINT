@@ -73,3 +73,10 @@ Not now: Safari, Firefox, blocking desktop apps.
 - A website cannot install an extension by itself (browsers forbid it). It can open the store page, wait, notice the install, then lead to the next step.
 - Free shortcut: "Install as app" button (browser's own install) puts an icon on the Windows desktop/Start menu or Mac Dock.
 - Mobile = Google Play link (website blocking is laptop-only; the phone app blocks apps).
+
+## Whole website with the blocker inside (27 Nov)
+- The web app now has a "Block sites" item in its side menu (computer version only). It sets up and controls the TINT Blocker extension: download + 4 steps, sites, timers, schedule, days off, private windows.
+- One command builds the whole site: node scripts/build-website.mjs --site=https://YOUR-ADDRESS  (output: dist-web/, drop it on Netlify). Without --site it only connects on localhost.
+- Needs the final web address so the site and the extension can talk. Until then the screen works as a preview and the downloaded extension opens its own full page.
+- Tested in real Chromium: app + downloaded extension (29 checks). NOT tested: signing in on a hosted copy, Mac, Firefox/Brave/Opera.
+- File given to owner: tint-website-full.zip (unzip, drag the folder onto app.netlify.com/drop).
