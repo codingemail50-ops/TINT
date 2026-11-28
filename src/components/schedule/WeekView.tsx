@@ -57,12 +57,12 @@ export const WeekView: React.FC<Props> = ({ date, blocks, holidays, height, bott
               <View style={styles.rowLine} />
             </View>
           ))}
-          <View style={[StyleSheet.absoluteFill, { left: GUTTER, flexDirection: 'row' }]}>
+          <View style={[StyleSheet.absoluteFill, { left: GUTTER + 12, right: 12, flexDirection: 'row' }]}>
             {days.map((d, i) => (
               <Pressable key={d} style={styles.col} onPress={() => onPickDay(d)} accessibilityLabel={`Open ${d}`}>
                 {perDay[i].map((x, j) => (
                   <View key={x.b.id + j} style={[styles.bar, { top: x.s * (WEEK_HOUR_PX / 60) + 1, height: Math.max(8, (x.e - x.s) * (WEEK_HOUR_PX / 60) - 2), backgroundColor: x.b.color }, x.b.color === '#000000' && styles.barEdge]}>
-                    {(x.e - x.s) * (WEEK_HOUR_PX / 60) >= 26 && <Text numberOfLines={2} style={[styles.barText, { color: textOn(x.b.color) }]}>{x.b.title}</Text>}
+                    {(x.e - x.s) * (WEEK_HOUR_PX / 60) >= 26 && <Text numberOfLines={1} style={[styles.barText, { color: textOn(x.b.color) }]}>{x.b.title}</Text>}
                   </View>
                 ))}
               </Pressable>

@@ -7,7 +7,7 @@ import type { UiBlock } from '../../schedule/store.ts';
 import { monthGrid, heatLevel, ymd, fromYmd, startOfDayMs, endOfDayMs, durationLabel } from '../../schedule/layout.ts';
 
 // The month as a heat map: the more hours, the more orange. Past days show the time actually focused
-// (when there is any), coming days show what is planned. Tap a day to open it.
+// (nothing if nothing was done), today and coming days show what is planned. Tap a day to open it.
 const HEAT_BG = ['#141416', '#262626', '#4a3320', '#9a4d12', '#ff6a00'];
 const HEAT_FG = ['#6a6a6a', '#ffffff', '#ffffff', '#ffffff', '#000000'];
 const LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -36,7 +36,7 @@ export const MonthView: React.FC<Props> = ({ date, blocks, holidays, focusMins, 
     return out;
   }, [blocks, holidays, date]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const minsFor = (d: string) => (d < today && (focusMins[d] ?? 0) > 0 ? focusMins[d] : planned[d]?.mins ?? 0);
+  const minsFor = (d: string) => (d < today ? focusMins[d] ?? 0 : planned[d]?.mins ?? 0);
   const sel = planned[date];
   const cellH = Math.max(44, Math.min(62, Math.floor((height - 190) / 6)));
 

@@ -34,7 +34,8 @@ interface Props {
   onModeChange?: (mode: 'peek' | 'full') => void;
 }
 
-const dayTitle = (d: string) => fromYmd(d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' });
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const dayTitle = (d: string) => { const x = fromYmd(d); return `${WEEKDAYS[x.getDay()]} ${x.getDate()}`; };
 
 export const SchedulePanel: React.FC<Props> = ({ containerHeight, bottomInset, startOpen, onModeChange }) => {
   const { blocks, holidays } = useSchedule();
@@ -194,6 +195,9 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, bottomInset, s
             <Text style={styles.peekTitle}>TODAY'S SCHEDULE</Text>
             <Text style={styles.peekSub}>{todayStats.todayCount} block{todayStats.todayCount === 1 ? '' : 's'} · {durationLabel(todayStats.todayMins)}</Text>
           </Animated.View>
+          {todayStats.todayCount === 0 && (
+            <Animated.Text style={[styles.peekHint, { opacity: peekOpacity }]} pointerEvents="none">Nothing planned yet. Swipe up, then press and hold a time to add a block.</Animated.Text>
+          )}
 
           <Animated.View style={[styles.header, { opacity: fullOpacity }]} pointerEvents={full ? 'box-none' : 'none'}>
             <View style={styles.titleRow}>
@@ -222,7 +226,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, bottomInset, s
             ) : (
               <View style={styles.stepRow}>
                 <Pressable onPress={() => setDate(level === 1 ? addDays(date, -7) : addMonths(date, -1))} hitSlop={10} accessibilityRole="button" testID="step-prev"><Text style={styles.step}>‹</Text></Pressable>
-                <Text style={styles.stepText}>{level === 1 ? 'Previous / next week' : 'Previous / next month'}</Text>
+                <Text style={styles.stepText}>Tap a day to open it</Text>
                 <Pressable onPress={() => setDate(level === 1 ? addDays(date, 7) : addMonths(date, 1))} hitSlop={10} accessibilityRole="button" testID="step-next"><Text style={styles.step}>›</Text></Pressable>
               </View>
             )}
@@ -265,6 +269,7 @@ const styles = StyleSheet.create({
   grab: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: '#4a4a4a', marginTop: 9 },
   peekRow: { position: 'absolute', top: 24, left: 20, right: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   peekTitle: { fontSize: 12, letterSpacing: 1, fontFamily: Fonts.semibold, color: '#cfcfcf' },
+  peekHint: { position: 'absolute', top: 52, left: 20, right: 20, fontSize: 13, fontFamily: Fonts.regular, color: Colors.textMuted },
   peekSub: { fontSize: 11, fontFamily: Fonts.semibold, color: Colors.pop },
   header: { position: 'absolute', top: 18, left: 0, right: 0, paddingHorizontal: 18 },
   titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },

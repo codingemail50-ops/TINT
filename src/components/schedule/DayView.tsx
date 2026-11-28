@@ -286,10 +286,10 @@ export const DayView: React.FC<Props> = ({ date, blocks, holidays, setBlocks, in
                 placeholder="Name this block"
                 placeholderTextColor={Colors.textMuted}
                 returnKeyType="done"
-                style={styles.barInput}
+                style={[styles.barInput, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]}
                 testID="naming-input"
               />
-              <Text style={styles.barChip}>{clockLabel(naming.startMin).replace(' ', '')} – {clockLabel(naming.endMin % 1440).replace(' ', '')}</Text>
+              <Text numberOfLines={1} style={styles.barChip}>{clockLabel(naming.startMin).replace(' ', '')}–{clockLabel(naming.endMin % 1440).replace(' ', '')}</Text>
               <Pressable onPress={() => commitDraft(naming.title)} style={styles.barDone} testID="naming-done" accessibilityRole="button" accessibilityLabel="Add block"><Text style={styles.barDoneText}>Add</Text></Pressable>
             </View>
           </KeyboardAvoidingView>
@@ -309,7 +309,7 @@ export const DayView: React.FC<Props> = ({ date, blocks, holidays, setBlocks, in
                 <TextInput
                   value={edit.title}
                   onChangeText={t => setEdit(e => (e ? { ...e, title: t.slice(0, 60) } : e))}
-                  style={[styles.editTitle, { color: fg }]}
+                  style={[styles.editTitle, { color: fg }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]}
                   placeholder="Name"
                   placeholderTextColor={fg === '#FFFFFF' ? '#A5A5A5' : '#5A5A5A'}
                   testID="edit-title"
@@ -368,7 +368,7 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: Colors.surface, borderTopWidth: 1, borderTopColor: Colors.border, paddingVertical: 12, paddingHorizontal: 16 },
   barDot: { width: 14, height: 14, borderRadius: 4, borderWidth: 2, borderColor: Colors.pop },
   barInput: { flex: 1, color: Colors.textPrimary, fontSize: 16, fontFamily: Fonts.semibold, paddingVertical: 4 },
-  barChip: { fontSize: 12, fontFamily: Fonts.semibold, color: '#ddd', backgroundColor: Colors.surfaceElevated, borderRadius: 12, paddingVertical: 4, paddingHorizontal: 10, overflow: 'hidden' },
+  barChip: { flexShrink: 0, fontSize: 12, fontFamily: Fonts.semibold, color: '#ddd', backgroundColor: Colors.surfaceElevated, borderRadius: 12, paddingVertical: 4, paddingHorizontal: 10, overflow: 'hidden' },
   barDone: { backgroundColor: '#f5f5f5', borderRadius: 12, paddingVertical: 8, paddingHorizontal: 14 },
   barDoneText: { color: '#000', fontFamily: Fonts.bold, fontSize: 14 },
   dim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.78)' },
