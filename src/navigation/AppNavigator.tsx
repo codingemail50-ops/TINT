@@ -50,7 +50,7 @@ import {
 } from '../utils/supabaseStorage';
 import { tintAlert } from '../utils/dialog';
 import * as Notifications from 'expo-notifications';
-import { setupAlerts, targetFromResponse, syncProgressAlerts } from '../utils/alerts';
+import { setupAlerts, targetFromResponse, syncProgressAlerts, useLastAlertResponse } from '../utils/alerts';
 import { currentProgress } from '../utils/dailyProgress';
 
 // Supabase auth is fully wired up — returning users go straight back into
@@ -506,7 +506,7 @@ const AppNavigatorInner: React.FC = () => {
   // Tapping an alert opens the right place: the Focus tab for timer and progress alerts,
   // Today for schedule reminders, and the 7 Day Lock In screen for its alerts. Also works
   // when the tap is what opened the app. Each tap is handled once.
-  const lastResponse = Notifications.useLastNotificationResponse();
+  const lastResponse = useLastAlertResponse();
   const handledAlertRef = useRef<string | null>(null);
   useEffect(() => {
     if (!lastResponse || screen === 'boot' || !appState.user) return;

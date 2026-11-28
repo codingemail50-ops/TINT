@@ -27,6 +27,11 @@ export const PROGRESS_ID_PREFIX = 'tint-progress-';
 const ORANGE = '#FF6A00';
 const isWeb = Platform.OS === 'web';
 
+/** The notification the person last tapped. expo-notifications has no such thing on the web and
+ *  throws there (a blank "Something crashed" page), and a browser has no alert taps to handle. */
+export const useLastAlertResponse: () => Notifications.NotificationResponse | null | undefined =
+  isWeb ? () => null : Notifications.useLastNotificationResponse;
+
 let channelsReady: Promise<void> | null = null;
 
 /** Creates the three channels (Android 8+). Safe to call many times. */
