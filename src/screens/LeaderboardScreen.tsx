@@ -2,10 +2,11 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, KeyboardAvoidingView, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Colors, Spacing, BorderRadius, Fonts, TAB_BAR_CLEARANCE } from '../constants/theme';
-import { LeaderboardEntry, LeaderboardPeriod, minsForPeriod } from '../data/leaderboard';
+import { LeaderboardEntry, LeaderboardPeriod, minsForPeriod, splitLockedIn } from '../data/leaderboard';
 import { LeaderboardCard } from '../components/LeaderboardCard';
 import { LeaderboardPodium } from '../components/LeaderboardPodium';
 import { FriendsPanel } from '../components/FriendsPanel';
+import { useLockInRunning } from '../hooks/useLockInRunning';
 import { AppState, computeLifetimeConsistency } from '../utils/storage';
 import { loadLeaderboard, loadFriendsLeaderboard, CloudLeaderboardRow, isFocusSyncPending } from '../utils/supabaseStorage';
 import { loadFocusLog, computeFocusStats } from '../utils/focusLog';
@@ -53,6 +54,10 @@ export const LeaderboardScreen: React.FC<Props> = ({ appState, userId }) => {
     loadFocusLog().then(async log => setMyFocus(computeFocusStats(await withLockInCredit(log))));
   }, []);
 
+  // In a 7 Day Lock In right now (this phone knows first; the database agrees a moment later).
+  const myLockIn = useLockInRunning();
+  const iAmLockedIn = !!myLockIn || rows.some(r => !!userId && r.id === userId && r.lockinActive);
+
   const user = appState.user;
   const userConsistency = appState.history.length > 0
     ? Math.round(appState.history.reduce((s, h) => s + h.consistency, 0) / appState.history.length)
@@ -76,6 +81,7 @@ export const LeaderboardScreen: React.FC<Props> = ({ appState, userId }) => {
     focusAllTimeMins: myFocus.allTime,
     isCurrentUser: true,
     exams: myExams,
+    lockedIn: iAmLockedIn,
   };
 
   const entries: LeaderboardEntry[] = useMemo(() => {
@@ -99,6 +105,7 @@ export const LeaderboardScreen: React.FC<Props> = ({ appState, userId }) => {
         focusWeekMins: isMe ? myFocus.week : r.focusWeekMins,
         focusAllTimeMins: isMe ? myFocus.allTime : r.focusAllTimeMins,
         isCurrentUser: isMe,
+        lockedIn: isMe ? iAmLockedIn : r.lockinActive,
       };
     });
     const hasUser = cloud.some(e => e.isCurrentUser);
@@ -107,13 +114,15 @@ export const LeaderboardScreen: React.FC<Props> = ({ appState, userId }) => {
     // never shows up under a tab I'm not actually enrolled in.
     const all = examFilter === EXAM_ALL ? withMe : withMe.filter(e => !e.isCurrentUser || myExams.includes(examFilter));
     return [...all].sort((a, b) => minsForPeriod(b, period) - minsForPeriod(a, period));
-  }, [rows, period, userId, myFocus, examFilter, myExams]);
+  }, [rows, period, userId, myFocus, examFilter, myExams, iAmLockedIn]);
 
-  const top3 = entries.slice(0, 3);
-  const meIndex = entries.findIndex(e => e.isCurrentUser);
-  const meEntry = meIndex >= 0 ? entries[meIndex] : null;
+  // People in a running 7 Day Lock In are listed apart, in the Hall of Fame only.
+  const { ranked, lockedIn } = useMemo(() => splitLockedIn(entries, period), [entries, period]);
+  const top3 = ranked.slice(0, 3);
+  const meIndex = ranked.findIndex(e => e.isCurrentUser);
+  const meEntry = meIndex >= 0 ? ranked[meIndex] : null;
 
-  const rest = entries.slice(3).map((entry, i) => ({ entry, rank: i + 4 })).filter(x => !x.entry.isCurrentUser);
+  const rest = ranked.slice(3).map((entry, i) => ({ entry, rank: i + 4 })).filter(x => !x.entry.isCurrentUser);
 
   return (
     <View style={styles.container}>
@@ -210,6 +219,15 @@ export const LeaderboardScreen: React.FC<Props> = ({ appState, userId }) => {
           {rest.map(({ entry, rank }) => (
             <LeaderboardCard key={entry.id} entry={entry} rank={rank} period={period} />
           ))}
+
+          {lockedIn.length > 0 && (
+            <View style={styles.lockedHeader}>
+              <Text style={styles.lockedHeaderText}>7 Day Lock In</Text>
+            </View>
+          )}
+          {lockedIn.map(entry => (
+            <LeaderboardCard key={entry.id} entry={entry} rank={0} period={period} />
+          ))}
         </View>
 
         <View style={{ height: 100 }} />
@@ -268,5 +286,10 @@ const styles = StyleSheet.create({
   },
   listHeaderRank: { width: 24, fontSize: 11, fontFamily: Fonts.semibold, color: Colors.textMuted, textTransform: 'uppercase' },
   listHeaderName: { flex: 1, fontSize: 11, fontFamily: Fonts.semibold, color: Colors.textMuted, textTransform: 'uppercase' },
+  lockedHeader: {
+    marginTop: Spacing.lg, paddingTop: Spacing.md, paddingHorizontal: Spacing.md,
+    borderTopWidth: 1, borderTopColor: Colors.border, marginBottom: Spacing.xs,
+  },
+  lockedHeaderText: { fontSize: 11, fontFamily: Fonts.semibold, color: Colors.pop, textTransform: 'uppercase', letterSpacing: 1 },
   listHeaderValue: { fontSize: 11, fontFamily: Fonts.semibold, color: Colors.textMuted, textTransform: 'uppercase' },
 });

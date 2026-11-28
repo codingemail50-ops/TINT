@@ -24,6 +24,8 @@ interface UserDataRow {
   focus_today_mins?: number;
   focus_week_mins?: number;
   focus_alltime_mins?: number;
+  /** In a running 7 Day Lock In (leaderboard_view / friends_leaderboard, after 20261128_lockin_badge.sql). */
+  lockin_active?: boolean;
   future_goal_text?: string | null;
   future_goal_date?: string | null;
   class_twelve_stream?: string | null;
@@ -416,6 +418,8 @@ export interface CloudLeaderboardRow {
   focusTodayMins: number;
   focusWeekMins: number;
   focusAllTimeMins: number;
+  /** In a running 7 Day Lock In right now (false until the SQL in 20261128_lockin_badge.sql is run). */
+  lockinActive: boolean;
 }
 
 function toLeaderboardRow(row: UserDataRow): CloudLeaderboardRow {
@@ -430,6 +434,7 @@ function toLeaderboardRow(row: UserDataRow): CloudLeaderboardRow {
     focusTodayMins: row.focus_today_mins ?? 0,
     focusWeekMins: row.focus_week_mins ?? 0,
     focusAllTimeMins: row.focus_alltime_mins ?? 0,
+    lockinActive: row.lockin_active === true,
   };
 }
 
@@ -446,25 +451,51 @@ export async function loadLeaderboard(
     // leaderboard_view (see supabase/schema.sql) exposes only public-safe
     // columns — never query user_data directly here, since RLS restricts
     // that table to the owning user's own row.
-    let query = supabase
-      .from('leaderboard_view')
-      .select('id, name, avatar, exams, streak, history, total_tasks_completed, focus_today_mins, focus_week_mins, focus_alltime_mins');
-    if (exam) query = query.contains('exams', [exam]);
-    const { data, error } = await query
+    const columns = 'id, name, avatar, exams, streak, history, total_tasks_completed, focus_today_mins, focus_week_mins, focus_alltime_mins';
+    const base = (cols: string) => {
+      let query = supabase.from('leaderboard_view').select(cols);
+      if (exam) query = query.contains('exams', [exam]);
+      return query;
+    };
+    // Ranked players: everyone NOT in a running 7 Day Lock In. People in one are
+    // shown only in the Hall of Fame (below), as "LOCKED IN" instead of hours.
+    let ranked = await base(`${columns}, lockin_active`)
+      .eq('lockin_active', false)
       .order(sortColumn, { ascending: false })
       .order('streak', { ascending: false })
       .limit(100);
-
-    if (error || !data) {
-      if (error) console.error('[supabaseStorage] loadLeaderboard error:', error.message);
+    let lockinColumn = true;
+    if (ranked.error && isMissingLockinColumn(ranked.error)) {
+      // The database has not had 20261128_lockin_badge.sql run yet: the old list, nobody flagged.
+      lockinColumn = false;
+      ranked = await base(columns)
+        .order(sortColumn, { ascending: false })
+        .order('streak', { ascending: false })
+        .limit(100);
+    }
+    if (ranked.error || !ranked.data) {
+      if (ranked.error) console.error('[supabaseStorage] loadLeaderboard error:', ranked.error.message);
       return [];
     }
+    const rows = (ranked.data as unknown as UserDataRow[]).map(toLeaderboardRow);
 
-    return (data as UserDataRow[]).map(toLeaderboardRow);
+    if (period === 'overall' && lockinColumn) {
+      const locked = await base(`${columns}, lockin_active`)
+        .eq('lockin_active', true)
+        .order('name', { ascending: true })
+        .limit(100);
+      if (locked.error) console.error('[supabaseStorage] loadLeaderboard (Lock In) error:', locked.error.message);
+      else rows.push(...((locked.data ?? []) as unknown as UserDataRow[]).map(toLeaderboardRow));
+    }
+    return rows;
   } catch (err) {
     console.error('[supabaseStorage] loadLeaderboard exception:', err);
     return [];
   }
+}
+
+function isMissingLockinColumn(error: { code?: string; message?: string }): boolean {
+  return error.code === '42703' || /lockin_active/.test(error.message ?? '');
 }
 
 // ── Friends ───────────────────────────────────────────────────────────────

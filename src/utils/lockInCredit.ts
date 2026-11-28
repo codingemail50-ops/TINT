@@ -1,3 +1,10 @@
+// SWITCHED OFF on 28 Nov 2026 (owner's decision): a 7 Day Lock In no longer gives
+// free hours anywhere. It is shown on the leaderboard as a badge instead (flame,
+// "LOCKED IN", Hall of Fame only; see supabase/migrations/20261128_lockin_badge.sql
+// and LeaderboardCard). The code below is kept, behind LOCK_IN_CREDIT_ENABLED, in
+// case the rule changes back; credit already stored on a phone stays untouched
+// and is simply not counted.
+//
 // Leaderboard time for a running 7 Day Lock In, for people who also use TINT's
 // tasks and Focus tab (regular accounts).
 //
@@ -22,6 +29,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { FocusLogEntry } from './focusLog';
 import { loadLocalChallenge, serverNow } from './challenge';
+
+/** Off: Lock In time is not counted as focus time anywhere (see the note on top). */
+export const LOCK_IN_CREDIT_ENABLED = false;
 
 const KEY = 'tint_lockin_credit_v1';
 const PREFIX = 'lockin-';
@@ -51,12 +61,14 @@ export async function clearLockInCredit(): Promise<void> {
 /** All Lock In credit earned so far, in minutes. Added to the lifetime totals so
  *  Progress, Focus and the Hall of Fame agree with each other. */
 export async function lockInCreditTotalMins(): Promise<number> {
+  if (!LOCK_IN_CREDIT_ENABLED) return 0;
   const credit = await loadLockInCredit();
   return credit.reduce((sum, e) => sum + (Number.isFinite(e.mins) ? e.mins : 0), 0);
 }
 
 /** The person's own log plus the Lock In credit (for the leaderboard only). */
 export async function withLockInCredit(log: FocusLogEntry[]): Promise<FocusLogEntry[]> {
+  if (!LOCK_IN_CREDIT_ENABLED) return log.filter(e => !isCreditEntry(e));
   const credit = await loadLockInCredit();
   if (credit.length === 0) return log.filter(e => !isCreditEntry(e));
   return [...log.filter(e => !isCreditEntry(e)), ...credit];
@@ -86,6 +98,7 @@ async function mergeCredit(entries: FocusLogEntry[]): Promise<boolean> {
 /** Works out the credit earned so far by the Lock In saved on this phone and
  *  stores it. Returns true when something new was added. */
 export async function updateLockInCredit(): Promise<boolean> {
+  if (!LOCK_IN_CREDIT_ENABLED) return false;
   const local = await loadLocalChallenge().catch(() => null);
   if (!local || local.startAtMs === null) return false;
   // Still in the lobby: nothing earned yet.
