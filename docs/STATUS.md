@@ -6,6 +6,7 @@ Updated 27 Nov 2026. Plain words. Ask for details only when you want them.
 - Sign-in loop fixed. Profile can no longer be wiped.
 - Leaderboard numbers fixed (the SQL is already run). Totals now agree.
 - Shorter sign-up. Stopwatch inside the 7 Day Lock In.
+- Lock In on the leaderboard (your decision, 28 Nov): no more free Lock In hours. Anyone in a running 7 Day Lock In shows only in the Hall of Fame, in a "7 Day Lock In" group: flame, name in a black rounded box, orange LOCKED IN where the hours go. Hidden from Today / This Week. Tested; needs the SQL above + a new build.
 - Blocking fixes: restart watchdog, split screen, battery tip.
 - Alerts: timer over, 7 Day Lock In over, daily progress, schedule reminders (10 min before start, 5 min before end).
 - Schedule brain built and tested: repeating blocks, days off, move/skip/copy, beginner/intermediate/advanced plans.
@@ -21,7 +22,7 @@ Updated 27 Nov 2026. Plain words. Ask for details only when you want them.
 2. Send your schedule designs.
 3. Say if you want a new build with the alerts.
 4. Play Console: declare "trader" (deadline 1 Feb 2027), real screenshots, back up the keystore, update the foreground-service text for scheduled blocks.
-5. Decide: how Lock In credit should count (it is about 80% of your total).
+5. Run the new SQL once in Supabase: supabase/migrations/20261128_lockin_badge.sql (needed for the Lock In badge; safe before the app update).
 6. Laptop version: pick where to host it.
 
 ## Next for me
