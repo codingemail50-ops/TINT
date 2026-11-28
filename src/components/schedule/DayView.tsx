@@ -50,6 +50,7 @@ export const DayView: React.FC<Props> = ({ date, blocks, holidays, setBlocks, in
   const scrollRef = useRef<ScrollView>(null);
   const scrollY = useRef(0);
   const viewTop = useRef(0);
+  const topMeasured = useRef(false);
   const wrapRef = useRef<View>(null);
   const [scrollEnabled, setScrollEnabled] = useState(true);
   const [now, setNow] = useState(() => Date.now());
@@ -91,12 +92,15 @@ export const DayView: React.FC<Props> = ({ date, blocks, holidays, setBlocks, in
     return () => clearTimeout(t);
   }, [date, initialY]);
 
-  const onLayout = (_e: LayoutChangeEvent) => { wrapRef.current?.measureInWindow?.((_x, y) => { viewTop.current = y; }); };
+  // Where the day sits on the screen. Measured again each time a drag starts (the sheet may have moved since it was laid out).
+  const measureTop = () => { topMeasured.current = false; wrapRef.current?.measureInWindow?.((_x, y) => { viewTop.current = y; topMeasured.current = true; }); };
+  const onLayout = (_e: LayoutChangeEvent) => { measureTop(); };
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => { scrollY.current = e.nativeEvent.contentOffset.y; };
   const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => { if (interactive && e.nativeEvent.contentOffset.y < -48) onPullDown?.(); };
 
   const maxScroll = Math.max(0, DAY_HEIGHT + bottomInset - height);
   const edgeScroll = (fingerAbsY: number) => {
+    if (!topMeasured.current) return;
     const inView = fingerAbsY - viewTop.current;
     if (inView < EDGE) scrollRef.current?.scrollTo({ y: Math.max(0, scrollY.current - 12), animated: false });
     else if (inView > height - EDGE) scrollRef.current?.scrollTo({ y: Math.min(maxScroll, scrollY.current + 12), animated: false });
@@ -106,6 +110,7 @@ export const DayView: React.FC<Props> = ({ date, blocks, holidays, setBlocks, in
   const create = Gesture.Pan().runOnJS(true).enabled(interactive && !edit && !(draft && draft.phase === 'naming')).activateAfterLongPress(CREATE_HOLD_MS)
     .onStart(e => {
       drawStartY.current = e.y;
+      measureTop();
       setScrollEnabled(false);
       void haptic();
       setDraft({ ...spanFromDrag(e.y, e.y), phase: 'drawing', title: '' });
@@ -139,6 +144,7 @@ export const DayView: React.FC<Props> = ({ date, blocks, holidays, setBlocks, in
   const startLift = (item: Item) => {
     const orig = { startMin: item.startMin, endMin: item.endMin };
     liftRef.current = { id: item.block.id, orig, scroll0: scrollY.current, ty: 0 };
+    measureTop();
     setScrollEnabled(false);
     void haptic();
     setLift({ id: item.block.id, orig, span: orig });
