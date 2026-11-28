@@ -23,6 +23,7 @@ import { DistractionLogEntry, loadDistractionLog, computeDistractedToday, subscr
 import { loadActiveSession } from '../utils/activeFocusSession';
 import { isLockInRunning, loadLocalChallenge, LOCK_IN_ON_MESSAGE } from '../utils/challenge';
 import { tintAlert } from '../utils/dialog';
+import { SchedulePanel, PEEK_HEIGHT } from '../components/schedule/SchedulePanel';
 import { now as devNow, subscribeDevClock } from '../utils/devClock';
 
 const CATEGORIES = [
@@ -63,10 +64,14 @@ interface Props {
 
 export interface RunningTask { id: string; title: string; durationMins: number }
 
+// The Today tab shows the schedule instead of the task list (see SchedulePanel).
+const SCHEDULE_REPLACES_TASKS = true;
+
 export const TodoScreen: React.FC<Props> = ({
   appState, onStateChange, userId, onNavigateFocus, onNavigateProfile, onNavigateAnalytics,
   visible = true, runningTaskId = null, onStartTask, onResumeTask, taskDone = null,
 }) => {
+  const [containerH, setContainerH] = useState(0);
   const [tasks, setTasks]           = useState<Task[]>([]);
   const [todayStr, setTodayStr]     = useState(() => devNow().toDateString());
   const [selectedDate, setSelectedDate] = useState(() => devNow().toDateString());
@@ -426,7 +431,7 @@ export const TodoScreen: React.FC<Props> = ({
   const progressColor = progress >= 1 ? Colors.success : progress >= 0.5 ? Colors.primary : Colors.accent;
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onLayout={e => setContainerH(e.nativeEvent.layout.height)}>
       <StatusBar style="light" />
 
       {/* ── Header ─────────────────────────────────────────────────────────── */}
@@ -514,6 +519,10 @@ export const TodoScreen: React.FC<Props> = ({
           </>
         )}
 
+        {/* The task list is replaced by the schedule (SchedulePanel, below). The task code stays so the streak keeps
+            working and so this can be switched back: set SCHEDULE_REPLACES_TASKS to false. */}
+        {!SCHEDULE_REPLACES_TASKS && (
+          <>
         <View style={styles.listHeader}>
           {viewingPast && (
             <Text style={styles.listTitle} numberOfLines={1}>Past tasks</Text>
@@ -634,8 +643,17 @@ export const TodoScreen: React.FC<Props> = ({
           </View>
         )}
 
+          </>
+        )}
+
+        {SCHEDULE_REPLACES_TASKS && <View style={{ height: PEEK_HEIGHT + 24 }} />}
+
         <View style={{ height: 110 }} />
       </ScrollView>
+
+      {SCHEDULE_REPLACES_TASKS && (
+        <SchedulePanel containerHeight={containerH} bottomInset={TAB_BAR_CLEARANCE} />
+      )}
 
       {/* ── Confetti (per task)─────────────────────────────────────────────── */}
       <Confetti visible={confettiVisible} onComplete={() => setConfettiVisible(false)} />

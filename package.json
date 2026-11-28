@@ -8,7 +8,9 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "test:schedule": "node scripts/test-schedule.mjs",
-    "test:leaderboard": "node --experimental-strip-types --test src/data/leaderboard.test.ts"
+    "test:leaderboard": "node --experimental-strip-types --test src/data/leaderboard.test.ts",
+    "test:layout": "node --experimental-strip-types --test src/schedule/layout.test.ts",
+    "test:apply": "node --experimental-strip-types --test src/schedule/apply.test.ts"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",
