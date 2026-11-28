@@ -17,6 +17,12 @@ Updated 27 Nov 2026. Plain words. Ask for details only when you want them.
 - GitHub build #30 finished OK (APK + bundle ready to download). It has Rounds 1 to 4.
 - Newer work (alerts, schedule brain, laptop merge) is only on my side until you say push.
 
+## Schedule on the Today tab (28 Nov): built, ready for your changes
+- Today tab now shows the schedule instead of the task list: home screen on top, schedule peeks from the bottom, swipe up for the full schedule, pull down for home.
+- Gestures: press+drag to create, name above keyboard, double-tap = repeat daily, hold 1.5 s to carry, edit card (6 colours, This day only / Every day), pinch Day / Week / Month.
+- Tested in a real browser (33 checks incl. real two-finger pinch). NOT tested on a real phone (needs a build). Old task code is kept behind SCHEDULE_REPLACES_TASKS in TodoScreen.
+- Not done yet: streak counting from blocks (it still counts tasks), blocking apps from a block, cloud sync, swipe-to-mark-done, desktop layout design.
+
 ## Needs you
 1. Install build #30 on a phone and test it (uninstall the Play version first).
 2. Send your schedule designs.
