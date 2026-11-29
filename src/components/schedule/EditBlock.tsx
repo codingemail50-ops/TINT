@@ -172,7 +172,7 @@ export const UndoToast: React.FC<{ visible: boolean; onUndo: () => void; bottom:
 
 const styles = StyleSheet.create({
   dim: { backgroundColor: '#000' },
-  topBar: { position: 'absolute', top: 0, left: 0, right: 0, height: TOP_BAR, paddingTop: Platform.OS === 'web' ? 18 : 30, paddingHorizontal: 22, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  topBar: { position: 'absolute', top: 0, left: 0, right: 0, height: TOP_BAR + (Platform.OS === 'web' ? 8 : 24), backgroundColor: '#000', paddingTop: Platform.OS === 'web' ? 18 : 30, paddingHorizontal: 22, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   delete: { color: '#ffffff', fontSize: 16, fontFamily: Fonts.semibold },
   done: { color: Colors.pop, fontSize: 16, fontFamily: Fonts.bold },
   card: { position: 'absolute', borderRadius: 18, padding: 14, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.7, shadowRadius: 24, shadowOffset: { width: 0, height: 14 }, elevation: 14 },
