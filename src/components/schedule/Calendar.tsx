@@ -224,7 +224,7 @@ export const Calendar: React.FC<Props> = props => {
       scrollY.value = anchoredScroll(scrollY.value, e.focalY, hOld, hourH(nz, height), maxScroll(nz, height));
     })
     .onEnd(e => {
-      const target = settleZ(z.value, e.velocity);
+      const target = settleZ(z.value, e.velocity, z0.value);
       scrollY.value = withTiming(clamp(scrollY.value, 0, maxScroll(target, height)), { duration: 300 });
       z.value = withTiming(target, { duration: 300, easing: Easing.out(Easing.cubic) }, fin => { if (fin) runOnJS(settle)(target as ZoomLevel); });
     })
@@ -518,7 +518,7 @@ const HeatCell: React.FC<CellProps> = ({ z, sel, row, col, width, height, cell, 
     };
   });
   return (
-    <Animated.View style={[styles.cell, { backgroundColor: HEAT_BG[cell.lvl] }, today && styles.cellToday, chosen && styles.cellChosen, style]} testID={`month-day-${cell.d}`}>
+    <Animated.View pointerEvents="none" style={[styles.cell, { backgroundColor: HEAT_BG[cell.lvl] }, today && styles.cellToday, chosen && styles.cellChosen, style]} testID={`month-day-${cell.d}`}>
       <Text style={[styles.cellNum, { color: HEAT_FG[cell.lvl] }]}>{fromYmd(cell.d).getDate()}</Text>
       {cell.mins > 0 && <Text style={[styles.cellMins, { color: HEAT_FG[cell.lvl] }]}>{cell.mins >= 60 ? `${Math.floor(cell.mins / 60)}h${cell.mins % 60 ? ` ${Math.round(cell.mins % 60)}m` : ''}` : `${Math.round(cell.mins)}m`}</Text>}
     </Animated.View>

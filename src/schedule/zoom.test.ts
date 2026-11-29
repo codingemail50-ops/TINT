@@ -85,6 +85,14 @@ test('settling: nearest view, a quick flick goes on to the next one', () => {
   assert.equal(settleZ(0.4, -2), 1);    // fast pinch-in-together flick (scale shrinking) carries on out
   assert.equal(settleZ(1.6, 2), 1);     // fast spread flick carries on in
   assert.equal(settleZ(1.9, -2), 2);
+  // with where the pinch started: a clear move finishes the step, a wobble goes back
+  assert.equal(settleZ(0.25, 0, 0), 1);   // Day, pinched a quarter of the way: Week
+  assert.equal(settleZ(0.1, 0, 0), 0);    // a wobble: stays on Day
+  assert.equal(settleZ(1.15, 0, 0), 1);   // Day all the way to just past Week: Week
+  assert.equal(settleZ(1.3, 0, 0), 2);    // well past Week: Month
+  assert.equal(settleZ(1.75, 0, 2), 1);   // Month, spread a quarter: Week
+  assert.equal(settleZ(0.75, 0, 2), 0);   // Month, spread well past Week: Day
+  assert.equal(settleZ(1.1, 0, 1), 1);
 });
 
 test('zooming keeps the time under the fingers in place', () => {

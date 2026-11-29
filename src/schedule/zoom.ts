@@ -91,9 +91,15 @@ export function zFromPinch(z0: number, scale: number): number {
   return clamp(z0 - Math.log(s) / Math.LN2, 0, 2);
 }
 
-/** Where a zoom settles when the fingers lift: the nearest of Day / Week / Month, nudged by a quick flick. */
-export function settleZ(z: number, velocity: number): number {
+/** Where a zoom settles when the fingers lift. `z0` is where the pinch started.
+ *  A pinch that clearly moved (0.2 of a step or more) finishes the step it was heading for, so a short,
+ *  deliberate pinch is enough to go Day -> Week; going past a view by more than 0.2 carries on to the next.
+ *  A tiny wobble goes back to where it was, unless the fingers were flicked. */
+export function settleZ(z: number, velocity: number, z0: number = -1): number {
   'worklet';
+  const d = z0 < 0 ? 0 : z - z0;   // no start given: just the nearest view
+  if (d >= 0.2) return clamp(Math.ceil(z - 0.2), 0, 2);
+  if (d <= -0.2) return clamp(Math.floor(z + 0.2), 0, 2);
   const nudge = velocity > 1.2 ? -0.35 : velocity < -1.2 ? 0.35 : 0;   // velocity is in scale units per second
   return clamp(Math.round(z + nudge), 0, 2);
 }

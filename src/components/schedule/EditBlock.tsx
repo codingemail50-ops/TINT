@@ -41,6 +41,7 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete }) => {
   const [repeat, setRepeat] = useState(false);
   const [kbTop, setKbTop] = useState(H);
   const closing = useRef(false);
+  const swipedAt = useRef(0);          // a colour swipe that crosses the switch or a dot must not also press it
   const p = useSharedValue(0);          // 0 = at the block's place, 1 = in the middle
   const swipe = useSharedValue(0);      // the card follows a sideways swipe a little
   const centerY = useSharedValue(0);
@@ -91,13 +92,17 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete }) => {
     p.value = withTiming(0, { duration: 230, easing: Easing.in(Easing.cubic) }, () => runOnJS(after)());
   };
 
+  const markSwipe = () => { swipedAt.current = Date.now(); };
+  const notSwiping = (fn: () => void) => () => { if (Date.now() - swipedAt.current > 350) fn(); };
   const step = (dir: 1 | -1) => {
     const i = COLOR_ORDER.indexOf(color);
     setColor(COLOR_ORDER[(i + dir + COLOR_ORDER.length) % COLOR_ORDER.length]);
   };
   const swipeGesture = Gesture.Pan().activeOffsetX([-14, 14]).failOffsetY([-14, 14])
+    .onStart(() => { runOnJS(markSwipe)(); })
     .onUpdate(e => { swipe.value = e.translationX; })
     .onEnd(e => {
+      runOnJS(markSwipe)();
       if (e.translationX < -40) runOnJS(step)(1);
       else if (e.translationX > 40) runOnJS(step)(-1);
       swipe.value = withSpring(0, { damping: 18, stiffness: 220 });
@@ -122,7 +127,7 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete }) => {
               <Text style={[styles.time, { color: fg }]} testID="edit-time">{time}</Text>
               <View style={styles.dots}>
                 {BLOCK_COLORS.map(c => (
-                  <Pressable key={c.id} onPress={() => setColor(c.bg)} hitSlop={5} accessibilityRole="button" accessibilityLabel={`Colour ${c.label}`} testID={`swatch-${c.id}`}
+                  <Pressable key={c.id} onPress={notSwiping(() => setColor(c.bg))} hitSlop={5} accessibilityRole="button" accessibilityLabel={`Colour ${c.label}`} testID={`swatch-${c.id}`}
                     style={[styles.dot, { backgroundColor: c.bg }, color === c.bg && { borderColor: fg === '#FFFFFF' ? '#FFFFFF' : '#000000', borderWidth: 2 }]} />
                 ))}
               </View>
@@ -139,7 +144,7 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete }) => {
               style={[styles.name, { color: fg }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]}
               testID="edit-title"
             />
-            <Pressable onPress={() => setRepeat(r => !r)} style={styles.repeatRow} accessibilityRole="switch" accessibilityState={{ checked: repeat }} testID="edit-repeat" hitSlop={8}>
+            <Pressable onPress={notSwiping(() => setRepeat(r => !r))} style={styles.repeatRow} accessibilityRole="switch" accessibilityState={{ checked: repeat }} testID="edit-repeat" hitSlop={8}>
               <View style={[styles.switch, { borderColor: fg }, repeat && { backgroundColor: fg }]}>
                 <View style={[styles.knob, { backgroundColor: repeat ? color : fg }, repeat && { alignSelf: 'flex-end' }]} />
               </View>
