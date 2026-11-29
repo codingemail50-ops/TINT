@@ -14,7 +14,7 @@ Updated 27 Nov 2026. Plain words. Ask for details only when you want them.
 - 4-second promo video made.
 
 ## Where things are
-- GitHub build #30 finished OK (APK + bundle ready to download). It has Rounds 1 to 4.
+- GitHub build #31 finished OK (29 Nov, branch claude/tint-blocking-fix, commit f0ab183): APK + bundle on the run page under Artifacts. It has everything: Rounds 1 to 4, alerts, Lock In badge, schedule on the Today tab. (Build #30 had Rounds 1 to 4 only.)
 - Newer work (alerts, schedule brain, laptop merge) is only on my side until you say push.
 
 ## Schedule on the Today tab (28 Nov): built, ready for your changes
@@ -24,7 +24,7 @@ Updated 27 Nov 2026. Plain words. Ask for details only when you want them.
 - Not done yet: streak counting from blocks (it still counts tasks), blocking apps from a block, cloud sync, swipe-to-mark-done, desktop layout design.
 
 ## Needs you
-1. Install build #30 on a phone and test it (uninstall the Play version first).
+1. Install build #31 on a phone and test it (uninstall the Play version first). Run the Lock In SQL in Supabase first.
 2. Send your schedule designs.
 3. Say if you want a new build with the alerts.
 4. Play Console: declare "trader" (deadline 1 Feb 2027), real screenshots, back up the keystore, update the foreground-service text for scheduled blocks.
