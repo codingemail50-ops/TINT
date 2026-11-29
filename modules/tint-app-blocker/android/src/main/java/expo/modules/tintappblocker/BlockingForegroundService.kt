@@ -16,6 +16,7 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -1333,6 +1334,22 @@ class BlockingForegroundService : Service() {
     }
     layout.addView(Button(this).apply {
       text = "Return to TINT"
+      isAllCaps = false
+      setTextColor(0xFF080810.toInt())
+      background = GradientDrawable().apply {
+        cornerRadius = 999f
+        setColor(0xFFFF6A00.toInt())
+      }
+      stateListAnimator = null
+      elevation = 0f
+      setPadding(72, 32, 72, 32)
+      // MATCH_PARENT so the button spans the same width as the content
+      // column above it (what "Stay locked in..." wraps to), instead of
+      // just hugging its own text.
+      layoutParams = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT,
+        LinearLayout.LayoutParams.WRAP_CONTENT
+      ).apply { topMargin = 56 }
       setOnClickListener {
         returningToTintUntilMs = System.currentTimeMillis() + RETURN_TO_TINT_GRACE_MS
         removeOverlay()
