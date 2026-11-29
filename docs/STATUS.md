@@ -15,17 +15,21 @@ Updated 27 Nov 2026. Plain words. Ask for details only when you want them.
 
 ## Where things are
 - GitHub build #31 finished OK (29 Nov, branch claude/tint-blocking-fix, commit f0ab183): APK + bundle on the run page under Artifacts. It has everything: Rounds 1 to 4, alerts, Lock In badge, schedule on the Today tab. (Build #30 had Rounds 1 to 4 only.)
-- Newer work (alerts, schedule brain, laptop merge) is only on my side until you say push.
+- Newer work (schedule redesign Rounds 1 to 3 below) is only on my side until you say push.
 
-## Schedule on the Today tab (28 Nov): built, ready for your changes
-- Today tab now shows the schedule instead of the task list: home screen on top, schedule peeks from the bottom, swipe up for the full schedule, pull down for home.
-- Gestures: press+drag to create, name above keyboard, double-tap = repeat daily, hold 1.5 s to carry, edit card (6 colours, This day only / Every day), pinch Day / Week / Month.
-- Tested in a real browser (33 checks incl. real two-finger pinch). NOT tested on a real phone (needs a build). Old task code is kept behind SCHEDULE_REPLACES_TASKS in TodoScreen.
-- Not done yet: streak counting from blocks (it still counts tasks), blocking apps from a block, cloud sync, swipe-to-mark-done, desktop layout design.
+## Schedule redesign (29 Nov): Rounds 1, 2, 3 built, not pushed
+- Round 1 gestures: hold 1 s on empty time = small square, drag diagonally to size it, lift = edit mode. Tap, short press and scroll never create.
+- Edit mode: dim background, block in the middle above the keyboard, time top left, colour dots top right, swipe the block to change colour, Repeat daily switch, Delete (left) / Done (orange, right), "Block deleted · Undo".
+- Hold a block 1 s and lift = edit mode. Hold and move = it follows the finger (new time in orange), drops without edit mode. Short tap = nothing.
+- Two fingers: one smooth zoom Day ↔ Week ↔ Month (no steps). A clear pinch finishes the step. Month fits above the tab bar.
+- Round 2 sleep: asked once ("When do you sleep?", 11 PM–7 AM to start). Shown every night as a locked block. Hold it to change it. Shorter sleep asks "Reduce your sleep to X h?"; under 6 h asks again ("unhealthy, keep it?"). A block drawn or moved into sleep asks the same; "Keep sleep" shortens the block (or cancels the move).
+- Round 3 colours: the ⋯ button (top right of the Day view) opens Schedule settings: sleep, and what each colour is for (orange = Fitness ...). Edit mode shows it; a block with no name takes it.
+- Tested in a real browser: 67 checks pass (real mouse + two-finger touch). Unit tests pass. Android bundle builds. NOT tested on a real phone yet (needs a build).
+- Not done yet: streak counting from blocks, blocking apps from a block, cloud sync, desktop layout design.
 
 ## Needs you
 1. Install build #31 on a phone and test it (uninstall the Play version first). Run the Lock In SQL in Supabase first.
-2. Send your schedule designs.
+2. Try the new schedule (needs push + build: say the branch) and send changes.
 3. Say if you want a new build with the alerts.
 4. Play Console: declare "trader" (deadline 1 Feb 2027), real screenshots, back up the keystore, update the foreground-service text for scheduled blocks.
 5. Run the new SQL once in Supabase: supabase/migrations/20261128_lockin_badge.sql (needed for the Lock In badge; safe before the app update).
