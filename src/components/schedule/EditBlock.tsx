@@ -157,15 +157,15 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete }) => {
   );
 };
 
-// ── "Deleted · Undo", shown for a few seconds after a delete ──
-export const UndoToast: React.FC<{ visible: boolean; onUndo: () => void; bottom: number }> = ({ visible, onUndo, bottom }) => {
+// ── "Block deleted · Undo" for a few seconds after a delete (also used for short notes, without the button) ──
+export const UndoToast: React.FC<{ visible: boolean; onUndo?: () => void; bottom: number; text?: string; action?: string | null }> = ({ visible, onUndo, bottom, text = 'Block deleted', action = 'Undo' }) => {
   const a = useSharedValue(0);
   useEffect(() => { a.value = withTiming(visible ? 1 : 0, { duration: 180 }); }, [visible, a]);
   const style = useAnimatedStyle(() => ({ opacity: a.value, transform: [{ translateY: (1 - a.value) * 20 }] }));
   return (
-    <Animated.View pointerEvents={visible ? 'auto' : 'none'} style={[styles.toast, { bottom }, style]} testID="undo-toast">
-      <Text style={styles.toastText}>Block deleted</Text>
-      <Pressable onPress={onUndo} hitSlop={12} testID="undo" accessibilityRole="button"><Text style={styles.undo}>Undo</Text></Pressable>
+    <Animated.View pointerEvents={visible ? 'auto' : 'none'} style={[styles.toast, { bottom }, style]} testID={action ? 'undo-toast' : 'notice-toast'}>
+      <Text style={styles.toastText}>{text}</Text>
+      {action && onUndo && <Pressable onPress={onUndo} hitSlop={12} testID="undo" accessibilityRole="button"><Text style={styles.undo}>{action}</Text></Pressable>}
     </Animated.View>
   );
 };
@@ -187,6 +187,6 @@ const styles = StyleSheet.create({
   knob: { width: 13, height: 13, borderRadius: 7 },
   repeatText: { fontSize: 13, fontFamily: Fonts.semibold },
   toast: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#1f1f22', borderRadius: 14, paddingVertical: 13, paddingHorizontal: 16, borderWidth: 1, borderColor: '#34343a', zIndex: 60 },
-  toastText: { color: '#fff', fontSize: 14, fontFamily: Fonts.medium },
+  toastText: { color: '#fff', fontSize: 14, fontFamily: Fonts.medium, flexShrink: 1 },
   undo: { color: Colors.pop, fontSize: 14, fontFamily: Fonts.bold },
 });

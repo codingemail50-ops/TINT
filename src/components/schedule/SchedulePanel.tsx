@@ -5,14 +5,17 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Colors, Fonts } from '../../constants/theme';
 import { occurrencesOverlapping } from '../../schedule/engine.ts';
 import { moveOccurrence, removeBlock } from '../../schedule/edits.ts';
-import { getSchedule, setBlocks, useSchedule, type UiBlock } from '../../schedule/store.ts';
+import { getSchedule, setBlocks, setSleep, setBlocksAndSleep, useSchedule, type UiBlock } from '../../schedule/store.ts';
+import { makeRoom, shortestAfter, outsideSleep, setNight, nightOf, sleepLength, isUnhealthy, hoursLabel, nightLabel, DEFAULT_SLEEP, type Night } from '../../schedule/sleep.ts';
 import { DEFAULT_BLOCK_COLOR, ymd, fromYmd, addDays, addMonths, weekDates, startOfDayMs, endOfDayMs, durationLabel } from '../../schedule/layout.ts';
-import { isDaily, saveEdit } from '../../schedule/apply.ts';
+import { isDaily, isRepeating, saveEdit } from '../../schedule/apply.ts';
 import { phases, gutter, clamp, RIGHT_PAD } from '../../schedule/zoom.ts';
 import { loadFocusLog, subscribeFocusLog } from '../../utils/focusLog';
 import { setTabSwipeLocked } from '../../utils/uiLocks';
 import { Calendar, type ZoomLevel, type WindowRect } from './Calendar';
 import { EditBlock, UndoToast, type EditState } from './EditBlock';
+import { Ask, SleepEditor, type AskState, type SleepEdit } from './SleepDialogs';
+import { ScheduleSettings, SettingsButton } from './ScheduleSettings';
 
 // The schedule as a sheet on the home screen.
 //   peek : the top of today, above the tab bar, where the task list used to be (tap or swipe up to open)
@@ -37,7 +40,7 @@ interface Props {
 const dayTitle = (d: string) => { const x = fromYmd(d); return `${WEEKDAYS[x.getDay()]} ${x.getDate()}`; };
 
 export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth, bottomInset, startOpen, onModeChange }) => {
-  const { blocks, holidays } = useSchedule();
+  const { blocks, holidays, sleep, sleepAsked, ready } = useSchedule();
   const today = ymd(new Date());
   const [date, setDate] = useState(today);
   const [level, setLevel] = useState<ZoomLevel>(0);
@@ -47,6 +50,11 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
   const [edit, setEdit] = useState<EditState | null>(null);
   const [undo, setUndo] = useState<{ edit: EditState; block: UiBlock | null } | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [ask, setAsk] = useState<AskState | null>(null);
+  const [sleepEdit, setSleepEdit] = useState<SleepEdit | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const collapsedY = Math.max(0, containerHeight - bottomInset - PEEK_HEIGHT);
   const sheetY = useSharedValue(startOpen ? 0 : collapsedY);
@@ -55,6 +63,69 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
 
   useEffect(() => { if (containerHeight > 0 && mode === 'peek') sheetY.value = collapsedY; }, [collapsedY]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setTabSwipeLocked(full); return () => setTabSwipeLocked(false); }, [full]);
+
+  // ── sleep ──
+  const askUser = useCallback((a: Omit<AskState, 'resolve'>) => new Promise<boolean>(resolve => setAsk({ ...a, resolve })), []);
+  const showNotice = useCallback((text: string) => {
+    setNotice(text);
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(null), 3500);
+  }, []);
+  useEffect(() => () => { if (noticeTimer.current) clearTimeout(noticeTimer.current); }, []);
+
+  /** "Reduce your sleep to X?" and, under 6 hours, "that's unhealthy, keep it?". True = go ahead. */
+  const confirmLessSleep = useCallback(async (after: number, before: number, when: string) => {
+    const yes = await askUser({
+      title: `Reduce your sleep to ${hoursLabel(after)}?`,
+      body: `This cuts your sleep ${when} from ${hoursLabel(before)} to ${hoursLabel(after)}.`,
+      yes: 'Reduce sleep', no: 'Keep sleep',
+    });
+    if (!yes || !isUnhealthy(after)) return yes;
+    return askUser({
+      title: `Your sleep is now ${hoursLabel(after)}`,
+      body: 'Under 6 hours of sleep is unhealthy. Keep it anyway?',
+      yes: `Keep ${hoursLabel(after)}`, no: 'Go back', warn: true,
+    });
+  }, [askUser]);
+
+  // the first time the full schedule opens: when do you sleep?
+  const askedSleep = useRef(false);
+  useEffect(() => {
+    if (!full || !ready || sleepAsked || askedSleep.current) return;
+    askedSleep.current = true;
+    setSleepEdit({ key: `f${Date.now()}`, wakeDate: addDays(ymd(new Date()), 1), night: { bed: DEFAULT_SLEEP.bed, wake: DEFAULT_SLEEP.wake }, everyNight: true, first: true });
+  }, [full, ready, sleepAsked]);
+
+  const openSleep = useCallback((wakeDate: string) => {
+    const sl = getSchedule().sleep;
+    if (!sl) { setSleepEdit({ key: `s${Date.now()}`, wakeDate, night: { bed: DEFAULT_SLEEP.bed, wake: DEFAULT_SLEEP.wake }, everyNight: true, first: true }); return; }
+    setSleepEdit({ key: `s${Date.now()}`, wakeDate, night: nightOf(sl, wakeDate), everyNight: !sl.nights[wakeDate], first: false });
+  }, []);
+
+  const onSleepSave = useCallback(async (n: Night, everyNight: boolean) => {
+    const st = sleepEdit;
+    if (!st) return;
+    setSleepEdit(null);
+    const cur = getSchedule().sleep;
+    const after = sleepLength(n);
+    if (cur && !st.first) {
+      const before = sleepLength(everyNight ? { bed: cur.bed, wake: cur.wake } : nightOf(cur, st.wakeDate));
+      if (after < before && !(await confirmLessSleep(after, before, everyNight ? 'every night' : 'that night'))) {
+        setSleepEdit({ ...st, key: `r${Date.now()}`, night: n, everyNight });   // back to the picker
+        return;
+      }
+    } else if (isUnhealthy(after)) {
+      const keep = await askUser({ title: `Only ${hoursLabel(after)} of sleep?`, body: 'Under 6 hours of sleep is unhealthy. Keep it anyway?', yes: `Keep ${hoursLabel(after)}`, no: 'Go back', warn: true });
+      if (!keep) { setSleepEdit({ ...st, key: `r${Date.now()}`, night: n }); return; }
+    }
+    void setSleep(setNight(cur, st.wakeDate, n, everyNight || !cur));
+  }, [sleepEdit, confirmLessSleep, askUser]);
+
+  const onSleepCancel = useCallback(() => {
+    const st = sleepEdit;
+    setSleepEdit(null);
+    if (st?.first && !getSchedule().sleep) void setSleep(null);   // "Not now": don't ask again (Schedule settings has it)
+  }, [sleepEdit]);
 
   // past days of the month heat map show what was really focused
   useEffect(() => {
@@ -112,10 +183,21 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
     if (!b) return;
     setEdit({ key: `e${Date.now()}`, blockId: b.id, date: r.date, startMin: b.startMin, endMin: b.endMin, title: b.title, color: b.color, repeat: isDaily(b), from: r.rect });
   }, []);
-  const onDone = useCallback((s: EditState) => {
-    void setBlocks(cur => saveEdit(cur, s));
+  const onDone = useCallback(async (s: EditState) => {
     setEdit(null);
-  }, []);
+    const sl = getSchedule().sleep;
+    const fix = sl && !s.blockId ? makeRoom(sl, s.date, s.startMin, s.endMin, s.repeat) : null;
+    if (!sl || !fix) { void setBlocks(cur => saveEdit(cur, s)); return; }
+    const first = fix.cuts[0];
+    if (fix.possible && await confirmLessSleep(shortestAfter(fix), first.before, s.repeat ? 'every night' : 'that night')) {
+      void setBlocksAndSleep(saveEdit(getSchedule().blocks, s), fix.plan);
+      return;
+    }
+    // sleep stays: the block keeps only its time outside sleep
+    const free = outsideSleep(sl, s.date, s.startMin, s.endMin);
+    if (free) { void setBlocks(cur => saveEdit(cur, { ...s, ...free })); showNotice('Sleep kept · the block was shortened'); }
+    else showNotice('Sleep kept · that time is all sleep, so nothing was added');
+  }, [confirmLessSleep, showNotice]);
   const onDelete = useCallback((s: EditState) => {
     const existing = s.blockId ? getSchedule().blocks.find(b => b.id === s.blockId) ?? null : null;
     if (existing) void setBlocks(cur => removeBlock(cur, existing.id) as UiBlock[]);
@@ -132,9 +214,17 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
     if (u.block) void setBlocks(cur => (cur.some(b => b.id === u.block!.id) ? cur : [...cur, u.block!]));
     setEdit({ ...u.edit, key: `u${Date.now()}` });
   }, [undo]);
-  const onMove = useCallback((id: string, d: string, s: number, e: number) => {
-    void setBlocks(cur => moveOccurrence(cur, id, d, { date: d, startMin: s, endMin: e }, 'all') as UiBlock[]);
-  }, []);
+  const onMove = useCallback(async (id: string, d: string, s: number, e: number) => {
+    const { sleep: sl, blocks: cur } = getSchedule();
+    const b = cur.find(x => x.id === id);
+    const fix = sl && b ? makeRoom(sl, d, s, e, isRepeating(b)) : null;
+    const moved = (list: UiBlock[]) => moveOccurrence(list, id, d, { date: d, startMin: s, endMin: e }, 'all') as UiBlock[];
+    if (!fix) { void setBlocks(moved); return; }
+    if (!fix.possible) { showNotice("That's your sleep · the block stayed where it was"); return; }
+    if (await confirmLessSleep(shortestAfter(fix), fix.cuts[0].before, b && isRepeating(b) ? 'every night' : 'that night')) {
+      void setBlocksAndSleep(moved(getSchedule().blocks), fix.plan);
+    }
+  }, [confirmLessSleep, showNotice]);
   useEffect(() => () => { if (undoTimer.current) clearTimeout(undoTimer.current); }, []);
 
   // ── header text ──
@@ -156,6 +246,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
   const weekT = useAnimatedStyle(() => ({ opacity: Math.min(fadeIn(phases(z.value).t), fadeOut(phases(z.value).t2)) }));
   const monthT = useAnimatedStyle(() => ({ opacity: fadeIn(phases(z.value).t2) }));
   const arrows = useAnimatedStyle(() => ({ opacity: phases(z.value).t }));
+  const gear = useAnimatedStyle(() => ({ opacity: 1 - phases(z.value).t }));
 
   const bodyH = Math.max(0, containerHeight - HEADER_H);
 
@@ -194,6 +285,9 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
                 <Animated.View style={[styles.titleLayer, weekT]}><Text style={styles.title}>{weekTitle}</Text><Text style={styles.sub}>Week · tap a day to open it</Text></Animated.View>
                 <Animated.View style={[styles.titleLayer, monthT]}><Text style={styles.title}>{monthTitle}</Text><Text style={styles.sub}>{fromYmd(date).getFullYear()} · orange = busy</Text></Animated.View>
               </View>
+              <Animated.View style={[styles.gear, gear]} pointerEvents={level === 0 ? 'auto' : 'none'}>
+                <SettingsButton onPress={() => setSettingsOpen(true)} />
+              </Animated.View>
               <Animated.View style={[styles.arrows, arrows]} pointerEvents={level > 0 ? 'auto' : 'none'}>
                 <Pressable onPress={() => step(-1)} hitSlop={10} testID="step-prev" accessibilityLabel="Previous"><Text style={styles.arrow}>‹</Text></Pressable>
                 <Pressable onPress={() => step(1)} hitSlop={10} testID="step-next" accessibilityLabel="Next"><Text style={styles.arrow}>›</Text></Pressable>
@@ -211,17 +305,25 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
           z={z} sheetY={sheetY} collapsedY={collapsedY}
           date={mode === 'peek' ? today : date} onSelectDate={setDate}
           blocks={blocks} holidays={holidays} focusMins={focusMins}
-          interactive={full && !edit} level={level}
+          interactive={full && !edit && !ask && !sleepEdit && !settingsOpen} level={level}
           width={width} height={bodyH} bottomInset={bottomInset}
           hiddenBlockId={edit?.blockId ?? null}
           onCreate={openNew} onEdit={openExisting} onMove={onMove}
+          sleep={sleep} onEditSleep={openSleep}
           onSettle={setLevel}
           onPullEnd={collapse => snapTo(collapse ? 'peek' : 'full')}
         />
       </Animated.View>
 
       {full && <UndoToast visible={!!undo} onUndo={onUndo} bottom={bottomInset + 8} />}
-      <EditBlock state={edit} onDone={onDone} onDelete={onDelete} />
+      {full && <UndoToast visible={!!notice && !undo} text={notice ?? ''} action={null} bottom={bottomInset + 8} />}
+      <EditBlock state={edit} onDone={s => { void onDone(s); }} onDelete={onDelete} />
+      <SleepEditor state={sleepEdit} onSave={(n, every) => { void onSleepSave(n, every); }} onCancel={onSleepCancel} />
+      <ScheduleSettings open={settingsOpen} onClose={() => setSettingsOpen(false)}
+        sleepText={sleep ? `${nightLabel(sleep)} · ${hoursLabel(sleepLength(sleep))}` : 'Off'}
+        onSleep={() => { setSettingsOpen(false); openSleep(addDays(ymd(new Date()), 1)); }}
+        onSleepOff={sleep ? () => { setSettingsOpen(false); void setSleep(null); showNotice('Sleep block turned off'); } : undefined} />
+      <Ask state={ask} onClose={() => setAsk(null)} />
     </Animated.View>
   );
 };
@@ -263,6 +365,7 @@ const styles = StyleSheet.create({
   title: { fontFamily: Fonts.pixel, fontSize: 44, lineHeight: 46, color: Colors.textPrimary, letterSpacing: 1 },
   sub: { fontSize: 13, fontFamily: Fonts.regular, color: Colors.textMuted, marginTop: 2 },
   arrows: { flexDirection: 'row', gap: 18, paddingTop: 6 },
+  gear: { position: 'absolute', right: 18, top: 8 },
   arrow: { fontSize: 32, color: Colors.textPrimary, lineHeight: 34, paddingHorizontal: 6 },
   strip: { height: 60, marginTop: 2 },
   stripCell: { position: 'absolute', top: 0, alignItems: 'center' },

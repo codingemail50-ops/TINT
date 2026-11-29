@@ -7,9 +7,17 @@ import { useEffect, useState } from 'react';
 import type { DateRange, ScheduleBlock } from './engine.ts';
 import { normalizeBlock, normalizeHolidays } from './engine.ts';
 import { colorOrDefault } from './layout.ts';
+import { normalizeSleep, type SleepPlan } from './sleep.ts';
 
 export interface UiBlock extends ScheduleBlock { color: string }
-export interface ScheduleData { blocks: UiBlock[]; holidays: DateRange[] }
+export interface ScheduleData {
+  blocks: UiBlock[];
+  holidays: DateRange[];
+  /** The nightly sleep block (null = none). */
+  sleep: SleepPlan | null;
+  /** The "When do you sleep?" question was answered or skipped. */
+  sleepAsked: boolean;
+}
 
 const KEY = 'tint_schedule_v1';
 
@@ -25,10 +33,12 @@ export function normalizeSchedule(raw: unknown): ScheduleData {
     seen.add(core.id);
     blocks.push({ ...core, color: colorOrDefault((item as Record<string, unknown>).color) });
   }
-  return { blocks, holidays: normalizeHolidays(r.holidays) };
+  const sleep = normalizeSleep(r.sleep);
+  return { blocks, holidays: normalizeHolidays(r.holidays), sleep, sleepAsked: r.sleepAsked === true || !!sleep };
 }
 
-let data: ScheduleData = { blocks: [], holidays: [] };
+const EMPTY: ScheduleData = { blocks: [], holidays: [], sleep: null, sleepAsked: false };
+let data: ScheduleData = EMPTY;
 let ready = false;
 let loading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
@@ -40,7 +50,7 @@ export function loadSchedule(): Promise<void> {
       try {
         const raw = await AsyncStorage.getItem(KEY);
         data = normalizeSchedule(raw ? JSON.parse(raw) : null);
-      } catch { data = { blocks: [], holidays: [] }; }
+      } catch { data = EMPTY; }
       ready = true;
       emit();
     })();
@@ -59,6 +69,21 @@ export async function setBlocks(next: UiBlock[] | ((current: UiBlock[]) => UiBlo
   void remindersAfterChange();
 }
 
+/** Change the sleep block (null = no sleep block). Also marks the sleep question as answered. */
+export async function setSleep(next: SleepPlan | null): Promise<void> {
+  data = { ...data, sleep: next, sleepAsked: true };
+  emit();
+  try { await AsyncStorage.setItem(KEY, JSON.stringify(data)); } catch {}
+}
+
+/** Blocks and sleep changed together (a block that made room in sleep), saved in one go. */
+export async function setBlocksAndSleep(blocks: UiBlock[], sleep: SleepPlan | null): Promise<void> {
+  data = { ...data, blocks, sleep, sleepAsked: true };
+  emit();
+  try { await AsyncStorage.setItem(KEY, JSON.stringify(data)); } catch {}
+  void remindersAfterChange();
+}
+
 /** Keeps the phone's reminders (10 min before a block starts, 5 before it ends) in step with the schedule. */
 async function remindersAfterChange() {
   try {
@@ -67,7 +92,7 @@ async function remindersAfterChange() {
   } catch {}
 }
 
-export async function resetScheduleForTests(): Promise<void> { data = { blocks: [], holidays: [] }; loading = null; ready = false; emit(); }
+export async function resetScheduleForTests(): Promise<void> { data = EMPTY; loading = null; ready = false; emit(); }
 
 export function useSchedule(): ScheduleData & { ready: boolean } {
   const [, tick] = useState(0);

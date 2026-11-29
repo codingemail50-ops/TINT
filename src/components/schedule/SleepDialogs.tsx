@@ -1,0 +1,144 @@
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, Modal, Pressable } from 'react-native';
+import { Colors, Fonts } from '../../constants/theme';
+import {
+  fixNight, sleepLength, isUnhealthy, hoursLabel, BED_MIN, BED_MAX, WAKE_MIN, WAKE_MAX, SLEEP_STEP, type Night,
+} from '../../schedule/sleep.ts';
+import { shortTime } from '../../schedule/layout.ts';
+
+// The schedule's small pop-ups:
+//   Ask         a question with two answers (the orange one is the main one)
+//   SleepEditor when you go to bed and wake up ("When do you sleep?" the first time)
+
+export interface AskState {
+  title: string;
+  body: string;
+  yes: string;
+  no?: string;
+  warn?: boolean;     // the orange answer is a warning (unhealthy sleep)
+  resolve: (yes: boolean) => void;
+}
+
+export const Ask: React.FC<{ state: AskState | null; onClose: () => void }> = ({ state, onClose }) => {
+  if (!state) return null;
+  const answer = (v: boolean) => { onClose(); state.resolve(v); };
+  return (
+    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={() => answer(false)}>
+      <View style={styles.dim}>
+        <View style={styles.card} testID="ask-card">
+          <Text style={[styles.title, state.warn && { color: Colors.pop }]} testID="ask-title">{state.title}</Text>
+          <Text style={styles.body}>{state.body}</Text>
+          <View style={styles.actions}>
+            {state.no && (
+              <Pressable onPress={() => answer(false)} style={styles.secondary} testID="ask-no" accessibilityRole="button">
+                <Text style={styles.secondaryText}>{state.no}</Text>
+              </Pressable>
+            )}
+            <Pressable onPress={() => answer(true)} style={styles.primary} testID="ask-yes" accessibilityRole="button">
+              <Text style={styles.primaryText}>{state.yes}</Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+export interface SleepEdit {
+  key: string;
+  wakeDate: string;     // the morning this night ends on
+  night: Night;
+  everyNight: boolean;
+  first: boolean;       // the first time: "When do you sleep?"
+}
+
+const timeOf = (m: number) => shortTime(((m % 1440) + 1440) % 1440);
+
+export const SleepEditor: React.FC<{
+  state: SleepEdit | null;
+  onSave: (night: Night, everyNight: boolean) => void;
+  onCancel: () => void;
+}> = ({ state, onSave, onCancel }) => {
+  const [night, setNight] = useState<Night>({ bed: -60, wake: 420 });
+  const [every, setEvery] = useState(true);
+  useEffect(() => { if (state) { setNight(state.night); setEvery(state.everyNight); } }, [state?.key]);   // eslint-disable-line react-hooks/exhaustive-deps
+  if (!state) return null;
+
+  const bump = (which: 'bed' | 'wake', dir: 1 | -1) => setNight(n => {
+    const v = n[which] + dir * SLEEP_STEP;
+    const lo = which === 'bed' ? BED_MIN : WAKE_MIN, hi = which === 'bed' ? BED_MAX : WAKE_MAX;
+    if (v < lo || v > hi) return n;
+    const next = { ...n, [which]: v };
+    return sleepLength(next) >= 60 ? next : n;   // at least an hour
+  });
+  const mins = sleepLength(night);
+  const bad = isUnhealthy(mins);
+
+  const Row = ({ which, label }: { which: 'bed' | 'wake'; label: string }) => (
+    <View style={styles.row}>
+      <Text style={styles.rowLabel}>{label}</Text>
+      <View style={styles.stepper}>
+        <Pressable onPress={() => bump(which, -1)} hitSlop={8} style={styles.stepBtn} testID={`${which}-minus`} accessibilityLabel={`${label} earlier`}><Text style={styles.stepText}>−</Text></Pressable>
+        <Text style={styles.time} testID={`${which}-time`}>{timeOf(night[which])}</Text>
+        <Pressable onPress={() => bump(which, 1)} hitSlop={8} style={styles.stepBtn} testID={`${which}-plus`} accessibilityLabel={`${label} later`}><Text style={styles.stepText}>+</Text></Pressable>
+      </View>
+    </View>
+  );
+
+  return (
+    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={onCancel}>
+      <View style={styles.dim}>
+        <View style={styles.card} testID="sleep-editor">
+          <Text style={styles.title}>{state.first ? 'When do you sleep?' : '☾ Sleep'}</Text>
+          <Text style={styles.body}>{state.first
+            ? 'Your sleep is kept free on the schedule every night. Hold it any time to change it.'
+            : 'Nothing can be planned over your sleep.'}</Text>
+          <Row which="bed" label="Bedtime" />
+          <Row which="wake" label="Wake up" />
+          <Text style={[styles.total, bad && { color: Colors.pop }]} testID="sleep-hours">
+            {hoursLabel(mins)} of sleep{bad ? ' · under 6 hours is unhealthy' : ''}
+          </Text>
+          {!state.first && (
+            <Pressable onPress={() => setEvery(v => !v)} style={styles.everyRow} testID="sleep-every" accessibilityRole="switch" accessibilityState={{ checked: every }}>
+              <View style={[styles.switch, every && styles.switchOn]}><View style={[styles.knob, every && styles.knobOn]} /></View>
+              <Text style={styles.everyText}>Every night</Text>
+            </Pressable>
+          )}
+          <View style={styles.actions}>
+            <Pressable onPress={onCancel} style={styles.secondary} testID="sleep-cancel" accessibilityRole="button">
+              <Text style={styles.secondaryText}>{state.first ? 'Not now' : 'Cancel'}</Text>
+            </Pressable>
+            <Pressable onPress={() => onSave(fixNight(night), state.first ? true : every)} style={styles.primary} testID="sleep-save" accessibilityRole="button">
+              <Text style={styles.primaryText}>Save</Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+const styles = StyleSheet.create({
+  dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.78)', alignItems: 'center', justifyContent: 'center', padding: 22 },
+  card: { width: '100%', maxWidth: 380, backgroundColor: '#17171b', borderRadius: 20, padding: 20, borderWidth: 1, borderColor: '#2c2c33' },
+  title: { color: Colors.textPrimary, fontSize: 19, fontFamily: Fonts.bold },
+  body: { color: '#a2a2ad', fontSize: 14, fontFamily: Fonts.regular, marginTop: 8, lineHeight: 20 },
+  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 20 },
+  primary: { backgroundColor: Colors.pop, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 16 },
+  primaryText: { color: '#000', fontSize: 15, fontFamily: Fonts.bold },
+  secondary: { borderRadius: 12, paddingVertical: 11, paddingHorizontal: 14, borderWidth: 1, borderColor: '#34343c' },
+  secondaryText: { color: Colors.textPrimary, fontSize: 15, fontFamily: Fonts.semibold },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16 },
+  rowLabel: { color: '#cfcfd6', fontSize: 15, fontFamily: Fonts.semibold },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  stepBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#26262c', alignItems: 'center', justifyContent: 'center' },
+  stepText: { color: Colors.textPrimary, fontSize: 20, lineHeight: 22, fontFamily: Fonts.semibold },
+  time: { color: Colors.textPrimary, fontSize: 16, fontFamily: Fonts.bold, minWidth: 74, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  total: { color: '#a2a2ad', fontSize: 13, fontFamily: Fonts.semibold, marginTop: 14 },
+  everyRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
+  switch: { width: 34, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: '#8d8d99', padding: 2, justifyContent: 'center' },
+  switchOn: { backgroundColor: Colors.pop, borderColor: Colors.pop },
+  knob: { width: 13, height: 13, borderRadius: 7, backgroundColor: '#8d8d99' },
+  knobOn: { backgroundColor: '#000', alignSelf: 'flex-end' },
+  everyText: { color: '#cfcfd6', fontSize: 14, fontFamily: Fonts.semibold },
+});

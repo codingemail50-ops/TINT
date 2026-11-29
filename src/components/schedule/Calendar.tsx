@@ -10,6 +10,7 @@ import type { DateRange } from '../../schedule/engine.ts';
 import { occurrencesOverlapping } from '../../schedule/engine.ts';
 import type { UiBlock } from '../../schedule/store.ts';
 import { layoutDay, monthGrid, startOfDayMs, endOfDayMs, textOn, heatLevel, fromYmd, ymd, clockLabel, shortRange, shortTime } from '../../schedule/layout.ts';
+import { sleepOnDate, nightOf, sleepLength, hoursLabel, type SleepPlan } from '../../schedule/sleep.ts';
 import { isRepeating } from '../../schedule/apply.ts';
 import {
   HOUR_DAY, HOLD_MS, MOVE_SLOP, EDGE, CELL_GAP, WEEKDAY_ROW, phases, hourH, gutter, column, weekTop, maxScroll,
@@ -52,13 +53,17 @@ interface Props {
   onMove: (blockId: string, date: string, startMin: number, endMin: number) => void;
   onSettle: (level: ZoomLevel) => void;
   onPullEnd: (collapse: boolean) => void;
+  /** The nightly sleep block (held for a second: onEditSleep with the morning that night ends on). */
+  sleep?: SleepPlan | null;
+  onEditSleep?: (wakeDate: string) => void;
 }
 
 interface Item { key: number; block: UiBlock; date: string; dayIdx: number; startMin: number; endMin: number; sub: number; subs: number }
 
 const HEAT_BG = ['#141416', '#262626', '#4a3320', '#9a4d12', '#ff6a00'];
 const HEAT_FG = ['#6a6a6a', '#ffffff', '#ffffff', '#ffffff', '#000000'];
-const MODE_NONE = 0, MODE_CREATE = 1, MODE_HOLD = 2, MODE_MOVE = 3;
+const MODE_NONE = 0, MODE_CREATE = 1, MODE_HOLD = 2, MODE_MOVE = 3, MODE_SLEEP = 4;
+const SLEEP_KEY = 100000;   // hit keys from here up are sleep, not blocks
 
 const buzz = async () => {
   if (Platform.OS === 'web') return;
@@ -93,6 +98,14 @@ export const Calendar: React.FC<Props> = props => {
     });
     return out;
   }, [blocks, holidays, week]);
+
+  // sleep on each day of the shown week (the morning end of last night, the evening start of tonight)
+  const sleepItems = useMemo(() => {
+    const sl = props.sleep;
+    if (!sl) return [];
+    return week.flatMap((d, dayIdx) => sleepOnDate(sl, d).map(p => ({ ...p, dayIdx, date: d, mins: sleepLength(nightOf(sl, p.wakeDate)) })))
+      .map((p, i) => ({ ...p, key: SLEEP_KEY + i }));
+  }, [props.sleep, week]);
 
   const heat = useMemo(() => {
     const first = grid.dates[0][0], last = grid.dates[5][6];
@@ -132,6 +145,9 @@ export const Calendar: React.FC<Props> = props => {
     const flat: number[] = [];
     const sp: number[] = [];
     const c = column(selIdx, selIdx, 0, width);
+    for (const sl of sleepItems) {
+      if (sl.dayIdx === selIdx) flat.push(sl.key, c.x, (sl.startMin * HOUR_DAY) / 60, c.w, ((sl.endMin - sl.startMin) * HOUR_DAY) / 60);
+    }
     for (const it of items) {
       if (it.dayIdx !== selIdx) continue;
       const sw = c.w / it.subs;
@@ -140,7 +156,7 @@ export const Calendar: React.FC<Props> = props => {
     }
     rects.value = flat;
     spans.value = sp;
-  }, [items, selIdx, width, rects, spans]);
+  }, [items, sleepItems, selIdx, width, rects, spans]);
 
   // where the calendar is on the screen (for the edit card's grow-from animation)
   const wrapRef = useRef<View>(null);
@@ -214,6 +230,13 @@ export const Calendar: React.FC<Props> = props => {
     setTimeout(() => { mode.value = MODE_NONE; liftKey.value = -1; liftScale.value = 1; }, 30);
   }, [items, props, mode, liftKey, liftScale]);
 
+  const openSleepKey = useCallback((key: number) => {
+    mode.value = MODE_NONE;
+    liftKey.value = -1;
+    const sl = sleepItems.find(x => x.key === key);
+    if (sl) props.onEditSleep?.(sl.wakeDate);
+  }, [sleepItems, props, mode, liftKey]);
+
   const settle = useCallback((l: ZoomLevel) => props.onSettle(l), [props]);
 
   const zoomTo = useCallback((target: ZoomLevel) => {
@@ -274,6 +297,8 @@ export const Calendar: React.FC<Props> = props => {
       runOnJS(openEditKey)(liftKey.value, scrollY.value);
     } else if (m === MODE_MOVE) {
       runOnJS(finishMove)(liftKey.value, (fy.value + scrollY.value) - (fy0.value + scroll0.value));
+    } else if (m === MODE_SLEEP) {
+      runOnJS(openSleepKey)(liftKey.value);   // sleep can't be drawn over or carried: holding it asks about sleep
     } else return;
     finished.value = 1;
   };
@@ -296,7 +321,10 @@ export const Calendar: React.FC<Props> = props => {
       cancelAnimation(scrollY);
       fx.value = e.x; fy.value = e.y; fx0.value = e.x; fy0.value = e.y; scroll0.value = scrollY.value;
       const key = hitBlock(rects.value, e.x, e.y + scrollY.value);
-      if (key >= 0) {
+      if (key >= SLEEP_KEY) {
+        liftKey.value = key;
+        mode.value = MODE_SLEEP;
+      } else if (key >= 0) {
         liftKey.value = key;
         mode.value = MODE_HOLD;
         liftScale.value = withTiming(0.75, { duration: 140, easing: Easing.out(Easing.quad) });
@@ -432,6 +460,7 @@ export const Calendar: React.FC<Props> = props => {
           <Animated.View style={[StyleSheet.absoluteFill, contentStyle]} pointerEvents="none">
             {Array.from({ length: 24 }, (_, h) => <HourMark key={h} h={h} z={z} row={row} width={width} height={height} />)}
             <Animated.View style={[styles.now, nowStyle]}><View style={styles.nowDot} /></Animated.View>
+            {sleepItems.map(sl => <SleepBar key={`s${sl.date}:${sl.startMin}`} part={sl} z={z} sel={sel} row={row} width={width} height={height} />)}
             {items.map(it => (
               <Bar key={`${it.block.id}:${it.date}:${it.startMin}`} item={it} z={z} sel={sel} row={row} width={width} height={height}
                 hidden={hiddenBlockId === it.block.id} mode={mode} liftKey={liftKey} liftScale={liftScale}
@@ -530,6 +559,35 @@ const Bar: React.FC<BarProps> = ({ item, z, sel, row, width, height, hidden, mod
   );
 };
 
+// ── sleep: there every night, drawn quietly under the blocks ──
+const SleepBar: React.FC<{ part: { dayIdx: number; startMin: number; endMin: number; mins: number; wakeDate: string; date: string }; z: SharedValue<number>; sel: SharedValue<number>; row: SharedValue<number>; width: number; height: number }> = ({ part, z, sel, row, width, height }) => {
+  const style = useAnimatedStyle(() => {
+    const zz = z.value;
+    const c = column(part.dayIdx, sel.value, zz, width);
+    const hh = hourH(zz, height);
+    const { t, t2 } = phases(zz);
+    return {
+      left: c.x + 1.5, width: Math.max(0, c.w - 3),
+      top: weekTop(row.value, zz, height) + (part.startMin * hh) / 60 + 1,
+      height: Math.max(1, ((part.endMin - part.startMin) * hh) / 60 - 2),
+      opacity: (c.w < 2 ? 0 : 1) * (1 - t2),
+      borderRadius: lerp(14, 5, t),
+    };
+  });
+  const textStyle = useAnimatedStyle(() => ({ opacity: clamp(1 - phases(z.value).t * 1.8, 0, 1) }));
+  const show = part.endMin - part.startMin >= 45;
+  return (
+    <Animated.View style={[styles.sleep, part.startMin === 0 && part.endMin < 1440 ? { justifyContent: 'flex-end' } : null, style]} testID={`sleep-${part.date}-${part.startMin === 0 ? 'am' : 'pm'}`} accessibilityLabel={`Sleep, ${hoursLabel(part.mins)}`}>
+      {show && (
+        <Animated.View style={[styles.sleepInner, textStyle]}>
+          <Text style={styles.sleepTitle}>☾ Sleep</Text>
+          <Text style={styles.sleepSub}>{hoursLabel(part.mins)} · hold to change</Text>
+        </Animated.View>
+      )}
+    </Animated.View>
+  );
+};
+
 // ── one day of the month heat map ──
 interface CellProps {
   z: SharedValue<number>; sel: SharedValue<number>; row: number; col: number; width: number; height: number;
@@ -566,6 +624,10 @@ const styles = StyleSheet.create({
   barTitle: { fontSize: 14, fontFamily: Fonts.semibold },
   barTime: { fontSize: 11, fontFamily: Fonts.regular, opacity: 0.75, marginTop: 2 },
   rep: { position: 'absolute', right: 9, top: 7, fontSize: 12, fontFamily: Fonts.semibold, opacity: 0.85 },
+  sleep: { position: 'absolute', overflow: 'hidden', backgroundColor: '#111116', borderWidth: 1, borderStyle: 'dashed', borderColor: '#2b2b33' },
+  sleepInner: { paddingVertical: 7, paddingHorizontal: 10 },
+  sleepTitle: { fontSize: 13, fontFamily: Fonts.semibold, color: '#8d8d99' },
+  sleepSub: { fontSize: 11, fontFamily: Fonts.regular, color: '#5d5d68', marginTop: 2 },
   ghost: { position: 'absolute', borderRadius: 14, borderWidth: 2, borderStyle: 'dashed', borderColor: '#555' },
   draft: { position: 'absolute', backgroundColor: '#292929', borderRadius: 12, borderWidth: 2, borderColor: Colors.pop, overflow: 'hidden', justifyContent: 'flex-start' },
   draftText: { color: '#fff', fontSize: 11, fontFamily: Fonts.semibold, paddingHorizontal: 8, paddingTop: 6 },
