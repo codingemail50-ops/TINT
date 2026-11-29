@@ -157,21 +157,21 @@ export const Calendar: React.FC<Props> = props => {
     return `${m.startMin}-${m.endMin}`;
   }, (cur, prev) => { if (cur !== prev) runOnJS(setDraftLabel)(cur); }, [width]);
 
-  // the new start of a carried block (snapped to 15 minutes), shown while it moves
-  const movedStart = () => {
+  // the new start of a carried block (snapped to 15 minutes), shown while it moves.
+  // (the shared values are read right here, not inside a helper, so the web build tracks them too)
+  const movedStartOf = (m: number, key: number, sp: number[], dy: number) => {
     'worklet';
-    if (mode.value !== MODE_MOVE) return -1;
-    const sp = spans.value;
-    for (let i = 0; i < sp.length; i += 3) {
-      if (sp[i] === liftKey.value) return movedMinutes(sp[i + 1], sp[i + 2], (fy.value + scrollY.value) - (fy0.value + scroll0.value)).startMin;
-    }
+    if (m !== MODE_MOVE) return -1;
+    for (let i = 0; i < sp.length; i += 3) if (sp[i] === key) return movedMinutes(sp[i + 1], sp[i + 2], dy).startMin;
     return -1;
   };
   const [moveLabel, setMoveLabel] = useState('');
-  useAnimatedReaction(() => { const m = movedStart(); return m < 0 ? '' : String(m); },
-    (cur, prev) => { if (cur !== prev) runOnJS(setMoveLabel)(cur); });
+  useAnimatedReaction(() => {
+    const m = movedStartOf(mode.value, liftKey.value, spans.value, (fy.value + scrollY.value) - (fy0.value + scroll0.value));
+    return m < 0 ? '' : String(m);
+  }, (cur, prev) => { if (cur !== prev) runOnJS(setMoveLabel)(cur); });
   const moveStyle = useAnimatedStyle(() => {
-    const m = movedStart();
+    const m = movedStartOf(mode.value, liftKey.value, spans.value, (fy.value + scrollY.value) - (fy0.value + scroll0.value));
     return m < 0 ? { opacity: 0, top: 0 } : { opacity: 1, top: (m * HOUR_DAY) / 60 - 10 };
   });
 
