@@ -50,3 +50,21 @@ export function deleteBlock(blocks: UiBlock[], id: string, date: string, scope: 
   if (!b) return blocks;
   return (scope === 'this' && isRepeating(b) ? skipOccurrence(blocks, id, date) : removeBlock(blocks, id)) as UiBlock[];
 }
+
+/** What edit mode's Done saves: a new block (blockId null) or new name / colour / repeat for an existing one.
+ *  Repeat on = every day; off = just the day it is shown on. */
+export function saveEdit(
+  blocks: UiBlock[],
+  s: { blockId: string | null; date: string; startMin: number; endMin: number; title: string; color: string; repeat: boolean },
+  id?: string,
+): UiBlock[] {
+  if (!s.blockId) {
+    const b = createBlock(s.date, s.startMin, s.endMin, s.title, s.color, id);
+    return s.repeat ? toggleDaily([...blocks, b], b.id, s.date) : [...blocks, b];
+  }
+  const cur = blocks.find(b => b.id === s.blockId);
+  if (!cur) return blocks;
+  let next = blocks.map(b => (b.id === s.blockId ? { ...b, title: s.title.trim() || b.title || 'Study', color: colorOrDefault(s.color) } : b));
+  if (s.repeat !== isDaily(cur)) next = toggleDaily(next, s.blockId, s.date);
+  return next;
+}

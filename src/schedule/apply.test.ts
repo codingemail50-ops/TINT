@@ -69,3 +69,27 @@ test('editing a block that does not exist changes nothing', () => {
   const blocks = [createBlock('2026-11-28', 600, 675, 'Chem', undefined, 'x1')];
   assert.deepEqual(applyEdit(blocks, 'nope', '2026-11-28', { startMin: 1, endMin: 2, title: 'x', color: '#000000', scope: 'all' }), blocks);
 });
+
+import { saveEdit } from './apply.ts';
+
+test('edit mode Done: a new block is saved, with repeat on it is every day', () => {
+  const one = saveEdit([], { blockId: null, date: '2026-11-28', startMin: 540, endMin: 660, title: 'Maths', color: '#FF6A00', repeat: false }, 'n1');
+  assert.equal(one.length, 1);
+  assert.deepEqual([one[0].date, one[0].days.length, one[0].color, one[0].title], ['2026-11-28', 0, '#FF6A00', 'Maths']);
+  const daily = saveEdit([], { blockId: null, date: '2026-11-28', startMin: 540, endMin: 660, title: 'Maths', color: '#FF6A00', repeat: true }, 'n2');
+  assert.ok(isDaily(daily[0]));
+  assert.equal(day(daily, '2026-12-10').length, 1);
+});
+
+test('edit mode Done on an existing block: name, colour and the repeat switch', () => {
+  const start = saveEdit([], { blockId: null, date: '2026-11-28', startMin: 540, endMin: 660, title: 'Maths', color: '#292929', repeat: false }, 'e1');
+  const renamed = saveEdit(start, { blockId: 'e1', date: '2026-11-28', startMin: 540, endMin: 660, title: 'Physics', color: '#F5F5F5', repeat: false });
+  assert.deepEqual([renamed[0].title, renamed[0].color, renamed[0].date], ['Physics', '#F5F5F5', '2026-11-28']);
+  const on = saveEdit(renamed, { blockId: 'e1', date: '2026-11-28', startMin: 540, endMin: 660, title: 'Physics', color: '#F5F5F5', repeat: true });
+  assert.ok(isDaily(on[0]));
+  const off = saveEdit(on, { blockId: 'e1', date: '2026-12-02', startMin: 540, endMin: 660, title: 'Physics', color: '#F5F5F5', repeat: false });
+  assert.equal(off[0].date, '2026-12-02');          // back to one day: the day it was open on
+  assert.equal(day(off, '2026-12-03').length, 0);
+  const blank = saveEdit(off, { blockId: 'e1', date: '2026-12-02', startMin: 540, endMin: 660, title: '   ', color: '#F5F5F5', repeat: false });
+  assert.equal(blank[0].title, 'Physics');          // an emptied name keeps the old one
+});

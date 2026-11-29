@@ -1,70 +1,67 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Animated, Easing, Pressable, Platform } from 'react-native';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
+import Animated, { useSharedValue, useAnimatedStyle, withTiming, runOnJS, interpolate, Extrapolation, Easing, type SharedValue } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Colors, Fonts } from '../../constants/theme';
 import { occurrencesOverlapping } from '../../schedule/engine.ts';
-import { setBlocks, useSchedule } from '../../schedule/store.ts';
-import {
-  ymd, fromYmd, addDays, addMonths, weekDates, startOfDayMs, endOfDayMs, durationLabel, zoomTarget, type ZoomLevel,
-} from '../../schedule/layout.ts';
+import { moveOccurrence, removeBlock } from '../../schedule/edits.ts';
+import { getSchedule, setBlocks, useSchedule, type UiBlock } from '../../schedule/store.ts';
+import { DEFAULT_BLOCK_COLOR, ymd, fromYmd, addDays, addMonths, weekDates, startOfDayMs, endOfDayMs, durationLabel } from '../../schedule/layout.ts';
+import { isDaily, saveEdit } from '../../schedule/apply.ts';
+import { phases, gutter, RIGHT_PAD } from '../../schedule/zoom.ts';
 import { loadFocusLog, subscribeFocusLog } from '../../utils/focusLog';
-import { DayView } from './DayView';
-import { WeekView } from './WeekView';
-import { MonthView } from './MonthView';
+import { setTabSwipeLocked } from '../../utils/uiLocks';
+import { Calendar, type ZoomLevel, type WindowRect } from './Calendar';
+import { EditBlock, UndoToast, type EditState } from './EditBlock';
 
 // The schedule as a sheet on the home screen.
-//   peek  : the top of today's day, above the tab bar, in place of the old task list
-//   full  : swipe it up (or tap it) and it fills the screen with the date, the week and the day
-// Pull down at the top of the day (or drag the date area down) and the home screen comes back.
-// Pinch two fingers together to zoom out Day -> Week -> Month; spread them to zoom back in.
+//   peek : the top of today, above the tab bar, where the task list used to be (tap or swipe up to open)
+//   full : the date, the week strip and the calendar (Day / Week / Month, one smooth zoom)
+// Pull down at the top of the day, or drag the date area down, and the home screen comes back.
 
 export const PEEK_HEIGHT = 150;
-const HEADER_H = 168;
-const SNAP_MS = 260;
-const LEVELS: ZoomLevel[] = [0, 1, 2];
+const HEADER_H = 150;
+const PEEK_BODY_TOP = 56;
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 interface Props {
-  /** Height of the area the sheet lives in (the whole Today screen). */
   containerHeight: number;
-  /** Space the floating tab bar takes at the bottom. */
+  containerWidth?: number;
   bottomInset: number;
-  /** Start fully open (the computer layout has room for it). */
   startOpen?: boolean;
   onModeChange?: (mode: 'peek' | 'full') => void;
 }
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const dayTitle = (d: string) => { const x = fromYmd(d); return `${WEEKDAYS[x.getDay()]} ${x.getDate()}`; };
 
-export const SchedulePanel: React.FC<Props> = ({ containerHeight, bottomInset, startOpen, onModeChange }) => {
+export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth, bottomInset, startOpen, onModeChange }) => {
   const { blocks, holidays } = useSchedule();
   const today = ymd(new Date());
   const [date, setDate] = useState(today);
   const [level, setLevel] = useState<ZoomLevel>(0);
   const [mode, setMode] = useState<'peek' | 'full'>(startOpen ? 'full' : 'peek');
+  const [width, setWidth] = useState(containerWidth ?? 390);
   const [focusMins, setFocusMins] = useState<Record<string, number>>({});
+  const [edit, setEdit] = useState<EditState | null>(null);
+  const [undo, setUndo] = useState<{ edit: EditState; block: UiBlock | null } | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const collapsedY = Math.max(0, containerHeight - bottomInset - PEEK_HEIGHT);
-  const y = useRef(new Animated.Value(startOpen ? 0 : collapsedY)).current;
-  const yNow = useRef(startOpen ? 0 : collapsedY);
-  const collapsedRef = useRef(collapsedY);
-  collapsedRef.current = collapsedY;
+  const sheetY = useSharedValue(startOpen ? 0 : collapsedY);
+  const z = useSharedValue(0);
+  const full = mode === 'full';
 
-  // keep the sheet where it was when the screen size becomes known or changes
-  useEffect(() => {
-    const id = y.addListener(({ value }) => { yNow.current = value; });
-    return () => y.removeListener(id);
-  }, [y]);
-  useEffect(() => { if (containerHeight > 0 && mode === 'peek') { y.setValue(collapsedY); } }, [collapsedY]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (containerHeight > 0 && mode === 'peek') sheetY.value = collapsedY; }, [collapsedY]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setTabSwipeLocked(full); return () => setTabSwipeLocked(false); }, [full]);
 
-  // the focus log feeds the month heat map (past days show what was actually focused)
+  // past days of the month heat map show what was really focused
   useEffect(() => {
     let alive = true;
     const load = async () => {
-      const log = await loadFocusLog();
       const by: Record<string, number> = {};
-      for (const e of log) {
+      for (const e of await loadFocusLog()) {
         const t = new Date(e.date);
         if (Number.isNaN(t.getTime())) continue;
         const k = ymd(t);
@@ -77,216 +74,199 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, bottomInset, s
     return () => { alive = false; off(); };
   }, []);
 
-  // ── pinch: Day <-> Week <-> Month, one smooth zoom ──
-  const op = useRef(LEVELS.map(l => new Animated.Value(l === 0 ? 1 : 0))).current;
-  const sc = useRef(LEVELS.map(() => new Animated.Value(1))).current;
-  const live = useRef(new Animated.Value(1)).current;     // follows the fingers during a pinch
-  const levelRef = useRef<ZoomLevel>(0);
-  levelRef.current = level;
-
-  const goLevel = useCallback((to: ZoomLevel) => {
-    const from = levelRef.current;
-    if (to === from) {
-      Animated.timing(live, { toValue: 1, duration: 160, useNativeDriver: false }).start();
-      return;
-    }
-    const zoomingOut = to > from;
-    setLevel(to);
-    levelRef.current = to;
-    op[to].setValue(0);
-    sc[to].setValue(zoomingOut ? 1.14 : 0.86);
-    live.setValue(1);
-    Animated.parallel([
-      Animated.timing(op[from], { toValue: 0, duration: 240, easing: Easing.out(Easing.quad), useNativeDriver: false }),
-      Animated.timing(sc[from], { toValue: zoomingOut ? 0.86 : 1.14, duration: 240, easing: Easing.out(Easing.quad), useNativeDriver: false }),
-      Animated.timing(op[to], { toValue: 1, duration: 240, easing: Easing.out(Easing.quad), useNativeDriver: false }),
-      Animated.timing(sc[to], { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: false }),
-    ]).start(() => { sc[from].setValue(1); });
-  }, [live, op, sc]);
-
-  const snapTo = useCallback((m: 'peek' | 'full', velocity = 0) => {
-    const to = m === 'full' ? 0 : collapsedRef.current;
+  const applyMode = useCallback((m: 'peek' | 'full') => {
     setMode(m);
     onModeChange?.(m);
-    if (m === 'peek') { setDate(ymd(new Date())); goLevel(0); }
-    Animated.timing(y, { toValue: to, duration: SNAP_MS, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
-    void velocity;
-  }, [y, onModeChange, goLevel]);
+    if (m === 'peek') { setDate(ymd(new Date())); setLevel(0); z.value = 0; }
+  }, [onModeChange, z]);
 
-  // ── drag the sheet by its top part ──
-  const startY = useRef(0);
-  const drag = Gesture.Pan().runOnJS(true).activeOffsetY([-8, 8])
-    .onStart(() => { y.stopAnimation(v => { startY.current = v; }); })
-    .onUpdate(e => { y.setValue(Math.min(collapsedRef.current, Math.max(0, startY.current + e.translationY))); })
+  const snapTo = useCallback((m: 'peek' | 'full') => {
+    sheetY.value = withTiming(m === 'full' ? 0 : collapsedY, { duration: 260, easing: Easing.out(Easing.cubic) });
+    applyMode(m);
+  }, [sheetY, collapsedY, applyMode]);
+
+  // drag the sheet by its top part (in the peek that is everything you can see)
+  const dragStart = useSharedValue(0);
+  const drag = Gesture.Pan().activeOffsetY([-8, 8])
+    .onStart(() => { dragStart.value = sheetY.value; })
+    .onUpdate(e => { sheetY.value = Math.min(collapsedY, Math.max(0, dragStart.value + e.translationY)); })
     .onEnd(e => {
-      const v = e.velocityY, cur = yNow.current, mid = collapsedRef.current / 2;
-      snapTo(v < -500 ? 'full' : v > 500 ? 'peek' : cur < mid ? 'full' : 'peek', v);
+      const v = e.velocityY;
+      const toFull = v < -500 ? true : v > 500 ? false : sheetY.value < collapsedY / 2;
+      sheetY.value = withTiming(toFull ? 0 : collapsedY, { duration: 240, easing: Easing.out(Easing.cubic) });
+      runOnJS(applyMode)(toFull ? 'full' : 'peek');
     });
+  const openTap = Gesture.Tap().enabled(!full).onEnd((_e, ok) => { if (ok) runOnJS(snapTo)('full'); });
+  const topGesture = Gesture.Race(drag, openTap);
 
-  const pinch = Gesture.Pinch().runOnJS(true)
-    .onUpdate(e => { live.setValue(Math.min(1.2, Math.max(0.82, e.scale))); })
-    .onEnd(e => { goLevel(zoomTarget(levelRef.current, e.scale)); });
+  const zoomTo = useCallback((l: ZoomLevel) => {
+    z.value = withTiming(l, { duration: 300, easing: Easing.out(Easing.cubic) }, fin => { if (fin) runOnJS(setLevel)(l); });
+  }, [z]);
 
-  // computers: ctrl + scroll wheel (a trackpad pinch) does the same
-  const zoomBox = useRef<View>(null);
-  useEffect(() => {
-    if (Platform.OS !== 'web') return;
-    const el = zoomBox.current as unknown as HTMLElement | null;
-    if (!el?.addEventListener) return;
-    let acc = 0, last = 0;
-    const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey) return;
-      e.preventDefault();
-      const t = Date.now();
-      if (t - last > 400) acc = 0;
-      last = t;
-      acc += e.deltaY;
-      if (Math.abs(acc) > 60) {
-        goLevel(zoomTarget(levelRef.current, acc > 0 ? 0.7 : 1.4));
-        acc = 0; last = t + 400;
-      }
-    };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }, [goLevel, mode]);
+  // ── edit mode ──
+  const openNew = useCallback((r: { date: string; startMin: number; endMin: number; rect: WindowRect }) => {
+    setEdit({ key: `n${Date.now()}`, blockId: null, date: r.date, startMin: r.startMin, endMin: r.endMin, title: '', color: DEFAULT_BLOCK_COLOR, repeat: false, from: r.rect });
+  }, []);
+  const openExisting = useCallback((r: { blockId: string; date: string; rect: WindowRect }) => {
+    const b = getSchedule().blocks.find(x => x.id === r.blockId);
+    if (!b) return;
+    setEdit({ key: `e${Date.now()}`, blockId: b.id, date: r.date, startMin: b.startMin, endMin: b.endMin, title: b.title, color: b.color, repeat: isDaily(b), from: r.rect });
+  }, []);
+  const onDone = useCallback((s: EditState) => {
+    void setBlocks(cur => saveEdit(cur, s));
+    setEdit(null);
+  }, []);
+  const onDelete = useCallback((s: EditState) => {
+    const existing = s.blockId ? getSchedule().blocks.find(b => b.id === s.blockId) ?? null : null;
+    if (existing) void setBlocks(cur => removeBlock(cur, existing.id) as UiBlock[]);
+    setEdit(null);
+    setUndo({ edit: s, block: existing });
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    undoTimer.current = setTimeout(() => setUndo(null), 5000);
+  }, []);
+  const onUndo = useCallback(() => {
+    const u = undo;
+    if (!u) return;
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    setUndo(null);
+    if (u.block) void setBlocks(cur => (cur.some(b => b.id === u.block!.id) ? cur : [...cur, u.block!]));
+    setEdit({ ...u.edit, key: `u${Date.now()}` });
+  }, [undo]);
+  const onMove = useCallback((id: string, d: string, s: number, e: number) => {
+    void setBlocks(cur => moveOccurrence(cur, id, d, { date: d, startMin: s, endMin: e }, 'all') as UiBlock[]);
+  }, []);
+  useEffect(() => () => { if (undoTimer.current) clearTimeout(undoTimer.current); }, []);
 
-  const pickDay = (d: string) => { setDate(d); goLevel(0); };
-
-  // ── numbers for the headers ──
-  const todayStats = useMemo(() => {
-    const day = (d: string) => occurrencesOverlapping(blocks, startOfDayMs(d), endOfDayMs(d), holidays);
-    const occ = day(date);
-    return { count: occ.length, mins: occ.reduce((s, o) => s + (o.endMs - o.startMs) / 60000, 0), todayCount: day(today).length, todayMins: day(today).reduce((s, o) => s + (o.endMs - o.startMs) / 60000, 0) };
-  }, [blocks, holidays, date, today]);
+  // ── header text ──
   const week = weekDates(date);
+  const stats = useMemo(() => {
+    const day = (d: string) => occurrencesOverlapping(blocks, startOfDayMs(d), endOfDayMs(d), holidays);
+    const a = day(date), b = day(today);
+    const mins = (o: typeof a) => o.reduce((s, x) => s + (x.endMs - x.startMs) / 60000, 0);
+    return { count: a.length, mins: mins(a), todayCount: b.length, todayMins: mins(b) };
+  }, [blocks, holidays, date, today]);
+  const weekTitle = `${fromYmd(week[0]).getDate()} – ${fromYmd(week[6]).getDate()} ${MONTHS_SHORT[fromYmd(week[6]).getMonth()]}`;
+  const monthTitle = fromYmd(date).toLocaleDateString(undefined, { month: 'long' });
+  const daySub = `${date === today ? 'Today' : fromYmd(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${stats.count} block${stats.count === 1 ? '' : 's'} · ${durationLabel(stats.mins)} planned`;
 
-  const title = level === 0 ? dayTitle(date)
-    : level === 1 ? `${fromYmd(week[0]).getDate()} – ${fromYmd(week[6]).getDate()} ${MONTHS_SHORT[fromYmd(week[6]).getMonth()]}`
-    : fromYmd(date).toLocaleDateString(undefined, { month: 'long' });
-  const sub = level === 0 ? `${date === today ? 'Today' : fromYmd(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${todayStats.count} block${todayStats.count === 1 ? '' : 's'} · ${durationLabel(todayStats.mins)} planned`
-    : level === 1 ? 'Week' : String(fromYmd(date).getFullYear());
+  const dayT = useAnimatedStyle(() => ({ opacity: 1 - phases(z.value).t }));
+  const weekT = useAnimatedStyle(() => ({ opacity: phases(z.value).t * (1 - phases(z.value).t2) }));
+  const monthT = useAnimatedStyle(() => ({ opacity: phases(z.value).t2 }));
+  const arrows = useAnimatedStyle(() => ({ opacity: phases(z.value).t }));
+
+  const bodyH = Math.max(0, containerHeight - HEADER_H);
+
+  const sheetStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: sheetY.value }],
+    borderTopLeftRadius: interpolate(sheetY.value, [0, 80], [0, 26], Extrapolation.CLAMP),
+    borderTopRightRadius: interpolate(sheetY.value, [0, 80], [0, 26], Extrapolation.CLAMP),
+  }));
+  const bodyStyle = useAnimatedStyle(() => ({ top: interpolate(sheetY.value, [0, collapsedY || 1], [HEADER_H, PEEK_BODY_TOP], Extrapolation.CLAMP) }));
+  const fullHead = useAnimatedStyle(() => ({ opacity: interpolate(sheetY.value, [0, (collapsedY || 1) * 0.5], [1, 0], Extrapolation.CLAMP) }));
+  const peekHead = useAnimatedStyle(() => ({ opacity: interpolate(sheetY.value, [(collapsedY || 1) * 0.5, collapsedY || 1], [0, 1], Extrapolation.CLAMP) }));
 
   if (containerHeight <= 0) return null;
 
-  const bodyTop = y.interpolate({ inputRange: [0, collapsedY || 1], outputRange: [HEADER_H, 56], extrapolate: 'clamp' });
-  const fullOpacity = y.interpolate({ inputRange: [0, (collapsedY || 1) * 0.55], outputRange: [1, 0], extrapolate: 'clamp' });
-  const peekOpacity = y.interpolate({ inputRange: [(collapsedY || 1) * 0.45, collapsedY || 1], outputRange: [0, 1], extrapolate: 'clamp' });
-  const radius = y.interpolate({ inputRange: [0, 80], outputRange: [0, 26], extrapolate: 'clamp' });
-  const full = mode === 'full';
-  const bodyH = containerHeight - HEADER_H;
-
-  const viewStyle = (l: ZoomLevel) => ({
-    opacity: op[l],
-    transform: [{ scale: Animated.multiply(sc[l], l === level ? live : 1) }],
-  });
+  const step = (dir: 1 | -1) => setDate(d => (level === 2 ? addMonths(d, dir) : addDays(d, 7 * dir)));
+  const pickStrip = (d: string) => { setDate(d); if (level > 0) zoomTo(0); };
 
   return (
-    <Animated.View
-      testID="schedule-sheet"
-      style={[styles.sheet, { height: containerHeight, transform: [{ translateY: y }], borderTopLeftRadius: radius, borderTopRightRadius: radius }]}
-    >
-      {/* the top part drags the sheet; in the peek it is the whole visible sheet */}
-      <GestureDetector gesture={drag}>
-        <View style={[styles.top, { height: full ? HEADER_H : PEEK_HEIGHT + 100 }]} testID="schedule-handle">
-          <Pressable onPress={() => { if (!full) snapTo('full'); }} style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel={full ? 'Schedule' : 'Open the schedule'} />
+    <Animated.View testID="schedule-sheet" onLayout={e => setWidth(e.nativeEvent.layout.width)} style={[styles.sheet, { height: containerHeight }, sheetStyle]}>
+      <GestureDetector gesture={topGesture}>
+        <View style={[styles.top, { height: full ? HEADER_H : PEEK_HEIGHT + bottomInset }]} testID="schedule-handle" accessibilityLabel={full ? 'Schedule' : 'Open the schedule'}>
           <View style={styles.grab} pointerEvents="none" />
 
-          <Animated.View style={[styles.peekRow, { opacity: peekOpacity }]} pointerEvents="none">
+          <Animated.View style={[styles.peekRow, peekHead]} pointerEvents="none">
             <Text style={styles.peekTitle}>TODAY'S SCHEDULE</Text>
-            <Text style={styles.peekSub}>{todayStats.todayCount} block{todayStats.todayCount === 1 ? '' : 's'} · {durationLabel(todayStats.todayMins)}</Text>
+            <Text style={styles.peekSub}>{stats.todayCount} block{stats.todayCount === 1 ? '' : 's'} · {durationLabel(stats.todayMins)}</Text>
           </Animated.View>
-          {todayStats.todayCount === 0 && (
-            <Animated.Text style={[styles.peekHint, { opacity: peekOpacity }]} pointerEvents="none">Nothing planned yet. Swipe up, then press and hold a time to add a block.</Animated.Text>
+          {stats.todayCount === 0 && (
+            <Animated.Text style={[styles.peekHint, peekHead]} pointerEvents="none">Nothing planned yet. Swipe up, then hold a time for a second to add a block.</Animated.Text>
           )}
 
-          <Animated.View style={[styles.header, { opacity: fullOpacity }]} pointerEvents={full ? 'box-none' : 'none'}>
+          <Animated.View style={[styles.header, fullHead]} pointerEvents={full ? 'box-none' : 'none'}>
             <View style={styles.titleRow}>
-              <View>
-                <Text style={styles.title} testID="schedule-title">{title}</Text>
-                <Text style={styles.sub}>{sub}</Text>
+              <View style={styles.titles}>
+                <Animated.View style={[styles.titleLayer, dayT]}><Text style={styles.title} testID="schedule-title">{dayTitle(date)}</Text><Text style={styles.sub}>{daySub}</Text></Animated.View>
+                <Animated.View style={[styles.titleLayer, weekT]}><Text style={styles.title}>{weekTitle}</Text><Text style={styles.sub}>Week · tap a day to open it</Text></Animated.View>
+                <Animated.View style={[styles.titleLayer, monthT]}><Text style={styles.title}>{monthTitle}</Text><Text style={styles.sub}>{fromYmd(date).getFullYear()} · orange = busy</Text></Animated.View>
               </View>
-              <View style={styles.dots}>
-                {LEVELS.map(l => (
-                  <Pressable key={l} onPress={() => goLevel(l)} hitSlop={8} accessibilityRole="button" accessibilityLabel={['Day', 'Week', 'Month'][l]} testID={`level-${l}`}>
-                    <View style={[styles.dot, level === l && styles.dotOn]} />
-                  </Pressable>
-                ))}
-              </View>
+              <Animated.View style={[styles.arrows, arrows]} pointerEvents={level > 0 ? 'auto' : 'none'}>
+                <Pressable onPress={() => step(-1)} hitSlop={10} testID="step-prev" accessibilityLabel="Previous"><Text style={styles.arrow}>‹</Text></Pressable>
+                <Pressable onPress={() => step(1)} hitSlop={10} testID="step-next" accessibilityLabel="Next"><Text style={styles.arrow}>›</Text></Pressable>
+              </Animated.View>
             </View>
-            {level === 0 ? (
-              <View style={styles.strip}>
-                {week.map((d, i) => (
-                  <Pressable key={d} onPress={() => setDate(d)} style={styles.stripCell} accessibilityRole="button" testID={`strip-${d}`}>
-                    <Text style={styles.stripLetter}>{['M', 'T', 'W', 'T', 'F', 'S', 'S'][i]}</Text>
-                    <View style={[styles.stripNum, d === date && styles.stripNumOn]}><Text style={[styles.stripNumText, d === date && { color: '#000' }]}>{fromYmd(d).getDate()}</Text></View>
-                    <View style={[styles.stripDot, d === today && { backgroundColor: Colors.pop }]} />
-                  </Pressable>
-                ))}
-              </View>
-            ) : (
-              <View style={styles.stepRow}>
-                <Pressable onPress={() => setDate(level === 1 ? addDays(date, -7) : addMonths(date, -1))} hitSlop={10} accessibilityRole="button" testID="step-prev"><Text style={styles.step}>‹</Text></Pressable>
-                <Text style={styles.stepText}>Tap a day to open it</Text>
-                <Pressable onPress={() => setDate(level === 1 ? addDays(date, 7) : addMonths(date, 1))} hitSlop={10} accessibilityRole="button" testID="step-next"><Text style={styles.step}>›</Text></Pressable>
-              </View>
-            )}
+            <View style={styles.strip}>
+              {week.map((d, i) => <StripCell key={d} i={i} d={d} z={z} width={width} chosen={d === date} today={d === today} onPress={() => pickStrip(d)} />)}
+            </View>
           </Animated.View>
         </View>
       </GestureDetector>
 
-      {/* the day / week / month, zoomed with a pinch */}
-      <Animated.View style={[styles.body, { top: bodyTop, height: bodyH }]}>
-        <GestureDetector gesture={pinch}>
-          <View ref={zoomBox} style={{ flex: 1 }} testID="schedule-zoom">
-            <Animated.View style={[StyleSheet.absoluteFill, viewStyle(0)]} pointerEvents={level === 0 ? 'auto' : 'none'}>
-              <DayView
-                date={mode === 'peek' ? today : date}
-                blocks={blocks}
-                holidays={holidays}
-                setBlocks={fn => { void setBlocks(fn); }}
-                interactive={full && level === 0}
-                height={bodyH}
-                bottomInset={bottomInset}
-                onPullDown={() => snapTo('peek')}
-              />
-            </Animated.View>
-            <Animated.View style={[StyleSheet.absoluteFill, viewStyle(1)]} pointerEvents={level === 1 && full ? 'auto' : 'none'}>
-              <WeekView date={date} blocks={blocks} holidays={holidays} height={bodyH} bottomInset={bottomInset} onPickDay={pickDay} />
-            </Animated.View>
-            <Animated.View style={[StyleSheet.absoluteFill, viewStyle(2)]} pointerEvents={level === 2 && full ? 'auto' : 'none'}>
-              <MonthView date={date} blocks={blocks} holidays={holidays} focusMins={focusMins} height={bodyH} onPickDay={pickDay} />
-            </Animated.View>
-          </View>
-        </GestureDetector>
+      <Animated.View style={[styles.body, { height: bodyH }, bodyStyle]}>
+        <Calendar
+          z={z} sheetY={sheetY} collapsedY={collapsedY}
+          date={mode === 'peek' ? today : date} onSelectDate={setDate}
+          blocks={blocks} holidays={holidays} focusMins={focusMins}
+          interactive={full && !edit} level={level}
+          width={width} height={bodyH}
+          hiddenBlockId={edit?.blockId ?? null}
+          onCreate={openNew} onEdit={openExisting} onMove={onMove}
+          onSettle={setLevel}
+          onPullEnd={collapse => snapTo(collapse ? 'peek' : 'full')}
+        />
       </Animated.View>
+
+      {full && <UndoToast visible={!!undo} onUndo={onUndo} bottom={bottomInset + 8} />}
+      <EditBlock state={edit} onDone={onDone} onDelete={onDelete} />
+    </Animated.View>
+  );
+};
+
+// one date of the week strip: spaced like the week's columns, so at Week zoom it sits right above its column
+const StripCell: React.FC<{ i: number; d: string; z: SharedValue<number>; width: number; chosen: boolean; today: boolean; onPress: () => void }> = ({ i, d, z, width, chosen, today, onPress }) => {
+  const style = useAnimatedStyle(() => {
+    const g = gutter(z.value);
+    const area = width - g - RIGHT_PAD * (1 - phases(z.value).t2);
+    return { left: g + (i * area) / 7, width: area / 7 };
+  });
+  const num = useAnimatedStyle(() => ({ opacity: 1 - phases(z.value).t2 }));
+  return (
+    <Animated.View style={[styles.stripCell, style]}>
+      <Pressable onPress={onPress} style={{ alignItems: 'center' }} testID={`strip-${d}`} accessibilityRole="button">
+        <Text style={styles.stripLetter}>{LETTERS[i]}</Text>
+        <Animated.View style={num}>
+          <View style={[styles.stripNum, chosen && styles.stripNumOn, !chosen && today && styles.stripToday]}>
+            <Text style={[styles.stripNumText, chosen && { color: '#000' }]}>{fromYmd(d).getDate()}</Text>
+          </View>
+        </Animated.View>
+      </Pressable>
     </Animated.View>
   );
 };
 
 const styles = StyleSheet.create({
-  sheet: { position: 'absolute', left: 0, right: 0, top: 0, backgroundColor: '#0b0b0d', borderTopWidth: 1, borderTopColor: '#2f2f33', overflow: 'hidden', zIndex: 5, shadowColor: '#000', shadowOpacity: 0.6, shadowRadius: 24, shadowOffset: { width: 0, height: -10 }, elevation: 16 },
+  sheet: { position: 'absolute', left: 0, right: 0, top: 0, backgroundColor: '#0b0b0d', borderTopWidth: 1, borderTopColor: '#2f2f33', overflow: 'hidden', zIndex: 5, elevation: 16 },
   top: { position: 'absolute', left: 0, right: 0, top: 0, zIndex: 6 },
   grab: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: '#4a4a4a', marginTop: 9 },
   peekRow: { position: 'absolute', top: 24, left: 20, right: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   peekTitle: { fontSize: 12, letterSpacing: 1, fontFamily: Fonts.semibold, color: '#cfcfcf' },
-  peekHint: { position: 'absolute', top: 52, left: 20, right: 20, fontSize: 13, fontFamily: Fonts.regular, color: Colors.textMuted },
   peekSub: { fontSize: 11, fontFamily: Fonts.semibold, color: Colors.pop },
-  header: { position: 'absolute', top: 18, left: 0, right: 0, paddingHorizontal: 18 },
-  titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  title: { fontFamily: Fonts.pixel, fontSize: 46, lineHeight: 48, color: Colors.textPrimary, letterSpacing: 1 },
+  peekHint: { position: 'absolute', top: 52, left: 20, right: 20, fontSize: 13, fontFamily: Fonts.regular, color: Colors.textMuted },
+  header: { position: 'absolute', top: 18, left: 0, right: 0 },
+  titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingHorizontal: 18, height: 70 },
+  titles: { flex: 1, height: 70 },
+  titleLayer: { position: 'absolute', left: 0, top: 0 },
+  title: { fontFamily: Fonts.pixel, fontSize: 44, lineHeight: 46, color: Colors.textPrimary, letterSpacing: 1 },
   sub: { fontSize: 13, fontFamily: Fonts.regular, color: Colors.textMuted, marginTop: 2 },
-  dots: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 16 },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#4a4a4a' },
-  dotOn: { width: 20, backgroundColor: Colors.pop },
-  strip: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 },
-  stripCell: { width: 44, alignItems: 'center' },
+  arrows: { flexDirection: 'row', gap: 18, paddingTop: 6 },
+  arrow: { fontSize: 32, color: Colors.textPrimary, lineHeight: 34, paddingHorizontal: 6 },
+  strip: { height: 60, marginTop: 2 },
+  stripCell: { position: 'absolute', top: 0, alignItems: 'center' },
   stripLetter: { fontSize: 11, fontFamily: Fonts.regular, color: Colors.textMuted },
-  stripNum: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', marginTop: 3 },
+  stripNum: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginTop: 3 },
   stripNumOn: { backgroundColor: Colors.pop },
+  stripToday: { borderWidth: 1.5, borderColor: '#ffffff' },
   stripNumText: { fontSize: 15, fontFamily: Fonts.semibold, color: Colors.textPrimary },
-  stripDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: '#3a3a3a', marginTop: 3 },
-  stepRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 22, paddingHorizontal: 6 },
-  step: { fontSize: 30, color: Colors.textPrimary, paddingHorizontal: 12, lineHeight: 32 },
-  stepText: { fontSize: 12, fontFamily: Fonts.regular, color: Colors.textMuted },
   body: { position: 'absolute', left: 0, right: 0, zIndex: 1 },
 });

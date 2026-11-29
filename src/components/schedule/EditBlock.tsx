@@ -1,0 +1,187 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, StyleSheet, Modal, TextInput, Pressable, Keyboard, Platform, useWindowDimensions, KeyboardEvent } from 'react-native';
+import Animated, { useSharedValue, useAnimatedStyle, withTiming, withSpring, runOnJS, Easing, interpolate } from 'react-native-reanimated';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { Colors, Fonts } from '../../constants/theme';
+import { BLOCK_COLORS, textOn, clockLabel } from '../../schedule/layout.ts';
+import type { WindowRect } from './Calendar';
+
+// Edit mode. Opens right after a block is drawn, or when a block is held for a second and let go.
+//   the background dims, the block sits in the middle of the space above the keyboard
+//   inside the block: the time (small, top left), the colour dots (top right), the name you type, and a
+//   "Repeat daily" toggle; swipe the block sideways to change its colour
+//   Delete (top left) and Done (top right, orange). Done puts the block back in its place.
+
+export interface EditState {
+  key: string;              // changes every time edit mode opens
+  blockId: string | null;   // null = a new block that is not saved yet
+  date: string;
+  startMin: number;
+  endMin: number;
+  title: string;
+  color: string;
+  repeat: boolean;
+  from: WindowRect;         // where the block is on screen (the card grows from and returns to it)
+}
+
+interface Props {
+  state: EditState | null;
+  onDone: (s: EditState) => void;
+  onDelete: (s: EditState) => void;
+}
+
+const TOP_BAR = 64;
+const CARD_H = 156;
+const COLOR_ORDER = BLOCK_COLORS.map(c => c.bg);
+
+export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete }) => {
+  const { width: W, height: H } = useWindowDimensions();
+  const [title, setTitle] = useState('');
+  const [color, setColor] = useState(COLOR_ORDER[1]);
+  const [repeat, setRepeat] = useState(false);
+  const [kbTop, setKbTop] = useState(H);
+  const closing = useRef(false);
+  const p = useSharedValue(0);          // 0 = at the block's place, 1 = in the middle
+  const swipe = useSharedValue(0);      // the card follows a sideways swipe a little
+  const centerY = useSharedValue(0);
+
+  useEffect(() => {
+    if (!state) return;
+    closing.current = false;
+    setTitle(state.title);
+    setColor(state.color);
+    setRepeat(state.repeat);
+    p.value = 0;
+    p.value = withTiming(1, { duration: 260, easing: Easing.out(Easing.cubic) });
+  }, [state?.key]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // keep the card centred between the top bar and the top of the keyboard
+  useEffect(() => {
+    const show = (e: KeyboardEvent) => setKbTop(e.endCoordinates.screenY || H - e.endCoordinates.height);
+    const hide = () => setKbTop(H);
+    const a = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', show);
+    const b = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', hide);
+    return () => { a.remove(); b.remove(); };
+  }, [H]);
+  useEffect(() => { if (kbTop > H) setKbTop(H); }, [H, kbTop]);
+  const cardW = Math.min(W - 40, 380);
+  const targetY = Math.max(TOP_BAR + 8, (TOP_BAR + Math.min(kbTop, H)) / 2 - CARD_H / 2);
+  useEffect(() => { centerY.value = withTiming(targetY, { duration: 200 }); }, [targetY, centerY]);
+
+  const from = state?.from ?? { x: (W - cardW) / 2, y: H / 2, w: cardW, h: CARD_H };
+  const cardStyle = useAnimatedStyle(() => ({
+    left: interpolate(p.value, [0, 1], [from.x, (W - cardW) / 2]) + swipe.value * 0.35,
+    top: interpolate(p.value, [0, 1], [from.y, centerY.value]),
+    width: interpolate(p.value, [0, 1], [Math.max(40, from.w), cardW]),
+    height: interpolate(p.value, [0, 1], [Math.max(24, from.h), CARD_H]),
+    opacity: interpolate(p.value, [0, 0.15, 1], [0.6, 1, 1]),
+  }));
+  const dimStyle = useAnimatedStyle(() => ({ opacity: p.value * 0.72 }));
+  const barStyle = useAnimatedStyle(() => ({ opacity: p.value }));
+
+  if (!state) return null;
+  const fg = textOn(color);
+  const finish = (kind: 'done' | 'delete') => {
+    if (closing.current) return;
+    closing.current = true;
+    Keyboard.dismiss();
+    const s = { ...state, title: title.trim(), color, repeat };
+    const after = () => (kind === 'done' ? onDone(s) : onDelete(s));
+    if (kind === 'delete') { p.value = withTiming(0, { duration: 160 }, () => runOnJS(after)()); return; }
+    p.value = withTiming(0, { duration: 230, easing: Easing.in(Easing.cubic) }, () => runOnJS(after)());
+  };
+
+  const step = (dir: 1 | -1) => {
+    const i = COLOR_ORDER.indexOf(color);
+    setColor(COLOR_ORDER[(i + dir + COLOR_ORDER.length) % COLOR_ORDER.length]);
+  };
+  const swipeGesture = Gesture.Pan().activeOffsetX([-14, 14]).failOffsetY([-14, 14])
+    .onUpdate(e => { swipe.value = e.translationX; })
+    .onEnd(e => {
+      if (e.translationX < -40) runOnJS(step)(1);
+      else if (e.translationX > 40) runOnJS(step)(-1);
+      swipe.value = withSpring(0, { damping: 18, stiffness: 220 });
+    });
+
+  const time = `${clockLabel(state.startMin).replace(':00', '')} – ${state.endMin >= 1440 ? '12 AM' : clockLabel(state.endMin).replace(':00', '')}`;
+
+  return (
+    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={() => finish('done')}>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <Animated.View style={[StyleSheet.absoluteFill, styles.dim, dimStyle]} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => finish('done')} testID="edit-backdrop" accessibilityLabel="Done" />
+
+        <Animated.View style={[styles.topBar, barStyle]}>
+          <Pressable onPress={() => finish('delete')} hitSlop={12} testID="edit-delete" accessibilityRole="button"><Text style={styles.delete}>Delete</Text></Pressable>
+          <Pressable onPress={() => finish('done')} hitSlop={12} testID="edit-done" accessibilityRole="button"><Text style={styles.done}>Done</Text></Pressable>
+        </Animated.View>
+
+        <GestureDetector gesture={swipeGesture}>
+          <Animated.View style={[styles.card, { backgroundColor: color }, color === '#000000' && styles.cardEdge, cardStyle]} testID="edit-card">
+            <View style={styles.cardTop}>
+              <Text style={[styles.time, { color: fg }]} testID="edit-time">{time}</Text>
+              <View style={styles.dots}>
+                {BLOCK_COLORS.map(c => (
+                  <Pressable key={c.id} onPress={() => setColor(c.bg)} hitSlop={5} accessibilityRole="button" accessibilityLabel={`Colour ${c.label}`} testID={`swatch-${c.id}`}
+                    style={[styles.dot, { backgroundColor: c.bg }, color === c.bg && { borderColor: fg === '#FFFFFF' ? '#FFFFFF' : '#000000', borderWidth: 2 }]} />
+                ))}
+              </View>
+            </View>
+            <TextInput
+              autoFocus
+              value={title}
+              onChangeText={t => setTitle(t.slice(0, 60))}
+              onSubmitEditing={() => finish('done')}
+              returnKeyType="done"
+              placeholder="Name it"
+              placeholderTextColor={fg === '#FFFFFF' ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.35)'}
+              selectionColor={fg === '#FFFFFF' ? Colors.pop : '#000000'}
+              style={[styles.name, { color: fg }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]}
+              testID="edit-title"
+            />
+            <Pressable onPress={() => setRepeat(r => !r)} style={styles.repeatRow} accessibilityRole="switch" accessibilityState={{ checked: repeat }} testID="edit-repeat" hitSlop={8}>
+              <View style={[styles.switch, { borderColor: fg }, repeat && { backgroundColor: fg }]}>
+                <View style={[styles.knob, { backgroundColor: repeat ? color : fg }, repeat && { alignSelf: 'flex-end' }]} />
+              </View>
+              <Text style={[styles.repeatText, { color: fg }]}>Repeat daily</Text>
+            </Pressable>
+          </Animated.View>
+        </GestureDetector>
+      </GestureHandlerRootView>
+    </Modal>
+  );
+};
+
+// ── "Deleted · Undo", shown for a few seconds after a delete ──
+export const UndoToast: React.FC<{ visible: boolean; onUndo: () => void; bottom: number }> = ({ visible, onUndo, bottom }) => {
+  const a = useSharedValue(0);
+  useEffect(() => { a.value = withTiming(visible ? 1 : 0, { duration: 180 }); }, [visible, a]);
+  const style = useAnimatedStyle(() => ({ opacity: a.value, transform: [{ translateY: (1 - a.value) * 20 }] }));
+  return (
+    <Animated.View pointerEvents={visible ? 'auto' : 'none'} style={[styles.toast, { bottom }, style]} testID="undo-toast">
+      <Text style={styles.toastText}>Block deleted</Text>
+      <Pressable onPress={onUndo} hitSlop={12} testID="undo" accessibilityRole="button"><Text style={styles.undo}>Undo</Text></Pressable>
+    </Animated.View>
+  );
+};
+
+const styles = StyleSheet.create({
+  dim: { backgroundColor: '#000' },
+  topBar: { position: 'absolute', top: 0, left: 0, right: 0, height: TOP_BAR, paddingTop: Platform.OS === 'web' ? 18 : 30, paddingHorizontal: 22, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  delete: { color: '#ffffff', fontSize: 16, fontFamily: Fonts.semibold },
+  done: { color: Colors.pop, fontSize: 16, fontFamily: Fonts.bold },
+  card: { position: 'absolute', borderRadius: 18, padding: 14, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.7, shadowRadius: 24, shadowOffset: { width: 0, height: 14 }, elevation: 14 },
+  cardEdge: { borderWidth: 1, borderColor: '#434343' },
+  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  time: { fontSize: 11, fontFamily: Fonts.semibold, opacity: 0.8 },
+  dots: { flexDirection: 'row', gap: 7 },
+  dot: { width: 15, height: 15, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(128,128,128,0.6)' },
+  name: { fontSize: 22, fontFamily: Fonts.semibold, marginTop: 14, paddingVertical: 4, paddingHorizontal: 0 },
+  repeatRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 'auto' },
+  switch: { width: 34, height: 20, borderRadius: 10, borderWidth: 1.5, padding: 2, justifyContent: 'center' },
+  knob: { width: 13, height: 13, borderRadius: 7 },
+  repeatText: { fontSize: 13, fontFamily: Fonts.semibold },
+  toast: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#1f1f22', borderRadius: 14, paddingVertical: 13, paddingHorizontal: 16, borderWidth: 1, borderColor: '#34343a', zIndex: 60 },
+  toastText: { color: '#fff', fontSize: 14, fontFamily: Fonts.medium },
+  undo: { color: Colors.pop, fontSize: 14, fontFamily: Fonts.bold },
+});

@@ -51,6 +51,7 @@ import {
 import { tintAlert } from '../utils/dialog';
 import * as Notifications from 'expo-notifications';
 import { setupAlerts, targetFromResponse, syncProgressAlerts, useLastAlertResponse } from '../utils/alerts';
+import { useTabSwipeLocked } from '../utils/uiLocks';
 import { currentProgress } from '../utils/dailyProgress';
 
 // Supabase auth is fully wired up — returning users go straight back into
@@ -933,6 +934,7 @@ const AppNavigatorInner: React.FC = () => {
   // Swipe left/right between tabs. activeOffsetX/failOffsetY mean the pan
   // only "wins" once the drag is clearly horizontal, so nested horizontal
   // scrollers (date strip, category chips) keep working normally.
+  const tabSwipeLocked = useTabSwipeLocked();
   const screenRef = useRef(screen);
   screenRef.current = screen;
 
@@ -955,7 +957,7 @@ const AppNavigatorInner: React.FC = () => {
   // it only starts tracking once movement is clearly a deliberate
   // horizontal swipe.
   const swipeGesture = Gesture.Pan()
-    .enabled(showTabs)
+    .enabled(showTabs && !tabSwipeLocked)
     .activeOffsetX([-35, 35])
     .failOffsetY([-20, 20])
     .onEnd(event => {
