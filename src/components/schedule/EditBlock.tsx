@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Modal, TextInput, Pressable, Keyboard, Platform, useWindowDimensions, KeyboardEvent } from 'react-native';
-import Animated, { useSharedValue, useAnimatedStyle, withTiming, withSpring, runOnJS, Easing, interpolate } from 'react-native-reanimated';
+import Animated, { useSharedValue, useAnimatedStyle, withTiming, runOnJS, Easing, interpolate } from 'react-native-reanimated';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Colors, Fonts } from '../../constants/theme';
-import { BLOCK_COLORS, textOn, clockLabel } from '../../schedule/layout.ts';
+import { BLOCK_COLORS, textOn, shortRange } from '../../schedule/layout.ts';
 import type { WindowRect } from './Calendar';
 
 // Edit mode. Opens right after a block is drawn, or when a block is held for a second and let go.
@@ -77,7 +77,7 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete }) => {
     height: interpolate(p.value, [0, 1], [Math.max(24, from.h), CARD_H]),
     opacity: interpolate(p.value, [0, 0.15, 1], [0.6, 1, 1]),
   }));
-  const dimStyle = useAnimatedStyle(() => ({ opacity: p.value * 0.72 }));
+  const dimStyle = useAnimatedStyle(() => ({ opacity: p.value * 0.86 }));
   const barStyle = useAnimatedStyle(() => ({ opacity: p.value }));
 
   if (!state) return null;
@@ -105,10 +105,10 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete }) => {
       runOnJS(markSwipe)();
       if (e.translationX < -40) runOnJS(step)(1);
       else if (e.translationX > 40) runOnJS(step)(-1);
-      swipe.value = withSpring(0, { damping: 18, stiffness: 220 });
+      swipe.value = withTiming(0, { duration: 160, easing: Easing.out(Easing.cubic) });
     });
 
-  const time = `${clockLabel(state.startMin).replace(':00', '')} – ${state.endMin >= 1440 ? '12 AM' : clockLabel(state.endMin).replace(':00', '')}`;
+  const time = shortRange(state.startMin, state.endMin);
 
   return (
     <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={() => finish('done')}>

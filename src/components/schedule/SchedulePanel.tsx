@@ -8,7 +8,7 @@ import { moveOccurrence, removeBlock } from '../../schedule/edits.ts';
 import { getSchedule, setBlocks, useSchedule, type UiBlock } from '../../schedule/store.ts';
 import { DEFAULT_BLOCK_COLOR, ymd, fromYmd, addDays, addMonths, weekDates, startOfDayMs, endOfDayMs, durationLabel } from '../../schedule/layout.ts';
 import { isDaily, saveEdit } from '../../schedule/apply.ts';
-import { phases, gutter, RIGHT_PAD } from '../../schedule/zoom.ts';
+import { phases, gutter, clamp, RIGHT_PAD } from '../../schedule/zoom.ts';
 import { loadFocusLog, subscribeFocusLog } from '../../utils/focusLog';
 import { setTabSwipeLocked } from '../../utils/uiLocks';
 import { Calendar, type ZoomLevel, type WindowRect } from './Calendar';
@@ -149,9 +149,12 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
   const monthTitle = fromYmd(date).toLocaleDateString(undefined, { month: 'long' });
   const daySub = `${date === today ? 'Today' : fromYmd(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${stats.count} block${stats.count === 1 ? '' : 's'} · ${durationLabel(stats.mins)} planned`;
 
-  const dayT = useAnimatedStyle(() => ({ opacity: 1 - phases(z.value).t }));
-  const weekT = useAnimatedStyle(() => ({ opacity: phases(z.value).t * (1 - phases(z.value).t2) }));
-  const monthT = useAnimatedStyle(() => ({ opacity: phases(z.value).t2 }));
+  // titles hand over one after the other (never two titles on top of each other)
+  const fadeOut = (p: number) => { 'worklet'; return clamp(1 - p / 0.55, 0, 1); };
+  const fadeIn = (p: number) => { 'worklet'; return clamp((p - 0.45) / 0.55, 0, 1); };
+  const dayT = useAnimatedStyle(() => ({ opacity: fadeOut(phases(z.value).t) }));
+  const weekT = useAnimatedStyle(() => ({ opacity: Math.min(fadeIn(phases(z.value).t), fadeOut(phases(z.value).t2)) }));
+  const monthT = useAnimatedStyle(() => ({ opacity: fadeIn(phases(z.value).t2) }));
   const arrows = useAnimatedStyle(() => ({ opacity: phases(z.value).t }));
 
   const bodyH = Math.max(0, containerHeight - HEADER_H);
@@ -209,7 +212,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
           date={mode === 'peek' ? today : date} onSelectDate={setDate}
           blocks={blocks} holidays={holidays} focusMins={focusMins}
           interactive={full && !edit} level={level}
-          width={width} height={bodyH}
+          width={width} height={bodyH} bottomInset={bottomInset}
           hiddenBlockId={edit?.blockId ?? null}
           onCreate={openNew} onEdit={openExisting} onMove={onMove}
           onSettle={setLevel}

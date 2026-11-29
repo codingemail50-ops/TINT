@@ -82,6 +82,17 @@ export function clockLabel(min: number): string {
   return `${h % 12 === 0 ? 12 : h % 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
 export const rangeLabel = (s: number, e: number) => `${clockLabel(s)} – ${e >= DAY_MIN ? '12:00 AM' : clockLabel(e)}`;
+/** Short time range for small spaces: "9–11 AM", "7:30–9 PM", "11 AM–1 PM", "10 PM–12 AM". */
+export function shortRange(s: number, e: number): string {
+  const part = (min: number) => { const m = ((min % DAY_MIN) + DAY_MIN) % DAY_MIN; const h = Math.floor(m / 60) % 12 || 12; return m % 60 ? `${h}:${String(m % 60).padStart(2, '0')}` : `${h}`; };
+  const ap = (min: number) => ((((min % DAY_MIN) + DAY_MIN) % DAY_MIN) < 720 ? 'AM' : 'PM');
+  return ap(s) === ap(e) && e < DAY_MIN && e > s ? `${part(s)}–${part(e)} ${ap(e)}` : `${part(s)} ${ap(s)}–${part(e)} ${ap(e)}`;
+}
+/** Just the start, for the label that follows a carried block: "9 PM", "9:15 PM". */
+export function shortTime(min: number): string {
+  const m = ((min % DAY_MIN) + DAY_MIN) % DAY_MIN; const h = Math.floor(m / 60) % 12 || 12;
+  return `${m % 60 ? `${h}:${String(m % 60).padStart(2, '0')}` : h} ${m < 720 ? 'AM' : 'PM'}`;
+}
 export function durationLabel(mins: number): string {
   const h = Math.floor(mins / 60), m = Math.round(mins % 60);
   return h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${m}m`;

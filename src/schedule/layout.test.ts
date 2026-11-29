@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   yToMin, minToY, spanFromDrag, movedSpan, layoutDay, textOn, colorOrDefault, BLOCK_COLORS, clockLabel, rangeLabel,
-  durationLabel, weekDates, monthGrid, addDays, addMonths, heatLevel, zoomTarget, startOfDayMs, endOfDayMs, MIN_PX,
+  durationLabel, shortRange, shortTime, weekDates, monthGrid, addDays, addMonths, heatLevel, zoomTarget, startOfDayMs, endOfDayMs, MIN_PX,
 } from './layout.ts';
 
 test('time and position convert both ways and snap to 15 minutes', () => {
@@ -102,4 +102,14 @@ test('zoom: fingers apart goes towards Day, together towards Week then Month, ne
   assert.equal(zoomTarget(0, 1.4), 0);
   assert.equal(zoomTarget(1, 1.0), 1);
   assert.equal(zoomTarget(1, 0.9), 1);    // a small pinch does nothing
+});
+
+test('short time labels for small spaces', () => {
+  assert.equal(shortRange(540, 660), '9–11 AM');
+  assert.equal(shortRange(1170, 1260), '7:30–9 PM');
+  assert.equal(shortRange(660, 780), '11 AM–1 PM');
+  assert.equal(shortRange(1320, 1440), '10 PM–12 AM');
+  assert.equal(shortRange(0, 60), '12–1 AM');
+  assert.equal(shortTime(1275), '9:15 PM');
+  assert.equal(shortTime(720), '12 PM');
 });

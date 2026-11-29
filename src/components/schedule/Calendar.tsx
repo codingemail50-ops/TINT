@@ -9,7 +9,7 @@ import { Colors, Fonts } from '../../constants/theme';
 import type { DateRange } from '../../schedule/engine.ts';
 import { occurrencesOverlapping } from '../../schedule/engine.ts';
 import type { UiBlock } from '../../schedule/store.ts';
-import { layoutDay, monthGrid, startOfDayMs, endOfDayMs, textOn, heatLevel, fromYmd, ymd, clockLabel } from '../../schedule/layout.ts';
+import { layoutDay, monthGrid, startOfDayMs, endOfDayMs, textOn, heatLevel, fromYmd, ymd, clockLabel, shortRange, shortTime } from '../../schedule/layout.ts';
 import { isRepeating } from '../../schedule/apply.ts';
 import {
   HOUR_DAY, HOLD_MS, MOVE_SLOP, EDGE, CELL_GAP, WEEKDAY_ROW, phases, hourH, gutter, column, weekTop, maxScroll,
@@ -43,6 +43,8 @@ interface Props {
   level: ZoomLevel;
   width: number;
   height: number;
+  /** Space at the bottom covered by the tab bar: the month fits above it, the day can scroll past it. */
+  bottomInset?: number;
   /** The block open in edit mode is hidden here (it is shown in the edit card). */
   hiddenBlockId?: string | null;
   onCreate: (r: { date: string; startMin: number; endMin: number; rect: WindowRect }) => void;
@@ -64,7 +66,8 @@ const buzz = async () => {
 };
 
 export const Calendar: React.FC<Props> = props => {
-  const { z, sheetY, collapsedY, date, blocks, holidays, focusMins, interactive, level, width, height, hiddenBlockId } = props;
+  const { z, sheetY, collapsedY, date, blocks, holidays, focusMins, interactive, level, width, height: fullH, hiddenBlockId } = props;
+  const height = Math.max(0, fullH - (props.bottomInset ?? 0));   // the part you can see
   const today = ymd(new Date());
   const grid = useMemo(() => monthGrid(date), [date]);
   const rowIdx = Math.max(0, grid.dates.findIndex(w => w.includes(date)));
@@ -122,18 +125,22 @@ export const Calendar: React.FC<Props> = props => {
   const liftScale = useSharedValue(1);
   const ringX = useSharedValue(0), ringY = useSharedValue(0), ringP = useSharedValue(0), ringOn = useSharedValue(0);
   const rects = useSharedValue<number[]>([]);
+  const spans = useSharedValue<number[]>([]);   // [key, startMin, endMin, ...] of the same blocks
 
   // blocks you can touch at Day zoom: the chosen day's, in page coordinates (scroll included later)
   useEffect(() => {
     const flat: number[] = [];
+    const sp: number[] = [];
     const c = column(selIdx, selIdx, 0, width);
     for (const it of items) {
       if (it.dayIdx !== selIdx) continue;
       const sw = c.w / it.subs;
       flat.push(it.key, c.x + sw * it.sub, (it.startMin * HOUR_DAY) / 60, sw, Math.max(24, ((it.endMin - it.startMin) * HOUR_DAY) / 60));
+      sp.push(it.key, it.startMin, it.endMin);
     }
     rects.value = flat;
-  }, [items, selIdx, width, rects]);
+    spans.value = sp;
+  }, [items, selIdx, width, rects, spans]);
 
   // where the calendar is on the screen (for the edit card's grow-from animation)
   const wrapRef = useRef<View>(null);
@@ -149,6 +156,24 @@ export const Calendar: React.FC<Props> = props => {
     const m = rectToMinutes(r.top, r.height);
     return `${m.startMin}-${m.endMin}`;
   }, (cur, prev) => { if (cur !== prev) runOnJS(setDraftLabel)(cur); }, [width]);
+
+  // the new start of a carried block (snapped to 15 minutes), shown while it moves
+  const movedStart = () => {
+    'worklet';
+    if (mode.value !== MODE_MOVE) return -1;
+    const sp = spans.value;
+    for (let i = 0; i < sp.length; i += 3) {
+      if (sp[i] === liftKey.value) return movedMinutes(sp[i + 1], sp[i + 2], (fy.value + scrollY.value) - (fy0.value + scroll0.value)).startMin;
+    }
+    return -1;
+  };
+  const [moveLabel, setMoveLabel] = useState('');
+  useAnimatedReaction(() => { const m = movedStart(); return m < 0 ? '' : String(m); },
+    (cur, prev) => { if (cur !== prev) runOnJS(setMoveLabel)(cur); });
+  const moveStyle = useAnimatedStyle(() => {
+    const m = movedStart();
+    return m < 0 ? { opacity: 0, top: 0 } : { opacity: 1, top: (m * HOUR_DAY) / 60 - 10 };
+  });
 
   // keep scrolling while the finger rests near the top or bottom edge during a draw or a carry
   useFrameCallback(() => {
@@ -393,9 +418,10 @@ export const Calendar: React.FC<Props> = props => {
   });
 
   const draftMins = draftLabel ? draftLabel.split('-').map(Number) : null;
+  const moveMin = moveLabel === '' ? null : Number(moveLabel);
 
   return (
-    <View ref={wrapRef} onLayout={measure} style={{ width, height, overflow: 'hidden' }} testID="calendar">
+    <View ref={wrapRef} onLayout={measure} style={{ width, height: fullH, overflow: 'hidden' }} testID="calendar">
       <GestureDetector gesture={gesture}>
         <View ref={zoomEl} style={StyleSheet.absoluteFill} testID="calendar-touch">
           {/* the month's heat map (fades in as the week folds into its row) */}
@@ -411,9 +437,13 @@ export const Calendar: React.FC<Props> = props => {
                 hidden={hiddenBlockId === it.block.id} mode={mode} liftKey={liftKey} liftScale={liftScale}
                 fy={fy} fy0={fy0} scrollY={scrollY} scroll0={scroll0} />
             ))}
+            {/* while a block is carried: its new start time, in orange, on the hour column */}
+            <Animated.View style={[styles.movePill, moveStyle]} testID="move-time">
+              {moveMin !== null && <Text numberOfLines={1} style={styles.movePillText}>{shortTime(moveMin)}</Text>}
+            </Animated.View>
             <Animated.View style={[styles.draft, draftStyle]} testID="draft-block">
               {draftMins && (
-                <Text numberOfLines={1} style={styles.draftText}>{clockLabel(draftMins[0])} – {draftMins[1] >= 1440 ? '12:00 AM' : clockLabel(draftMins[1])}</Text>
+                <Text numberOfLines={1} style={styles.draftText}>{shortRange(draftMins[0], draftMins[1])}</Text>
               )}
             </Animated.View>
           </Animated.View>
@@ -539,6 +569,8 @@ const styles = StyleSheet.create({
   ghost: { position: 'absolute', borderRadius: 14, borderWidth: 2, borderStyle: 'dashed', borderColor: '#555' },
   draft: { position: 'absolute', backgroundColor: '#292929', borderRadius: 12, borderWidth: 2, borderColor: Colors.pop, overflow: 'hidden', justifyContent: 'flex-start' },
   draftText: { color: '#fff', fontSize: 11, fontFamily: Fonts.semibold, paddingHorizontal: 8, paddingTop: 6 },
+  movePill: { position: 'absolute', left: 3, height: 20, borderRadius: 10, backgroundColor: Colors.pop, paddingHorizontal: 6, justifyContent: 'center' },
+  movePillText: { color: '#000', fontSize: 11, fontFamily: Fonts.bold },
   ring: { position: 'absolute', left: 0, top: 0, width: 56, height: 56, borderRadius: 28, borderWidth: 3, borderColor: Colors.pop, backgroundColor: 'rgba(255,106,0,0.12)' },
   cell: { position: 'absolute', borderRadius: 12, padding: 6 },
   cellToday: { borderWidth: 2, borderColor: '#ffffff' },

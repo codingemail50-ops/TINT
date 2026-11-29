@@ -19,7 +19,7 @@ export const MOVE_SLOP = 8;         // after the hold: moved more than this = mo
 export const START_SQUARE = 32;     // a new block starts as a square this size
 export const SNAP_MIN = 15;
 export const EDGE = 56;             // finger this close to the top/bottom of the day scrolls it
-export const BOTTOM_ROOM = 120;     // empty space under 11 PM so the last hour is reachable above the tab bar
+export const BOTTOM_ROOM = 32;      // a little empty space under 11 PM (the tab bar's own space is added by the caller)
 
 export function clamp(v: number, lo: number, hi: number): number {
   'worklet';
