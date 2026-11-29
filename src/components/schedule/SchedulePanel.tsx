@@ -361,7 +361,8 @@ const styles = StyleSheet.create({
   peekRow: { position: 'absolute', top: 24, left: 20, right: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   peekTitle: { fontSize: 12, letterSpacing: 1, fontFamily: Fonts.semibold, color: '#cfcfcf' },
   peekSub: { fontSize: 11, fontFamily: Fonts.semibold, color: Colors.pop },
-  peekHint: { position: 'absolute', top: 52, left: 20, right: 20, fontSize: 13, fontFamily: Fonts.regular, color: Colors.textMuted },
+  // solid ground, so the hour lines under the peek never show through the words
+  peekHint: { position: 'absolute', top: 48, left: 0, right: 0, paddingTop: 5, paddingBottom: 10, paddingHorizontal: 20, backgroundColor: '#0b0b0d', fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular, color: Colors.textMuted },
   header: { position: 'absolute', top: 18, left: 0, right: 0 },
   titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingHorizontal: 18, height: 70 },
   titles: { flex: 1, height: 70 },
