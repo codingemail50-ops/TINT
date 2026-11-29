@@ -5,9 +5,9 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Colors, Fonts } from '../../constants/theme';
 import { occurrencesOverlapping } from '../../schedule/engine.ts';
 import { moveOccurrence, removeBlock } from '../../schedule/edits.ts';
-import { getSchedule, setBlocks, setSleep, setBlocksAndSleep, useSchedule, type UiBlock } from '../../schedule/store.ts';
+import { getSchedule, setBlocks, setSleep, setBlocksAndSleep, setColorNames, useSchedule, type UiBlock } from '../../schedule/store.ts';
 import { makeRoom, shortestAfter, outsideSleep, setNight, nightOf, sleepLength, isUnhealthy, hoursLabel, nightLabel, DEFAULT_SLEEP, type Night } from '../../schedule/sleep.ts';
-import { DEFAULT_BLOCK_COLOR, ymd, fromYmd, addDays, addMonths, weekDates, startOfDayMs, endOfDayMs, durationLabel } from '../../schedule/layout.ts';
+import { DEFAULT_BLOCK_COLOR, meaningOf, ymd, fromYmd, addDays, addMonths, weekDates, startOfDayMs, endOfDayMs, durationLabel } from '../../schedule/layout.ts';
 import { isDaily, isRepeating, saveEdit } from '../../schedule/apply.ts';
 import { phases, gutter, clamp, RIGHT_PAD } from '../../schedule/zoom.ts';
 import { loadFocusLog, subscribeFocusLog } from '../../utils/focusLog';
@@ -40,7 +40,7 @@ interface Props {
 const dayTitle = (d: string) => { const x = fromYmd(d); return `${WEEKDAYS[x.getDay()]} ${x.getDate()}`; };
 
 export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth, bottomInset, startOpen, onModeChange }) => {
-  const { blocks, holidays, sleep, sleepAsked, ready } = useSchedule();
+  const { blocks, holidays, sleep, sleepAsked, ready, colorNames } = useSchedule();
   const today = ymd(new Date());
   const [date, setDate] = useState(today);
   const [level, setLevel] = useState<ZoomLevel>(0);
@@ -183,8 +183,11 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
     if (!b) return;
     setEdit({ key: `e${Date.now()}`, blockId: b.id, date: r.date, startMin: b.startMin, endMin: b.endMin, title: b.title, color: b.color, repeat: isDaily(b), from: r.rect });
   }, []);
-  const onDone = useCallback(async (s: EditState) => {
+  const onDone = useCallback(async (raw: EditState) => {
     setEdit(null);
+    // no name typed: the colour's meaning becomes the name (orange -> "Fitness")
+    const meaning = meaningOf(getSchedule().colorNames, raw.color);
+    const s = !raw.title.trim() && meaning ? { ...raw, title: meaning } : raw;
     const sl = getSchedule().sleep;
     const fix = sl && !s.blockId ? makeRoom(sl, s.date, s.startMin, s.endMin, s.repeat) : null;
     if (!sl || !fix) { void setBlocks(cur => saveEdit(cur, s)); return; }
@@ -317,12 +320,13 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
 
       {full && <UndoToast visible={!!undo} onUndo={onUndo} bottom={bottomInset + 8} />}
       {full && <UndoToast visible={!!notice && !undo} text={notice ?? ''} action={null} bottom={bottomInset + 8} />}
-      <EditBlock state={edit} onDone={s => { void onDone(s); }} onDelete={onDelete} />
+      <EditBlock state={edit} colorNames={colorNames} onDone={s => { void onDone(s); }} onDelete={onDelete} />
       <SleepEditor state={sleepEdit} onSave={(n, every) => { void onSleepSave(n, every); }} onCancel={onSleepCancel} />
       <ScheduleSettings open={settingsOpen} onClose={() => setSettingsOpen(false)}
         sleepText={sleep ? `${nightLabel(sleep)} · ${hoursLabel(sleepLength(sleep))}` : 'Off'}
         onSleep={() => { setSettingsOpen(false); openSleep(addDays(ymd(new Date()), 1)); }}
-        onSleepOff={sleep ? () => { setSettingsOpen(false); void setSleep(null); showNotice('Sleep block turned off'); } : undefined} />
+        onSleepOff={sleep ? () => { setSettingsOpen(false); void setSleep(null); showNotice('Sleep block turned off'); } : undefined}
+        colorNames={colorNames} onColorNames={n => { void setColorNames(n); }} />
       <Ask state={ask} onClose={() => setAsk(null)} />
     </Animated.View>
   );

@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, Modal, TextInput, Pressable, Keyboard, Platform
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, runOnJS, Easing, interpolate } from 'react-native-reanimated';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Colors, Fonts } from '../../constants/theme';
-import { BLOCK_COLORS, textOn, shortRange } from '../../schedule/layout.ts';
+import { BLOCK_COLORS, textOn, shortRange, meaningOf } from '../../schedule/layout.ts';
 import type { WindowRect } from './Calendar';
 
 // Edit mode. Opens right after a block is drawn, or when a block is held for a second and let go.
@@ -26,6 +26,8 @@ export interface EditState {
 
 interface Props {
   state: EditState | null;
+  /** What each colour is for (shown in the card, and the name when none is typed). */
+  colorNames?: Record<string, string>;
   onDone: (s: EditState) => void;
   onDelete: (s: EditState) => void;
 }
@@ -34,7 +36,7 @@ const TOP_BAR = 64;
 const CARD_H = 156;
 const COLOR_ORDER = BLOCK_COLORS.map(c => c.bg);
 
-export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete }) => {
+export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete, colorNames = {} }) => {
   const { width: W, height: H } = useWindowDimensions();
   const [title, setTitle] = useState('');
   const [color, setColor] = useState(COLOR_ORDER[1]);
@@ -109,6 +111,7 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete }) => {
     });
 
   const time = shortRange(state.startMin, state.endMin);
+  const meaning = meaningOf(colorNames, color);
 
   return (
     <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={() => finish('done')}>
@@ -124,10 +127,13 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete }) => {
         <GestureDetector gesture={swipeGesture}>
           <Animated.View style={[styles.card, { backgroundColor: color }, color === '#000000' && styles.cardEdge, cardStyle]} testID="edit-card">
             <View style={styles.cardTop}>
-              <Text style={[styles.time, { color: fg }]} testID="edit-time">{time}</Text>
+              <View style={styles.timeRow}>
+                <Text style={[styles.time, { color: fg }]} testID="edit-time">{time}</Text>
+                {!!meaning && <Text numberOfLines={1} style={[styles.meaning, { color: fg, borderColor: fg }]} testID="edit-meaning">{meaning}</Text>}
+              </View>
               <View style={styles.dots}>
                 {BLOCK_COLORS.map(c => (
-                  <Pressable key={c.id} onPress={notSwiping(() => setColor(c.bg))} hitSlop={5} accessibilityRole="button" accessibilityLabel={`Colour ${c.label}`} testID={`swatch-${c.id}`}
+                  <Pressable key={c.id} onPress={notSwiping(() => setColor(c.bg))} hitSlop={5} accessibilityRole="button" accessibilityLabel={`Colour ${c.label}${colorNames[c.id] ? `, ${colorNames[c.id]}` : ''}`} testID={`swatch-${c.id}`}
                     style={[styles.dot, { backgroundColor: c.bg }, color === c.bg && { borderColor: fg === '#FFFFFF' ? '#FFFFFF' : '#000000', borderWidth: 2 }]} />
                 ))}
               </View>
@@ -138,7 +144,7 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete }) => {
               onChangeText={t => setTitle(t.slice(0, 60))}
               onSubmitEditing={() => finish('done')}
               returnKeyType="done"
-              placeholder="Name it"
+              placeholder={meaning || 'Name it'}
               placeholderTextColor={fg === '#FFFFFF' ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.35)'}
               selectionColor={fg === '#FFFFFF' ? Colors.pop : '#000000'}
               style={[styles.name, { color: fg }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]}
@@ -179,6 +185,8 @@ const styles = StyleSheet.create({
   cardEdge: { borderWidth: 1, borderColor: '#434343' },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   time: { fontSize: 11, fontFamily: Fonts.semibold, opacity: 0.8 },
+  timeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  meaning: { fontSize: 10, fontFamily: Fonts.semibold, borderWidth: 1, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1, opacity: 0.85, maxWidth: 110 },
   dots: { flexDirection: 'row', gap: 7 },
   dot: { width: 15, height: 15, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(128,128,128,0.6)' },
   name: { fontSize: 22, fontFamily: Fonts.semibold, marginTop: 14, paddingVertical: 4, paddingHorizontal: 0 },

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   yToMin, minToY, spanFromDrag, movedSpan, layoutDay, textOn, colorOrDefault, BLOCK_COLORS, clockLabel, rangeLabel,
-  durationLabel, shortRange, shortTime, weekDates, monthGrid, addDays, addMonths, heatLevel, zoomTarget, startOfDayMs, endOfDayMs, MIN_PX,
+  durationLabel, shortRange, shortTime, normalizeColorNames, meaningOf, weekDates, monthGrid, addDays, addMonths, heatLevel, zoomTarget, startOfDayMs, endOfDayMs, MIN_PX,
 } from './layout.ts';
 
 test('time and position convert both ways and snap to 15 minutes', () => {
@@ -112,4 +112,12 @@ test('short time labels for small spaces', () => {
   assert.equal(shortRange(0, 60), '12–1 AM');
   assert.equal(shortTime(1275), '9:15 PM');
   assert.equal(shortTime(720), '12 PM');
+});
+
+test('colour meanings: only known colours, trimmed and short', () => {
+  const n = normalizeColorNames({ orange: '  Fitness ', grey: 'Study', pink: 'x', white: '   ', black: 5, charcoal: 'A very long meaning that keeps going on' });
+  assert.deepEqual(n, { orange: 'Fitness', grey: 'Study', charcoal: 'A very long meaning that' });
+  assert.equal(meaningOf(n, '#FF6A00'), 'Fitness');
+  assert.equal(meaningOf(n, '#000000'), '');
+  assert.deepEqual(normalizeColorNames(null), {});
 });

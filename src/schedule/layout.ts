@@ -72,6 +72,19 @@ export const BLOCK_COLORS: BlockColor[] = [
 export const DEFAULT_BLOCK_COLOR = '#292929';
 export const isBlockColor = (c: unknown): c is string => typeof c === 'string' && BLOCK_COLORS.some(x => x.bg === c);
 export const colorOrDefault = (c: unknown): string => (isBlockColor(c) ? c : DEFAULT_BLOCK_COLOR);
+/** What each colour is for, set by the person ("orange" -> "Fitness"). Keys are colour ids; damaged entries are dropped. */
+export const MEANING_MAX = 24;
+export function normalizeColorNames(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const c of BLOCK_COLORS) {
+    const v = (raw as Record<string, unknown>)[c.id];
+    if (typeof v === 'string' && v.trim()) out[c.id] = v.trim().slice(0, MEANING_MAX);
+  }
+  return out;
+}
+/** The meaning of a block colour (by its hex), or '' when none was set. */
+export const meaningOf = (names: Record<string, string>, bg: string): string => names[BLOCK_COLORS.find(c => c.bg === bg)?.id ?? ''] ?? '';
 /** White text on black and greys; black text on white and orange. */
 export const textOn = (bg: string): string => (BLOCK_COLORS.find(x => x.bg === bg)?.fg ?? '#FFFFFF');
 

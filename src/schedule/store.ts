@@ -6,7 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import type { DateRange, ScheduleBlock } from './engine.ts';
 import { normalizeBlock, normalizeHolidays } from './engine.ts';
-import { colorOrDefault } from './layout.ts';
+import { colorOrDefault, normalizeColorNames } from './layout.ts';
 import { normalizeSleep, type SleepPlan } from './sleep.ts';
 
 export interface UiBlock extends ScheduleBlock { color: string }
@@ -17,6 +17,8 @@ export interface ScheduleData {
   sleep: SleepPlan | null;
   /** The "When do you sleep?" question was answered or skipped. */
   sleepAsked: boolean;
+  /** What each colour is for, by colour id ("orange" -> "Fitness"). */
+  colorNames: Record<string, string>;
 }
 
 const KEY = 'tint_schedule_v1';
@@ -34,10 +36,10 @@ export function normalizeSchedule(raw: unknown): ScheduleData {
     blocks.push({ ...core, color: colorOrDefault((item as Record<string, unknown>).color) });
   }
   const sleep = normalizeSleep(r.sleep);
-  return { blocks, holidays: normalizeHolidays(r.holidays), sleep, sleepAsked: r.sleepAsked === true || !!sleep };
+  return { blocks, holidays: normalizeHolidays(r.holidays), sleep, sleepAsked: r.sleepAsked === true || !!sleep, colorNames: normalizeColorNames(r.colorNames) };
 }
 
-const EMPTY: ScheduleData = { blocks: [], holidays: [], sleep: null, sleepAsked: false };
+const EMPTY: ScheduleData = { blocks: [], holidays: [], sleep: null, sleepAsked: false, colorNames: {} };
 let data: ScheduleData = EMPTY;
 let ready = false;
 let loading: Promise<void> | null = null;
@@ -72,6 +74,13 @@ export async function setBlocks(next: UiBlock[] | ((current: UiBlock[]) => UiBlo
 /** Change the sleep block (null = no sleep block). Also marks the sleep question as answered. */
 export async function setSleep(next: SleepPlan | null): Promise<void> {
   data = { ...data, sleep: next, sleepAsked: true };
+  emit();
+  try { await AsyncStorage.setItem(KEY, JSON.stringify(data)); } catch {}
+}
+
+/** What each colour is for. */
+export async function setColorNames(next: Record<string, string>): Promise<void> {
+  data = { ...data, colorNames: normalizeColorNames(next) };
   emit();
   try { await AsyncStorage.setItem(KEY, JSON.stringify(data)); } catch {}
 }
