@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Platform } from 'react-native';
 import Animated, {
-  useSharedValue, useAnimatedStyle, withTiming, withDecay, withSpring, cancelAnimation, runOnJS, useFrameCallback,
+  useSharedValue, useAnimatedStyle, withTiming, withDecay, cancelAnimation, runOnJS, useFrameCallback,
   useAnimatedReaction, Easing, type SharedValue,
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -230,10 +230,81 @@ export const Calendar: React.FC<Props> = props => {
     })
     .onFinalize(() => { pinching.value = 0; });
 
-  const scroll = Gesture.Pan().enabled(interactive).maxPointers(1).activeOffsetY([-8, 8])
-    .onStart(() => { cancelAnimation(scrollY); s0.value = scrollY.value; pulling.value = 0; })
+  // The hold. A real long-press detector: it fails the moment the finger travels more than MOVE_SLOP
+  // before the second is up (that touch is a scroll), and it never fires for a tap or a short press.
+  const finished = useSharedValue(0);
+  const panScroll = useSharedValue(0);
+  const fx0 = useSharedValue(0);
+
+  // What lifting the finger does once the hold has happened. Both the hold and the drag call it; it runs once.
+  const release = () => {
+    'worklet';
+    if (finished.value) return;
+    const m = mode.value;
+    if (m === MODE_CREATE) {
+      const c = column(sel.value, sel.value, 0, width);
+      const r = draftRect(dx0.value, dy0.value, fx.value, fy.value + scrollY.value, c.x + 2, c.x + c.w - 2, 24 * HOUR_DAY);
+      runOnJS(finishCreate)(r.left, r.top, r.width, r.height, scrollY.value);
+    } else if (m === MODE_HOLD) {
+      runOnJS(openEditKey)(liftKey.value, scrollY.value);
+    } else if (m === MODE_MOVE) {
+      runOnJS(finishMove)(liftKey.value, (fy.value + scrollY.value) - (fy0.value + scroll0.value));
+    } else return;
+    finished.value = 1;
+  };
+
+  const press = Gesture.LongPress().enabled(interactive && level === 0).minDuration(HOLD_MS).maxDistance(MOVE_SLOP)
+    .onBegin(e => {
+      if (pinching.value) return;
+      finished.value = 0;
+      runOnJS(measure)();
+      ringX.value = e.x;
+      ringY.value = e.y;
+      ringOn.value = 1;
+      ringP.value = 0;
+      ringP.value = withTiming(1, { duration: HOLD_MS, easing: Easing.linear });
+    })
+    .onStart(e => {
+      ringOn.value = 0;
+      if (pinching.value) return;
+      runOnJS(buzz)();
+      cancelAnimation(scrollY);
+      fx.value = e.x; fy.value = e.y; fx0.value = e.x; fy0.value = e.y; scroll0.value = scrollY.value;
+      const key = hitBlock(rects.value, e.x, e.y + scrollY.value);
+      if (key >= 0) {
+        liftKey.value = key;
+        mode.value = MODE_HOLD;
+        liftScale.value = withTiming(0.75, { duration: 140, easing: Easing.out(Easing.quad) });
+      } else {
+        dx0.value = e.x;
+        dy0.value = e.y + scrollY.value;
+        draftOn.value = 1;
+        mode.value = MODE_CREATE;
+      }
+    })
+    // moving after the hold cancels this detector (the drag takes over), so only a clean lift counts here
+    .onEnd((_, ok) => { if (ok) release(); })
+    .onFinalize(() => { ringOn.value = 0; ringP.value = 0; });
+
+  // One drag for one finger. Before the hold it scrolls the day (and pulls the sheet down at the top);
+  // after the hold it sizes the new square or carries the block. It needs a little more movement to start
+  // (10 px) than the hold allows (8 px), so a touch is always one or the other, never both.
+  const pan = Gesture.Pan().enabled(interactive).maxPointers(1).minDistance(10)
+    .onStart(() => {
+      if (mode.value !== MODE_NONE) { panScroll.value = 0; return; }
+      panScroll.value = 1;
+      cancelAnimation(scrollY);
+      s0.value = scrollY.value;
+      pulling.value = 0;
+    })
     .onUpdate(e => {
       if (pinching.value) return;
+      if (!panScroll.value) {
+        fx.value = e.x;
+        fy.value = e.y;
+        if (mode.value === MODE_HOLD && (Math.abs(e.x - fx0.value) > MOVE_SLOP || Math.abs(e.y - fy0.value) > MOVE_SLOP)) mode.value = MODE_MOVE;
+        return;
+      }
       const next = s0.value - e.translationY;
       if (next < 0) {
         scrollY.value = 0;
@@ -245,6 +316,7 @@ export const Calendar: React.FC<Props> = props => {
       }
     })
     .onEnd(e => {
+      if (!panScroll.value) { release(); return; }
       if (pulling.value && sheetY.value > 0) {
         pulling.value = 0;
         runOnJS(props.onPullEnd)(sheetY.value > 110 || e.velocityY > 900);
@@ -252,67 +324,15 @@ export const Calendar: React.FC<Props> = props => {
       }
       if (pinching.value) return;
       scrollY.value = withDecay({ velocity: -e.velocityY, clamp: [0, maxScroll(z.value, height)] });
-    });
+    })
+    // the finger is up: if a hold happened and nothing has finished it yet (it moved a hair, too little
+    // to start this drag), finish it now
+    .onFinalize(() => { panScroll.value = 0; release(); });
 
-  const hold = Gesture.Pan().enabled(interactive && level === 0).maxPointers(1).activateAfterLongPress(HOLD_MS)
-    .onBegin(e => {
-      if (pinching.value) return;
-      runOnJS(measure)();
-      ringX.value = e.x;
-      ringY.value = e.y;
-      ringOn.value = 1;
-      ringP.value = 0;
-      ringP.value = withTiming(1, { duration: HOLD_MS, easing: Easing.linear });
-    })
-    .onStart(e => {
-      ringOn.value = 0;
-      runOnJS(buzz)();
-      cancelAnimation(scrollY);
-      fx.value = e.x; fy.value = e.y; fy0.value = e.y; scroll0.value = scrollY.value;
-      const key = hitBlock(rects.value, e.x, e.y + scrollY.value);
-      if (key >= 0) {
-        liftKey.value = key;
-        mode.value = MODE_HOLD;
-        liftScale.value = withSpring(0.75, { damping: 16, stiffness: 220 });
-      } else {
-        dx0.value = e.x;
-        dy0.value = e.y + scrollY.value;
-        draftOn.value = 1;
-        mode.value = MODE_CREATE;
-      }
-    })
-    .onUpdate(e => {
-      fx.value = e.x;
-      fy.value = e.y;
-      if (mode.value === MODE_HOLD && (Math.abs(e.translationX) > MOVE_SLOP || Math.abs(e.translationY) > MOVE_SLOP)) mode.value = MODE_MOVE;
-    })
-    .onEnd(() => {
-      const m = mode.value;
-      if (m === MODE_CREATE) {
-        const c = column(sel.value, sel.value, 0, width);
-        const r = draftRect(dx0.value, dy0.value, fx.value, fy.value + scrollY.value, c.x + 2, c.x + c.w - 2, 24 * HOUR_DAY);
-        runOnJS(finishCreate)(r.left, r.top, r.width, r.height, scrollY.value);
-      } else if (m === MODE_HOLD) {
-        runOnJS(openEditKey)(liftKey.value, scrollY.value);
-      } else if (m === MODE_MOVE) {
-        runOnJS(finishMove)(liftKey.value, (fy.value + scrollY.value) - (fy0.value + scroll0.value));
-      }
-    })
-    .onFinalize((_e, ok) => {
-      ringOn.value = 0;
-      ringP.value = 0;
-      if (!ok) {
-        // cancelled (another gesture won, or the touch was interrupted): put everything back
-        if (mode.value === MODE_CREATE) draftOn.value = 0;
-        if (mode.value === MODE_HOLD || mode.value === MODE_MOVE) { liftKey.value = -1; liftScale.value = 1; }
-        mode.value = MODE_NONE;
-      }
-    });
-
-  const tap = Gesture.Tap().enabled(interactive && level >= 1).maxDuration(300)
+  const tap = Gesture.Tap().enabled(interactive && level >= 1).maxDuration(300).maxDistance(10)
     .onEnd((e, ok) => { if (ok) runOnJS(tapAt)(e.x, e.y); });
 
-  const gesture = Gesture.Simultaneous(pinch, Gesture.Race(hold, scroll, tap));
+  const gesture = Gesture.Simultaneous(pinch, press, pan, tap);
 
   // computers: the mouse wheel scrolls, ctrl + wheel (a trackpad pinch) zooms
   const zoomEl = useRef<View>(null);
