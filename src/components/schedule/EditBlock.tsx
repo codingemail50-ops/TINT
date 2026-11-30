@@ -147,7 +147,7 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete, colorNames
               onSubmitEditing={() => finish('done')}
               returnKeyType="done"
               placeholder={meaning || 'Name it'}
-              placeholderTextColor={fg === '#FFFFFF' ? 'rgba(255,255,255,0.62)' : 'rgba(0,0,0,0.58)'}
+              placeholderTextColor={fg === '#FFFFFF' ? 'rgba(255,255,255,0.82)' : 'rgba(0,0,0,0.58)'}
               selectionColor={fg === '#FFFFFF' ? Colors.pop : '#000000'}
               cursorColor={fg === '#FFFFFF' ? Colors.pop : '#000000'}
               style={[styles.name, { color: fg }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]}
