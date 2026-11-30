@@ -28,7 +28,10 @@ Updated 27 Nov 2026. Plain words. Ask for details only when you want them.
 - Changes round 2 (30 Nov, not pushed): blank edit card fixed (card rebuilt so colour changes can't blank it; NOT confirmed on a phone), keyboard opens by itself, hold is 0.75 s, edit card and sleep picker grow out of the block, Work / Break switch (a break shows dashed; it does not block anything yet because blocking from blocks is not built).
 - Day view: 112 px per hour, smallest block 15 min, short blocks show title and time on one line (never cut). Week: no hour labels, swipe the date strip to change week. Month: exam days marked (JEE start/end, UCEED 17 Jan, your own exam). First-time guide (5 steps, animated, moves on by itself, replay under ⋯).
 - Browser tests: 87 (schedule) + 16 (guide) pass. NOT tested on a real phone.
-- Not done yet: streak counting from blocks, blocking apps from a block (and breaks unblocking), cloud sync, desktop layout design.
+- Schedule now belongs to the ACCOUNT (1 Dec, not pushed): it used to be saved only on the phone under one shared name, never cleared at log out, never saved to your account (so it showed under the next login and was missing on a second device). Now: each account has its own copy on the phone, removed at log out once saved online; saved online in a new table (user_schedules); a new phone or laptop gets it on sign-in; two devices merge (nothing lost, deleted blocks stay deleted). Works offline, sends when back online. Tested: 14 + 10 unit tests, Postgres security checks (other accounts can't read/change it), real browser with two devices and two accounts (21 checks).
+- NEEDS YOU: run supabase/migrations/20261201_user_schedules.sql once in the Supabase SQL Editor (safe to run before or after the app update; until then the schedule stays on the phone and syncs later). The privacy policy text is locked: it may need a line saying the schedule is stored online (your call).
+- First account to open the app after this update takes the old on-phone schedule (once); other accounts on that phone start empty.
+- Not done yet: streak counting from blocks, blocking apps from a block (and breaks unblocking), desktop layout design.
 
 ## Needs you
 1. Install build #31 on a phone and test it (uninstall the Play version first). Run the Lock In SQL in Supabase first.
