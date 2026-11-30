@@ -5,7 +5,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Colors, Fonts } from '../../constants/theme';
 import { occurrencesOverlapping } from '../../schedule/engine.ts';
 import { moveOccurrence, removeBlock } from '../../schedule/edits.ts';
-import { getSchedule, setBlocks, setSleep, setBlocksAndSleep, setColorNames, setTutorialDone, useSchedule, type UiBlock } from '../../schedule/store.ts';
+import { getSchedule, setBlocks, setSleep, setBlocksAndSleep, setColorNames, setTutorialDone, syncSoon, useSchedule, type UiBlock } from '../../schedule/store.ts';
 import { makeRoom, shortestAfter, outsideSleep, setNight, nightOf, sleepLength, isUnhealthy, hoursLabel, nightLabel, DEFAULT_SLEEP, type Night } from '../../schedule/sleep.ts';
 import { DEFAULT_BLOCK_COLOR, meaningOf, ymd, fromYmd, addDays, addMonths, weekDates, startOfDayMs, endOfDayMs, durationLabel } from '../../schedule/layout.ts';
 import { isDaily, isRepeating, saveEdit } from '../../schedule/apply.ts';
@@ -60,6 +60,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [tStep, setTStep] = useState(0);            // the first-time guide: which step
+  const [replay, setReplay] = useState(false);       // the guide shown again on request (not saved: only this time)
   const zoomedOut = useRef(false);
 
   const collapsedY = Math.max(0, containerHeight - bottomInset - PEEK_HEIGHT);
@@ -93,6 +94,11 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
       yes: `Keep ${hoursLabel(after)}`, no: 'Go back', warn: true,
     });
   }, [askUser]);
+
+  // opened: look at what the account has saved online (another phone or laptop may have changed it)
+  useEffect(() => { if (full) syncSoon(); }, [full]);
+  // the account already answered the sleep question (on another device) while it was open: close it
+  useEffect(() => { if (sleepAsked && sleepEdit?.first) setSleepEdit(null); }, [sleepAsked]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // the first time the full schedule opens: when do you sleep?
   const askedSleep = useRef(false);
@@ -181,17 +187,17 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
   }, [z]);
 
   // ── the first-time guide ──
-  const tutorialOn = full && ready && sleepAsked && !tutorialDone;
+  const tutorialOn = full && ready && sleepAsked && (!tutorialDone || replay);
   const tutorialOnRef = useRef(false);
   tutorialOnRef.current = tutorialOn;
   const nextStep = useCallback((from?: number) => setTStep(cur => {
     if (!tutorialOnRef.current) return cur;
     if (from !== undefined && cur !== from) return cur;          // an action for a step we are not on does nothing
-    if (cur >= TUTORIAL_STEPS - 1) { void setTutorialDone(true); return 0; }
+    if (cur >= TUTORIAL_STEPS - 1) { void setTutorialDone(true); setReplay(false); return 0; }
     return cur + 1;
   }), []);
-  const skipTutorial = useCallback(() => { void setTutorialDone(true); setTStep(0); }, []);
-  const restartTutorial = useCallback(() => { setTStep(0); zoomedOut.current = false; void setTutorialDone(false); }, []);
+  const skipTutorial = useCallback(() => { void setTutorialDone(true); setReplay(false); setTStep(0); }, []);
+  const restartTutorial = useCallback(() => { setTStep(0); zoomedOut.current = false; setReplay(true); }, []);
   // zoomed out and back to the day: the zoom step is done
   useEffect(() => {
     if (!tutorialOn || tStep !== 3) return;

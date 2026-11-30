@@ -19,6 +19,7 @@ import { clearLockInCredit } from './lockInCredit';
 import { clearStopwatch } from './stopwatch';
 import { cancelSessionEndNotification } from './sessionNotifications';
 import { tintAlert } from './dialog';
+import { discardSchedule } from '../schedule/store';
 
 // Whatever else TINT saved under its own names (last-shown dates, wording
 // choices, clock offset, ...) and any saved login session, so nothing of the
@@ -51,6 +52,7 @@ export async function clearLeftoversOnLogout(): Promise<void> {
 
 export async function wipeThisDevice(): Promise<void> {
   stopAppBlocking();
+  await discardSchedule();
   await Promise.all([
     StorageService.clearAllUserData(),
     saveFocusLog([]),

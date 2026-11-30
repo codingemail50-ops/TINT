@@ -15,6 +15,7 @@ import { saveFocusLog, saveBestFlameMins } from '../utils/focusLog';
 import { saveDistractionLog } from '../utils/distractionLog';
 import { clearActiveSession } from '../utils/activeFocusSession';
 import { confirmDeleteAccount, openPrivacyPolicy, clearLeftoversOnLogout } from '../utils/accountDeletion';
+import { flushScheduleSync } from '../schedule/store';
 import { supabase } from '../lib/supabase';
 import { FocusGoalScreen } from './FocusGoalScreen';
 import { CustomExamModal } from '../components/CustomExamModal';
@@ -114,6 +115,8 @@ export const ProfileScreen: React.FC<Props> = ({ appState, userId, onStateChange
     // off this account on THIS device right now. Fire it and move on --
     // worst case the old session lingers server-side a bit longer, which
     // is harmless.
+    // Anything in the schedule not saved online yet goes first (a moment at most, and only if there is something to send).
+    await flushScheduleSync();
     supabase.auth.signOut().catch(() => {});
     await Promise.all([
       StorageService.clearAllUserData(),

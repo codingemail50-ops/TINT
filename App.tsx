@@ -9,6 +9,7 @@ import { AppNavigator } from './src/navigation/AppNavigator';
 import { Colors } from './src/constants/theme';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { DialogHost } from './src/components/DialogHost';
+import { startScheduleSync } from './src/schedule/sync';
 
 // Font loading is a nice-to-have, not a hard requirement — if it fails or
 // hangs (seen on some devices), the app must still render with system
@@ -22,6 +23,9 @@ const FONT_LOAD_TIMEOUT_MS = 3000;
 export default function App() {
   const [fontsLoaded, fontError] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, VT323_400Regular });
   const [timedOut, setTimedOut] = useState(false);
+
+  // The schedule follows the signed-in account (saved online, never shown under another account).
+  useEffect(() => { startScheduleSync(); }, []);
 
   useEffect(() => {
     console.log('[App] font load state:', { fontsLoaded, fontError });

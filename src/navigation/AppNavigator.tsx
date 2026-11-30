@@ -19,6 +19,7 @@ import { ChallengeSetupScreen } from '../screens/ChallengeSetupScreen';
 import { ChallengeHomeScreen } from '../screens/ChallengeHomeScreen';
 import { clearLocalChallenge, cancelChallengeNotifications, loadLocalChallenge, armChallengeBlocking } from '../utils/challenge';
 import { clearLeftoversOnLogout } from '../utils/accountDeletion';
+import { flushScheduleSync } from '../schedule/store';
 import { StorageService, AppState, UserProfile, FutureGoal } from '../utils/storage';
 import { ExamType, CustomExam, ClassTwelveStream } from '../data/examPresets';
 import { supabase } from '../lib/supabase';
@@ -681,6 +682,7 @@ const AppNavigatorInner: React.FC = () => {
   // Same clean-up as the Profile screen's log out, plus the challenge's own
   // local copy and scheduled notifications.
   const handleChallengeLogout = async () => {
+    await flushScheduleSync();
     supabase.auth.signOut().catch(() => {});
     await Promise.all([
       StorageService.clearAllUserData(),
