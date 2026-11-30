@@ -719,5 +719,5 @@ const styles = StyleSheet.create({
   chipMore: { fontSize: 8.5, marginTop: 2, fontFamily: Fonts.semibold, opacity: 0.8 },
   examTag: { position: 'absolute', left: 3, right: 3, bottom: 4, borderRadius: 8, backgroundColor: Colors.pop, paddingVertical: 2, alignItems: 'center' },
   examTagText: { fontSize: 9, fontFamily: Fonts.bold, color: '#000' },
-  cellMins: { position: 'absolute', right: 6, top: 7, fontSize: 9, fontFamily: Fonts.semibold, opacity: 0.85 },
+  cellMins: { position: 'absolute', right: 4, top: 8, fontSize: 8.5, fontFamily: Fonts.semibold, opacity: 0.85 },
 });
