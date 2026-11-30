@@ -10,7 +10,7 @@
 export const HOUR_DAY = 112;      // 28 px per 15 minutes: the smallest block still fits a whole line of text
 export const HOUR_WEEK = 36;
 export const GUTTER_DAY = 58;
-export const GUTTER_WEEK = 34;
+export const GUTTER_WEEK = 10;      // the week has no hour labels, so the left gutter is just a margin
 export const RIGHT_PAD = 12;
 export const WEEKDAY_ROW = 6;       // space above the first row of the month (the day letters sit in the header)
 export const CELL_GAP = 4;

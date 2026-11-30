@@ -24,6 +24,7 @@ import { loadActiveSession } from '../utils/activeFocusSession';
 import { isLockInRunning, loadLocalChallenge, LOCK_IN_ON_MESSAGE } from '../utils/challenge';
 import { tintAlert } from '../utils/dialog';
 import { SchedulePanel, PEEK_HEIGHT } from '../components/schedule/SchedulePanel';
+import { examMarks } from '../schedule/exams.ts';
 import { now as devNow, subscribeDevClock } from '../utils/devClock';
 
 const CATEGORIES = [
@@ -133,6 +134,8 @@ export const TodoScreen: React.FC<Props> = ({
 
   const user        = appState.user;
   const examTypes   = (user?.examTypes ?? []) as ExamType[];
+  // exam days for the schedule's month view (the exams picked at sign-up, and the person's own exam)
+  const scheduleExams = useMemo(() => examMarks(user?.examTypes, user?.customExam), [user?.examTypes, user?.customExam]);
 
   // Load today's tasks — a custom exam (from "Other") seeds the day the same
   // way a preset does, just from user-typed tasks instead of BASE_TASKS.
@@ -652,7 +655,7 @@ export const TodoScreen: React.FC<Props> = ({
       </ScrollView>
 
       {SCHEDULE_REPLACES_TASKS && (
-        <SchedulePanel containerHeight={containerH} bottomInset={TAB_BAR_CLEARANCE} />
+        <SchedulePanel containerHeight={containerH} bottomInset={TAB_BAR_CLEARANCE} exams={scheduleExams} />
       )}
 
       {/* ── Confetti (per task)─────────────────────────────────────────────── */}

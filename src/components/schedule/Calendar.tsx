@@ -11,6 +11,7 @@ import { occurrencesOverlapping } from '../../schedule/engine.ts';
 import type { UiBlock } from '../../schedule/store.ts';
 import { layoutDay, monthGrid, startOfDayMs, endOfDayMs, textOn, heatLevel, fromYmd, ymd, clockLabel, shortRange, shortTime } from '../../schedule/layout.ts';
 import { sleepOnDate, nightOf, sleepLength, hoursLabel, type SleepPlan } from '../../schedule/sleep.ts';
+import type { ExamMark } from '../../schedule/exams.ts';
 import { isRepeating } from '../../schedule/apply.ts';
 import {
   HOUR_DAY, HOLD_MS, MOVE_SLOP, EDGE, CELL_GAP, WEEKDAY_ROW, phases, hourH, gutter, column, weekTop, maxScroll,
@@ -55,6 +56,8 @@ interface Props {
   onPullEnd: (collapse: boolean) => void;
   /** The nightly sleep block (held for a second: onEditSleep with the morning that night ends on). */
   sleep?: SleepPlan | null;
+  /** Exam days (YYYY-MM-DD -> marks) shown on the month. */
+  exams?: Record<string, ExamMark[]>;
   onEditSleep?: (wakeDate: string, rect: WindowRect) => void;
 }
 
@@ -115,9 +118,9 @@ export const Calendar: React.FC<Props> = props => {
     }
     return grid.dates.map(row => row.map(d => {
       const mins = d < today ? focusMins[d] ?? 0 : planned[d] ?? 0;
-      return { d, mins, lvl: heatLevel(mins / 60), out: fromYmd(d).getMonth() !== grid.month };
+      return { d, mins, lvl: heatLevel(mins / 60), out: fromYmd(d).getMonth() !== grid.month, exam: props.exams?.[d] ?? [] };
     }));
-  }, [blocks, holidays, grid, focusMins, today]);
+  }, [blocks, holidays, grid, focusMins, today, props.exams]);
 
   // ── shared values (the animation thread reads these) ──
   const sel = useSharedValue(selIdx);
@@ -495,14 +498,11 @@ const HourMark: React.FC<{ h: number; z: SharedValue<number>; row: SharedValue<n
     return { opacity: 1 - t2, top: weekTop(row.value, z.value, height) + h * hourH(z.value, height), left: gutter(z.value), width: Math.max(0, width - gutter(z.value) - 12) };
   });
   const long = useAnimatedStyle(() => ({ opacity: (1 - phases(z.value).t) * (1 - phases(z.value).t2), top: weekTop(row.value, z.value, height) + h * hourH(z.value, height) - 7 }));
-  const short = useAnimatedStyle(() => ({ opacity: phases(z.value).t * (1 - phases(z.value).t2), top: weekTop(row.value, z.value, height) + h * hourH(z.value, height) - 6 }));
   const longText = h === 0 ? '12 AM' : clockLabel(h * 60).replace(':00', '');
-  const shortText = h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`;
   return (
     <>
       <Animated.View style={[styles.hourLine, line]} />
       <Animated.Text style={[styles.hourLabel, long]}>{longText}</Animated.Text>
-      <Animated.Text style={[styles.hourLabelShort, short]}>{shortText}</Animated.Text>
     </>
   );
 };
@@ -610,7 +610,7 @@ const SleepBar: React.FC<{ part: { dayIdx: number; startMin: number; endMin: num
 // ── one day of the month heat map ──
 interface CellProps {
   z: SharedValue<number>; sel: SharedValue<number>; row: number; col: number; width: number; height: number;
-  cell: { d: string; mins: number; lvl: number; out: boolean }; today: boolean; chosen: boolean;
+  cell: { d: string; mins: number; lvl: number; out: boolean; exam: ExamMark[] }; today: boolean; chosen: boolean;
 }
 const HeatCell: React.FC<CellProps> = ({ z, sel, row, col, width, height, cell, today, chosen }) => {
   const style = useAnimatedStyle(() => {
@@ -625,8 +625,14 @@ const HeatCell: React.FC<CellProps> = ({ z, sel, row, col, width, height, cell, 
     };
   });
   return (
-    <Animated.View pointerEvents="none" style={[styles.cell, { backgroundColor: HEAT_BG[cell.lvl] }, today && styles.cellToday, chosen && styles.cellChosen, style]} testID={`month-day-${cell.d}`}>
+    <Animated.View pointerEvents="none" style={[styles.cell, { backgroundColor: HEAT_BG[cell.lvl] }, today && styles.cellToday, chosen && styles.cellChosen, style]} testID={`month-day-${cell.d}`}
+      accessibilityLabel={cell.exam.length ? `${cell.d}, ${cell.exam.map(x => x.name).join(', ')}` : undefined}>
       <Text style={[styles.cellNum, { color: HEAT_FG[cell.lvl] }]}>{fromYmd(cell.d).getDate()}</Text>
+      {cell.exam.length > 0 && (
+        <View style={styles.examTag} testID={`exam-${cell.d}`}>
+          <Text numberOfLines={1} style={styles.examTagText}>{cell.exam[0].part === 'end' ? `${cell.exam[0].tag} ✓` : cell.exam[0].tag}</Text>
+        </View>
+      )}
       {cell.mins > 0 && <Text style={[styles.cellMins, { color: HEAT_FG[cell.lvl] }]}>{cell.mins >= 60 ? `${Math.floor(cell.mins / 60)}h${cell.mins % 60 ? ` ${Math.round(cell.mins % 60)}m` : ''}` : `${Math.round(cell.mins)}m`}</Text>}
     </Animated.View>
   );
@@ -660,5 +666,7 @@ const styles = StyleSheet.create({
   cellToday: { borderWidth: 2, borderColor: '#ffffff' },
   cellChosen: { borderWidth: 2, borderColor: Colors.pop },
   cellNum: { fontSize: 13, fontFamily: Fonts.semibold },
+  examTag: { position: 'absolute', left: 3, right: 3, top: '42%', borderRadius: 8, backgroundColor: Colors.pop, paddingVertical: 2, alignItems: 'center' },
+  examTagText: { fontSize: 9, fontFamily: Fonts.bold, color: '#000' },
   cellMins: { position: 'absolute', left: 6, bottom: 4, fontSize: 9, fontFamily: Fonts.semibold, opacity: 0.85 },
 });

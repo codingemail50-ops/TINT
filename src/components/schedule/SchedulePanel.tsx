@@ -14,6 +14,7 @@ import { loadFocusLog, subscribeFocusLog } from '../../utils/focusLog';
 import { setTabSwipeLocked } from '../../utils/uiLocks';
 import { Calendar, type ZoomLevel, type WindowRect } from './Calendar';
 import { EditBlock, UndoToast, type EditState } from './EditBlock';
+import type { ExamMark } from '../../schedule/exams.ts';
 import { Ask, SleepEditor, type AskState, type SleepEdit } from './SleepDialogs';
 import { ScheduleSettings, SettingsButton } from './ScheduleSettings';
 
@@ -34,12 +35,14 @@ interface Props {
   containerWidth?: number;
   bottomInset: number;
   startOpen?: boolean;
+  /** Exam days to mark on the month (from the exams the person picked). */
+  exams?: Record<string, ExamMark[]>;
   onModeChange?: (mode: 'peek' | 'full') => void;
 }
 
 const dayTitle = (d: string) => { const x = fromYmd(d); return `${WEEKDAYS[x.getDay()]} ${x.getDate()}`; };
 
-export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth, bottomInset, startOpen, onModeChange }) => {
+export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth, bottomInset, startOpen, exams, onModeChange }) => {
   const { blocks, holidays, sleep, sleepAsked, ready, colorNames } = useSchedule();
   const today = ymd(new Date());
   const [date, setDate] = useState(today);
@@ -265,6 +268,9 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
   if (containerHeight <= 0) return null;
 
   const step = (dir: 1 | -1) => setDate(d => (level === 2 ? addMonths(d, dir) : addDays(d, 7 * dir)));
+  // swipe the date strip sideways to move a week (or a month, when zoomed out to the month)
+  const stripSwipe = Gesture.Pan().activeOffsetX([-12, 12]).failOffsetY([-12, 12]).runOnJS(true)
+    .onEnd(e => { if (e.translationX < -40 || e.velocityX < -700) step(1); else if (e.translationX > 40 || e.velocityX > 700) step(-1); });
   const pickStrip = (d: string) => { setDate(d); if (level > 0) zoomTo(0); };
 
   return (
@@ -296,9 +302,11 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
                 <Pressable onPress={() => step(1)} hitSlop={10} testID="step-next" accessibilityLabel="Next"><Text style={styles.arrow}>›</Text></Pressable>
               </Animated.View>
             </View>
-            <View style={styles.strip}>
-              {week.map((d, i) => <StripCell key={d} i={i} d={d} z={z} width={width} chosen={d === date} today={d === today} onPress={() => pickStrip(d)} />)}
-            </View>
+            <GestureDetector gesture={stripSwipe}>
+              <View style={styles.strip} testID="date-strip">
+                {week.map((d, i) => <StripCell key={d} i={i} d={d} z={z} width={width} chosen={d === date} today={d === today} onPress={() => pickStrip(d)} />)}
+              </View>
+            </GestureDetector>
           </Animated.View>
         </View>
       </GestureDetector>
@@ -312,7 +320,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
           width={width} height={bodyH} bottomInset={bottomInset}
           hiddenBlockId={edit?.blockId ?? null}
           onCreate={openNew} onEdit={openExisting} onMove={onMove}
-          sleep={sleep} onEditSleep={openSleep}
+          sleep={sleep} onEditSleep={openSleep} exams={exams}
           onSettle={setLevel}
           onPullEnd={collapse => snapTo(collapse ? 'peek' : 'full')}
         />
@@ -375,7 +383,7 @@ const styles = StyleSheet.create({
   strip: { height: 60, marginTop: 2 },
   stripCell: { position: 'absolute', top: 0, alignItems: 'center' },
   stripLetter: { fontSize: 11, fontFamily: Fonts.regular, color: Colors.textMuted },
-  stripNum: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginTop: 3 },
+  stripNum: { width: 32, height: 32, borderRadius: 999, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', marginTop: 3 },
   stripNumOn: { backgroundColor: Colors.pop },
   stripToday: { borderWidth: 1.5, borderColor: '#ffffff' },
   stripNumText: { fontSize: 15, fontFamily: Fonts.semibold, color: Colors.textPrimary },
