@@ -145,6 +145,7 @@ export const Calendar: React.FC<Props> = props => {
   const z0 = useSharedValue(0);
   const mode = useSharedValue(MODE_NONE);
   const fx = useSharedValue(0), fy = useSharedValue(0), fy0 = useSharedValue(0), scroll0 = useSharedValue(0);
+  const fx0 = useSharedValue(0);
   const dx0 = useSharedValue(0), dy0 = useSharedValue(0);
   const draftOn = useSharedValue(0);
   const liftKey = useSharedValue(-1);
@@ -206,10 +207,12 @@ export const Calendar: React.FC<Props> = props => {
     return m < 0 ? { opacity: 0, top: 0 } : { opacity: 1, top: (m * HOUR_DAY) / 60 - 10 };
   });
 
-  // keep scrolling while the finger rests near the top or bottom edge during a draw or a carry
+  // keep scrolling while the finger rests near the top or bottom edge during a draw or a carry -- but only once the
+  // finger has really moved: just holding near an edge must not scroll the day (that stretched the new block)
   useFrameCallback(() => {
     const m = mode.value;
     if (m !== MODE_CREATE && m !== MODE_MOVE) return;
+    if (Math.abs(fy.value - fy0.value) < MOVE_SLOP * 2 && Math.abs(fx.value - fx0.value) < MOVE_SLOP * 2) return;
     const max = maxScroll(z.value, height);
     if (fy.value < EDGE) scrollY.value = Math.max(0, scrollY.value - 7);
     else if (fy.value > height - EDGE) scrollY.value = Math.min(max, scrollY.value + 7);
@@ -301,7 +304,6 @@ export const Calendar: React.FC<Props> = props => {
   // before the second is up (that touch is a scroll), and it never fires for a tap or a short press.
   const finished = useSharedValue(0);
   const panScroll = useSharedValue(0);
-  const fx0 = useSharedValue(0);
 
   // What lifting the finger does once the hold has happened. Both the hold and the drag call it; it runs once.
   const release = () => {
