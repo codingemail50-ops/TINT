@@ -138,7 +138,7 @@ export const Tutorial: React.FC<Props> = ({ step, bottom, onNext, onSkip }) => {
   const cx = Math.min(W, 520) / 2 + Math.max(0, (W - 520) / 2);
   const text = STEP_TEXT[step] ?? STEP_TEXT[0];
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none" testID="tutorial">
+    <View style={[StyleSheet.absoluteFill, styles.root]} pointerEvents="box-none" testID="tutorial">
       {step === 0 && <View style={styles.demoPos} pointerEvents="none"><HoldDemo cx={cx} /></View>}
       {step === 2 && <View style={styles.demoPos} pointerEvents="none"><MoveDemo cx={cx} /></View>}
       {step === 3 && <View style={styles.demoPos} pointerEvents="none"><PinchDemo cx={cx} /></View>}
@@ -165,6 +165,7 @@ export const Tutorial: React.FC<Props> = ({ step, bottom, onNext, onSkip }) => {
 };
 
 const styles = StyleSheet.create({
+  root: { zIndex: 30, elevation: 30 },
   demoPos: { position: 'absolute', left: 0, right: 0, top: 250, height: DEMO_H },
   demo: { ...StyleSheet.absoluteFillObject },
   finger: { position: 'absolute', width: FINGER, height: FINGER, borderRadius: FINGER / 2, backgroundColor: 'rgba(255,255,255,0.55)', borderWidth: 2, borderColor: '#fff' },
