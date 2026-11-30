@@ -7,7 +7,7 @@
 //   Week -> Month: the week folds into its own row of the month (all 24 hours squeezed into one row)
 //                 while the other weeks of the month fade in around it.
 
-export const HOUR_DAY = 64;
+export const HOUR_DAY = 112;      // 28 px per 15 minutes: the smallest block still fits a whole line of text
 export const HOUR_WEEK = 36;
 export const GUTTER_DAY = 58;
 export const GUTTER_WEEK = 34;

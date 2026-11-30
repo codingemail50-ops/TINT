@@ -513,6 +513,7 @@ interface BarProps {
 }
 const Bar: React.FC<BarProps> = ({ item, z, sel, row, width, height, hidden, mode, liftKey, liftScale, fy, fy0, scrollY, scroll0 }) => {
   const bg = item.block.color, fg = textOn(bg);
+  const breakKind = item.block.kind === 'break';
   const geom = () => {
     'worklet';
     const zz = z.value;
@@ -532,12 +533,13 @@ const Bar: React.FC<BarProps> = ({ item, z, sel, row, width, height, hidden, mod
     const ty = lifted && mode.value === MODE_MOVE ? (fy.value + scrollY.value) - (fy0.value + scroll0.value) : 0;
     return {
       left: g.x, top: g.top, width: g.w, height: Math.max(g.h, z.value < 0.05 ? 24 : g.h),
-      opacity: hidden ? 0 : (g.w < 2 ? 0 : 1) * (1 - t2),
+      opacity: hidden ? 0 : (g.w < 2 ? 0 : 1) * (1 - t2) * (breakKind && !lifted ? 0.6 : 1),
       borderRadius: lerp(14, 5, t),
       transform: [{ translateY: ty }, { scale: lifted ? liftScale.value : 1 }],
       zIndex: lifted ? 50 : 1,
-      borderWidth: lifted ? 2 : bg === '#000000' ? 1 : 0,
-      borderColor: lifted ? Colors.pop : '#434343',
+      borderWidth: lifted ? 2 : breakKind ? 2 : bg === '#000000' ? 1 : 0,
+      borderStyle: breakKind && !lifted ? 'dashed' : 'solid',
+      borderColor: lifted ? Colors.pop : breakKind ? (fg === '#FFFFFF' ? '#a8a8b2' : '#555555') : '#434343',
     };
   });
   const ghost = useAnimatedStyle(() => {
@@ -546,15 +548,28 @@ const Bar: React.FC<BarProps> = ({ item, z, sel, row, width, height, hidden, mod
     return { opacity: show ? 1 : 0, left: g.x, top: g.top, width: g.w, height: Math.max(g.h, 24) };
   });
   const textStyle = useAnimatedStyle(() => ({ opacity: clamp(1 - phases(z.value).t * 1.8, 0, 1) }));
-  const tall = item.endMin - item.startMin >= 40;
+  const dur = item.endMin - item.startMin;
+  const compact = dur < 40;          // 15 to 35 minutes: one line, title on the left and the time on the right
+  const tall = dur >= 40;
+  const isBreak = item.block.kind === 'break';
+  const rep = isRepeating(item.block) ? ' ↻' : '';
   return (
     <>
       <Animated.View style={[styles.ghost, ghost]} />
-      <Animated.View style={[styles.bar, { backgroundColor: bg }, style]} testID={`block-${item.block.id}`} accessibilityLabel={`${item.block.title}, ${clockLabel(item.startMin)} to ${clockLabel(item.endMin % 1440)}`}>
-        <Animated.View style={[styles.barInner, textStyle]}>
-          <Text numberOfLines={1} style={[styles.barTitle, { color: fg }]}>{item.block.title}</Text>
-          {tall && <Text numberOfLines={1} style={[styles.barTime, { color: fg }]}>{clockLabel(item.startMin)} – {item.endMin >= 1440 ? '12:00 AM' : clockLabel(item.endMin)}</Text>}
-          {isRepeating(item.block) && <Text style={[styles.rep, { color: fg }]}>↻</Text>}
+      <Animated.View style={[styles.bar, { backgroundColor: bg }, style]} testID={`block-${item.block.id}`} accessibilityLabel={`${isBreak ? 'Break, ' : ''}${item.block.title}, ${clockLabel(item.startMin)} to ${clockLabel(item.endMin % 1440)}`}>
+        <Animated.View style={[compact ? styles.barRow : styles.barInner, textStyle]}>
+          {compact ? (
+            <>
+              <Text numberOfLines={1} style={[styles.barTitle, styles.barTitleRow, { color: fg }]}>{item.block.title}{rep}</Text>
+              <Text numberOfLines={1} style={[styles.barTime, styles.barTimeRow, { color: fg }]}>{shortTime(item.startMin)}</Text>
+            </>
+          ) : (
+            <>
+              <Text numberOfLines={1} style={[styles.barTitle, { color: fg }]}>{item.block.title}</Text>
+              {tall && <Text numberOfLines={1} style={[styles.barTime, { color: fg }]}>{isBreak ? 'Break · ' : ''}{clockLabel(item.startMin)} – {item.endMin >= 1440 ? '12:00 AM' : clockLabel(item.endMin)}</Text>}
+              {!!rep && <Text style={[styles.rep, { color: fg }]}>↻</Text>}
+            </>
+          )}
         </Animated.View>
       </Animated.View>
     </>
@@ -623,6 +638,9 @@ const styles = StyleSheet.create({
   nowDot: { position: 'absolute', left: -5, top: -4, width: 10, height: 10, borderRadius: 5, backgroundColor: Colors.pop },
   bar: { position: 'absolute', overflow: 'hidden' },
   barInner: { flex: 1, paddingVertical: 7, paddingHorizontal: 10 },
+  barRow: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 8 },
+  barTitleRow: { flexShrink: 1 },
+  barTimeRow: { marginTop: 0, marginLeft: 'auto', flexShrink: 0 },
   barTitle: { fontSize: 14, fontFamily: Fonts.semibold },
   barTime: { fontSize: 11, fontFamily: Fonts.regular, opacity: 0.75, marginTop: 2 },
   rep: { position: 'absolute', right: 9, top: 7, fontSize: 12, fontFamily: Fonts.semibold, opacity: 0.85 },
