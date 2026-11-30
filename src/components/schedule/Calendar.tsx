@@ -309,6 +309,8 @@ export const Calendar: React.FC<Props> = props => {
     .onBegin(e => {
       if (pinching.value) return;
       finished.value = 0;
+      // a new touch always starts clean: nothing left over from an earlier hold may swallow it
+      if (mode.value !== MODE_NONE) { mode.value = MODE_NONE; draftOn.value = 0; liftKey.value = -1; liftScale.value = 1; }
       runOnJS(measure)();
       ringX.value = e.x;
       ringY.value = e.y;
