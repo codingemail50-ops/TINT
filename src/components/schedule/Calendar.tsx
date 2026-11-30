@@ -679,7 +679,7 @@ const HeatCell: React.FC<CellProps> = ({ z, sel, row, col, width, height, slide,
           <Text numberOfLines={1} style={styles.examTagText}>{cell.exam[0].part === 'end' ? `${cell.exam[0].tag} ✓` : cell.exam[0].tag}</Text>
         </View>
       )}
-      {cell.mins > 0 && <Text style={[styles.cellMins, { color: HEAT_FG[cell.lvl] }]}>{cell.mins >= 60 ? `${Math.floor(cell.mins / 60)}h${cell.mins % 60 ? ` ${Math.round(cell.mins % 60)}m` : ''}` : `${Math.round(cell.mins)}m`}</Text>}
+      {cell.mins > 0 && <Text style={[styles.cellMins, { color: HEAT_FG[cell.lvl] }]}>{cell.mins >= 60 ? `${Math.floor(cell.mins / 60)}h${cell.mins % 60 ? String(Math.round(cell.mins % 60)).padStart(2, '0') : ''}` : `${Math.round(cell.mins)}m`}</Text>}
     </Animated.View>
   );
 };
