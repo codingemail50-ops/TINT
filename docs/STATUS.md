@@ -25,7 +25,10 @@ Updated 27 Nov 2026. Plain words. Ask for details only when you want them.
 - Round 2 sleep: asked once ("When do you sleep?", 11 PM–7 AM to start). Shown every night as a locked block. Hold it to change it. Shorter sleep asks "Reduce your sleep to X h?"; under 6 h asks again ("unhealthy, keep it?"). A block drawn or moved into sleep asks the same; "Keep sleep" shortens the block (or cancels the move).
 - Round 3 colours: the ⋯ button (top right of the Day view) opens Schedule settings: sleep, and what each colour is for (orange = Fitness ...). Edit mode shows it; a block with no name takes it.
 - Tested in a real browser: 67 checks pass (real mouse + two-finger touch). Unit tests pass. Android bundle builds. NOT tested on a real phone yet (needs a build).
-- Not done yet: streak counting from blocks, blocking apps from a block, cloud sync, desktop layout design.
+- Changes round 2 (30 Nov, not pushed): blank edit card fixed (card rebuilt so colour changes can't blank it; NOT confirmed on a phone), keyboard opens by itself, hold is 0.75 s, edit card and sleep picker grow out of the block, Work / Break switch (a break shows dashed; it does not block anything yet because blocking from blocks is not built).
+- Day view: 112 px per hour, smallest block 15 min, short blocks show title and time on one line (never cut). Week: no hour labels, swipe the date strip to change week. Month: exam days marked (JEE start/end, UCEED 17 Jan, your own exam). First-time guide (5 steps, animated, moves on by itself, replay under ⋯).
+- Browser tests: 87 (schedule) + 16 (guide) pass. NOT tested on a real phone.
+- Not done yet: streak counting from blocks, blocking apps from a block (and breaks unblocking), cloud sync, desktop layout design.
 
 ## Needs you
 1. Install build #31 on a phone and test it (uninstall the Play version first). Run the Lock In SQL in Supabase first.
