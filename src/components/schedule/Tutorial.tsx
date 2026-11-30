@@ -1,0 +1,193 @@
+import React, { useEffect } from 'react';
+import { View, Text, StyleSheet, Pressable, useWindowDimensions } from 'react-native';
+import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withTiming, Easing, interpolate, cancelAnimation } from 'react-native-reanimated';
+import { Colors, Fonts } from '../../constants/theme';
+
+// The first-time guide, like a game's tutorial: a card at the bottom says what to do, a small looping
+// animation shows it, and it moves on by itself as soon as you do the thing.
+//   0 hold an empty time and drag   -> moves on when a block is created
+//   1 name it (the hint sits inside edit mode)  -> moves on at Done
+//   2 hold a block and slide it     -> moves on when a block is moved
+//   3 pinch to zoom out and back    -> moves on when you are back on the day
+//   4 the ⋯ button (sleep, colours) -> done when it opens
+
+export const TUTORIAL_STEPS = 5;
+
+interface StepText { title: string; body: string }
+export const STEP_TEXT: StepText[] = [
+  { title: 'Hold to add a block', body: 'Press and hold an empty time for a second. A square appears: drag to size it, then lift your finger.' },
+  { title: 'Name it', body: 'Type a name. Swipe the card sideways or tap a dot to pick a colour. Choose Work or Break, then tap Done.' },
+  { title: 'Move it', body: 'Hold a block for a second, then slide it up or down. Lift your finger to drop it.' },
+  { title: 'Zoom out and in', body: 'Pinch two fingers together to see the week, then the month. Spread them to come back to the day.' },
+  { title: 'Sleep and colours', body: 'Tap the ⋯ button at the top right to set when you sleep and what each colour is for.' },
+];
+export const EDIT_HINT = 'Type a name · swipe or tap a dot for colour · Work or Break · then Done';
+
+const DEMO_H = 230;
+const FINGER = 34;
+
+const useLoop = (ms: number, key: unknown) => {
+  const t = useSharedValue(0);
+  useEffect(() => {
+    t.value = 0;
+    t.value = withRepeat(withTiming(1, { duration: ms, easing: Easing.linear }), -1, false);
+    return () => cancelAnimation(t);
+  }, [key, ms, t]);
+  return t;
+};
+
+const Finger: React.FC<{ style: object }> = ({ style }) => <Animated.View pointerEvents="none" style={[styles.finger, style]} />;
+
+// 0: press, a square appears under the finger, drag diagonally and it grows
+const HoldDemo: React.FC<{ cx: number }> = ({ cx }) => {
+  const t = useLoop(3800, 'hold');
+  const x0 = cx - 70, y0 = 28;
+  const finger = useAnimatedStyle(() => ({
+    opacity: interpolate(t.value, [0, 0.04, 0.88, 0.96], [0, 1, 1, 0]),
+    left: interpolate(t.value, [0, 0.3, 0.78], [x0 - FINGER / 2 + 14, x0 - FINGER / 2 + 14, x0 + 130 - FINGER / 2]),
+    top: interpolate(t.value, [0, 0.3, 0.78], [y0 - FINGER / 2 + 14, y0 - FINGER / 2 + 14, y0 + 160 - FINGER / 2]),
+    transform: [{ scale: interpolate(t.value, [0, 0.06, 0.3], [1.15, 0.9, 0.9]) }],
+  }));
+  const ring = useAnimatedStyle(() => ({
+    opacity: interpolate(t.value, [0, 0.04, 0.2, 0.24], [0, 1, 1, 0]),
+    left: x0 + 14 - 28, top: y0 + 14 - 28,
+    transform: [{ scale: interpolate(t.value, [0, 0.2], [0.35, 1], 'clamp') }],
+  }));
+  const square = useAnimatedStyle(() => ({
+    opacity: interpolate(t.value, [0, 0.2, 0.24, 0.9, 0.97], [0, 0, 1, 1, 0]),
+    left: x0, top: y0,
+    width: interpolate(t.value, [0.24, 0.3, 0.78], [28, 28, 144], 'clamp'),
+    height: interpolate(t.value, [0.24, 0.3, 0.78], [28, 28, 164], 'clamp'),
+  }));
+  return (
+    <View style={styles.demo} pointerEvents="none">
+      <Animated.View style={[styles.ring, ring]} />
+      <Animated.View style={[styles.square, square]} />
+      <Finger style={finger} />
+    </View>
+  );
+};
+
+// 2: hold a block (it shrinks a little), slide it down
+const MoveDemo: React.FC<{ cx: number }> = ({ cx }) => {
+  const t = useLoop(3800, 'move');
+  const bx = cx - 100, by = 26;
+  const block = useAnimatedStyle(() => ({
+    opacity: interpolate(t.value, [0, 0.04, 0.9, 0.97], [0, 1, 1, 0]),
+    transform: [
+      { translateY: interpolate(t.value, [0.3, 0.75], [0, 120], 'clamp') },
+      { scale: interpolate(t.value, [0.18, 0.28], [1, 0.8], 'clamp') },
+    ],
+    borderColor: t.value > 0.22 ? Colors.pop : '#434343',
+  }));
+  const ghost = useAnimatedStyle(() => ({ opacity: interpolate(t.value, [0.3, 0.36], [0, 1], 'clamp') * interpolate(t.value, [0.9, 0.97], [1, 0], 'clamp') }));
+  const finger = useAnimatedStyle(() => ({
+    opacity: interpolate(t.value, [0, 0.04, 0.88, 0.96], [0, 1, 1, 0]),
+    transform: [{ translateY: interpolate(t.value, [0.3, 0.75], [0, 120], 'clamp') }, { scale: interpolate(t.value, [0, 0.06], [1.15, 0.9], 'clamp') }],
+  }));
+  return (
+    <View style={styles.demo} pointerEvents="none">
+      <Animated.View style={[styles.ghost, { left: bx, top: by, width: 200, height: 64 }, ghost]} />
+      <Animated.View style={[styles.demoBlock, { left: bx, top: by, width: 200, height: 64 }, block]}>
+        <Text style={styles.demoBlockText}>Chemistry</Text>
+      </Animated.View>
+      <Finger style={[{ left: cx - FINGER / 2, top: by + 20 }, finger]} />
+    </View>
+  );
+};
+
+// 3: two fingers come together (then spread back)
+const PinchDemo: React.FC<{ cx: number }> = ({ cx }) => {
+  const t = useLoop(3200, 'pinch');
+  const y = 90;
+  const gap = (v: number) => { 'worklet'; return interpolate(v, [0, 0.12, 0.5, 0.62, 0.95], [78, 78, 22, 22, 78], 'clamp'); };
+  const op = (v: number) => { 'worklet'; return interpolate(v, [0, 0.06, 0.92, 1], [0, 1, 1, 0]); };
+  const a = useAnimatedStyle(() => ({ opacity: op(t.value), left: cx - gap(t.value) - FINGER / 2, top: y }));
+  const b = useAnimatedStyle(() => ({ opacity: op(t.value), left: cx + gap(t.value) - FINGER / 2, top: y }));
+  const bar = useAnimatedStyle(() => ({ opacity: op(t.value) * 0.5, left: cx - gap(t.value), width: gap(t.value) * 2, top: y + FINGER / 2 - 1 }));
+  return (
+    <View style={styles.demo} pointerEvents="none">
+      <Animated.View style={[styles.bar, bar]} />
+      <Finger style={a} />
+      <Finger style={b} />
+    </View>
+  );
+};
+
+// 4: a bouncing arrow under the ⋯ button
+const GearArrow: React.FC = () => {
+  const t = useLoop(1100, 'gear');
+  const s = useAnimatedStyle(() => ({ transform: [{ translateY: interpolate(t.value, [0, 0.5, 1], [0, -9, 0]) }] }));
+  return (
+    <Animated.View pointerEvents="none" style={[styles.gearArrow, s]}>
+      <Text style={styles.gearArrowText}>↑</Text>
+      <Text style={styles.gearArrowLabel}>Tap here</Text>
+    </Animated.View>
+  );
+};
+
+interface Props {
+  step: number;
+  bottom: number;
+  onNext: () => void;
+  onSkip: () => void;
+}
+
+export const Tutorial: React.FC<Props> = ({ step, bottom, onNext, onSkip }) => {
+  const { width: W } = useWindowDimensions();
+  const cx = Math.min(W, 520) / 2 + Math.max(0, (W - 520) / 2);
+  const text = STEP_TEXT[step] ?? STEP_TEXT[0];
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="box-none" testID="tutorial">
+      {step === 0 && <View style={styles.demoPos} pointerEvents="none"><HoldDemo cx={cx} /></View>}
+      {step === 2 && <View style={styles.demoPos} pointerEvents="none"><MoveDemo cx={cx} /></View>}
+      {step === 3 && <View style={styles.demoPos} pointerEvents="none"><PinchDemo cx={cx} /></View>}
+      {step === 4 && <GearArrow />}
+
+      <View style={[styles.card, { bottom }]} testID="tutorial-card">
+        <View style={styles.cardHead}>
+          <Text style={styles.count} testID="tutorial-count">{step + 1} of {TUTORIAL_STEPS}</Text>
+          <View style={styles.dots}>
+            {Array.from({ length: TUTORIAL_STEPS }, (_, i) => <View key={i} style={[styles.dot, i === step && styles.dotOn, i < step && styles.dotDone]} />)}
+          </View>
+        </View>
+        <Text style={styles.title} testID="tutorial-title">{text.title}</Text>
+        <Text style={styles.body}>{text.body}</Text>
+        <View style={styles.actions}>
+          <Pressable onPress={onSkip} hitSlop={10} testID="tutorial-skip" accessibilityRole="button"><Text style={styles.skip}>Skip tutorial</Text></Pressable>
+          <Pressable onPress={onNext} hitSlop={10} style={styles.next} testID="tutorial-next" accessibilityRole="button">
+            <Text style={styles.nextText}>{step === TUTORIAL_STEPS - 1 ? 'Finish' : 'Next'}</Text>
+          </Pressable>
+        </View>
+      </View>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  demoPos: { position: 'absolute', left: 0, right: 0, top: 250, height: DEMO_H },
+  demo: { ...StyleSheet.absoluteFillObject },
+  finger: { position: 'absolute', width: FINGER, height: FINGER, borderRadius: FINGER / 2, backgroundColor: 'rgba(255,255,255,0.55)', borderWidth: 2, borderColor: '#fff' },
+  ring: { position: 'absolute', width: 56, height: 56, borderRadius: 28, borderWidth: 3, borderColor: Colors.pop, backgroundColor: 'rgba(255,106,0,0.14)' },
+  square: { position: 'absolute', borderRadius: 12, borderWidth: 2, borderColor: Colors.pop, backgroundColor: '#292929' },
+  demoBlock: { position: 'absolute', borderRadius: 14, borderWidth: 2, backgroundColor: '#434343', padding: 10 },
+  demoBlockText: { color: '#fff', fontSize: 14, fontFamily: Fonts.semibold },
+  ghost: { position: 'absolute', borderRadius: 14, borderWidth: 2, borderStyle: 'dashed', borderColor: '#555' },
+  bar: { position: 'absolute', height: 2, backgroundColor: '#fff' },
+  gearArrow: { position: 'absolute', right: 14, top: 70, alignItems: 'center' },
+  gearArrowText: { color: Colors.pop, fontSize: 34, lineHeight: 36, fontFamily: Fonts.bold },
+  gearArrowLabel: { color: Colors.pop, fontSize: 12, fontFamily: Fonts.bold },
+  card: { position: 'absolute', left: 14, right: 14, maxWidth: 520, alignSelf: 'center', backgroundColor: '#17171b', borderRadius: 20, padding: 16, borderWidth: 1, borderColor: '#34343c', shadowColor: '#000', shadowOpacity: 0.6, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 20 },
+  cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  count: { color: Colors.pop, fontSize: 11, letterSpacing: 1, fontFamily: Fonts.bold },
+  dots: { flexDirection: 'row', gap: 5 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#3a3a42' },
+  dotOn: { backgroundColor: Colors.pop, width: 16 },
+  dotDone: { backgroundColor: '#8d8d99' },
+  title: { color: '#fff', fontSize: 18, fontFamily: Fonts.bold, marginTop: 8 },
+  body: { color: '#b4b4be', fontSize: 14, lineHeight: 20, fontFamily: Fonts.regular, marginTop: 4 },
+  actions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 },
+  skip: { color: '#8d8d99', fontSize: 13, fontFamily: Fonts.semibold },
+  next: { backgroundColor: Colors.pop, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 18 },
+  nextText: { color: '#000', fontSize: 14, fontFamily: Fonts.bold },
+});

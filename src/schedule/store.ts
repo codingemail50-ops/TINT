@@ -21,6 +21,8 @@ export interface ScheduleData {
   sleepAsked: boolean;
   /** What each colour is for, by colour id ("orange" -> "Fitness"). */
   colorNames: Record<string, string>;
+  /** The first-time guide was finished or skipped. */
+  tutorialDone: boolean;
 }
 
 const KEY = 'tint_schedule_v1';
@@ -39,10 +41,10 @@ export function normalizeSchedule(raw: unknown): ScheduleData {
     blocks.push({ ...core, color: colorOrDefault((item as Record<string, unknown>).color), ...(kind ? { kind } : {}) });
   }
   const sleep = normalizeSleep(r.sleep);
-  return { blocks, holidays: normalizeHolidays(r.holidays), sleep, sleepAsked: r.sleepAsked === true || !!sleep, colorNames: normalizeColorNames(r.colorNames) };
+  return { blocks, holidays: normalizeHolidays(r.holidays), sleep, sleepAsked: r.sleepAsked === true || !!sleep, colorNames: normalizeColorNames(r.colorNames), tutorialDone: r.tutorialDone === true };
 }
 
-const EMPTY: ScheduleData = { blocks: [], holidays: [], sleep: null, sleepAsked: false, colorNames: {} };
+const EMPTY: ScheduleData = { blocks: [], holidays: [], sleep: null, sleepAsked: false, colorNames: {}, tutorialDone: false };
 let data: ScheduleData = EMPTY;
 let ready = false;
 let loading: Promise<void> | null = null;
@@ -77,6 +79,13 @@ export async function setBlocks(next: UiBlock[] | ((current: UiBlock[]) => UiBlo
 /** Change the sleep block (null = no sleep block). Also marks the sleep question as answered. */
 export async function setSleep(next: SleepPlan | null): Promise<void> {
   data = { ...data, sleep: next, sleepAsked: true };
+  emit();
+  try { await AsyncStorage.setItem(KEY, JSON.stringify(data)); } catch {}
+}
+
+/** The first-time guide is finished / skipped (true), or should be shown again (false). */
+export async function setTutorialDone(done: boolean): Promise<void> {
+  data = { ...data, tutorialDone: done };
   emit();
   try { await AsyncStorage.setItem(KEY, JSON.stringify(data)); } catch {}
 }

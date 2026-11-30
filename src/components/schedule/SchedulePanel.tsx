@@ -5,7 +5,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Colors, Fonts } from '../../constants/theme';
 import { occurrencesOverlapping } from '../../schedule/engine.ts';
 import { moveOccurrence, removeBlock } from '../../schedule/edits.ts';
-import { getSchedule, setBlocks, setSleep, setBlocksAndSleep, setColorNames, useSchedule, type UiBlock } from '../../schedule/store.ts';
+import { getSchedule, setBlocks, setSleep, setBlocksAndSleep, setColorNames, setTutorialDone, useSchedule, type UiBlock } from '../../schedule/store.ts';
 import { makeRoom, shortestAfter, outsideSleep, setNight, nightOf, sleepLength, isUnhealthy, hoursLabel, nightLabel, DEFAULT_SLEEP, type Night } from '../../schedule/sleep.ts';
 import { DEFAULT_BLOCK_COLOR, meaningOf, ymd, fromYmd, addDays, addMonths, weekDates, startOfDayMs, endOfDayMs, durationLabel } from '../../schedule/layout.ts';
 import { isDaily, isRepeating, saveEdit } from '../../schedule/apply.ts';
@@ -17,6 +17,7 @@ import { EditBlock, UndoToast, type EditState } from './EditBlock';
 import type { ExamMark } from '../../schedule/exams.ts';
 import { Ask, SleepEditor, type AskState, type SleepEdit } from './SleepDialogs';
 import { ScheduleSettings, SettingsButton } from './ScheduleSettings';
+import { Tutorial, EDIT_HINT, TUTORIAL_STEPS } from './Tutorial';
 
 // The schedule as a sheet on the home screen.
 //   peek : the top of today, above the tab bar, where the task list used to be (tap or swipe up to open)
@@ -43,7 +44,7 @@ interface Props {
 const dayTitle = (d: string) => { const x = fromYmd(d); return `${WEEKDAYS[x.getDay()]} ${x.getDate()}`; };
 
 export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth, bottomInset, startOpen, exams, onModeChange }) => {
-  const { blocks, holidays, sleep, sleepAsked, ready, colorNames } = useSchedule();
+  const { blocks, holidays, sleep, sleepAsked, ready, colorNames, tutorialDone } = useSchedule();
   const today = ymd(new Date());
   const [date, setDate] = useState(today);
   const [level, setLevel] = useState<ZoomLevel>(0);
@@ -58,6 +59,8 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [tStep, setTStep] = useState(0);            // the first-time guide: which step
+  const zoomedOut = useRef(false);
 
   const collapsedY = Math.max(0, containerHeight - bottomInset - PEEK_HEIGHT);
   const sheetY = useSharedValue(startOpen ? 0 : collapsedY);
@@ -177,10 +180,32 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
     z.value = withTiming(l, { duration: 300, easing: Easing.out(Easing.cubic) }, fin => { if (fin) runOnJS(setLevel)(l); });
   }, [z]);
 
+  // ── the first-time guide ──
+  const tutorialOn = full && ready && sleepAsked && !tutorialDone;
+  const tutorialOnRef = useRef(false);
+  tutorialOnRef.current = tutorialOn;
+  const nextStep = useCallback((from?: number) => setTStep(cur => {
+    if (!tutorialOnRef.current) return cur;
+    if (from !== undefined && cur !== from) return cur;          // an action for a step we are not on does nothing
+    if (cur >= TUTORIAL_STEPS - 1) { void setTutorialDone(true); return 0; }
+    return cur + 1;
+  }), []);
+  const skipTutorial = useCallback(() => { void setTutorialDone(true); setTStep(0); }, []);
+  const restartTutorial = useCallback(() => { setTStep(0); zoomedOut.current = false; void setTutorialDone(false); }, []);
+  // zoomed out and back to the day: the zoom step is done
+  useEffect(() => {
+    if (!tutorialOn || tStep !== 3) return;
+    if (level > 0) zoomedOut.current = true;
+    else if (zoomedOut.current) { zoomedOut.current = false; nextStep(3); }
+  }, [level, tStep, tutorialOn, nextStep]);
+  // opening the settings finishes the last step
+  useEffect(() => { if (tutorialOn && tStep === 4 && settingsOpen) { nextStep(4); showNotice("That's it. Hold a time to add your first block."); } }, [settingsOpen]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   // ── edit mode ──
   const openNew = useCallback((r: { date: string; startMin: number; endMin: number; rect: WindowRect }) => {
+    nextStep(0);
     setEdit({ key: `n${Date.now()}`, blockId: null, date: r.date, startMin: r.startMin, endMin: r.endMin, title: '', color: DEFAULT_BLOCK_COLOR, repeat: false, kind: 'work', from: r.rect });
-  }, []);
+  }, [nextStep]);
   const openExisting = useCallback((r: { blockId: string; date: string; rect: WindowRect }) => {
     const b = getSchedule().blocks.find(x => x.id === r.blockId);
     if (!b) return;
@@ -188,6 +213,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
   }, []);
   const onDone = useCallback(async (raw: EditState) => {
     setEdit(null);
+    nextStep(1);
     // no name typed: the colour's meaning becomes the name (orange -> "Fitness")
     const meaning = meaningOf(getSchedule().colorNames, raw.color);
     const s = !raw.title.trim() && meaning ? { ...raw, title: meaning } : raw;
@@ -203,10 +229,11 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
     const free = outsideSleep(sl, s.date, s.startMin, s.endMin);
     if (free) { void setBlocks(cur => saveEdit(cur, { ...s, ...free })); showNotice('Sleep kept · the block was shortened'); }
     else showNotice('Sleep kept · that time is all sleep, so nothing was added');
-  }, [confirmLessSleep, showNotice]);
+  }, [confirmLessSleep, showNotice, nextStep]);
   const onDelete = useCallback((s: EditState) => {
     const existing = s.blockId ? getSchedule().blocks.find(b => b.id === s.blockId) ?? null : null;
     if (existing) void setBlocks(cur => removeBlock(cur, existing.id) as UiBlock[]);
+    if (tutorialOnRef.current && tStep === 1) setTStep(0);     // nothing to move yet: back to adding one
     setEdit(null);
     setUndo({ edit: s, block: existing });
     if (undoTimer.current) clearTimeout(undoTimer.current);
@@ -221,6 +248,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
     setEdit({ ...u.edit, key: `u${Date.now()}` });
   }, [undo]);
   const onMove = useCallback(async (id: string, d: string, s: number, e: number) => {
+    nextStep(2);
     const { sleep: sl, blocks: cur } = getSchedule();
     const b = cur.find(x => x.id === id);
     const fix = sl && b ? makeRoom(sl, d, s, e, isRepeating(b)) : null;
@@ -230,7 +258,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
     if (await confirmLessSleep(shortestAfter(fix), fix.cuts[0].before, b && isRepeating(b) ? 'every night' : 'that night')) {
       void setBlocksAndSleep(moved(getSchedule().blocks), fix.plan);
     }
-  }, [confirmLessSleep, showNotice]);
+  }, [confirmLessSleep, showNotice, nextStep]);
   useEffect(() => () => { if (undoTimer.current) clearTimeout(undoTimer.current); }, []);
 
   // ── header text ──
@@ -326,14 +354,18 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
         />
       </Animated.View>
 
+      {tutorialOn && !edit && !ask && !sleepEdit && !settingsOpen && tStep !== 1 && (
+        <Tutorial step={tStep} bottom={bottomInset + 10} onNext={() => nextStep()} onSkip={skipTutorial} />
+      )}
       {full && <UndoToast visible={!!undo} onUndo={onUndo} bottom={bottomInset + 8} />}
       {full && <UndoToast visible={!!notice && !undo} text={notice ?? ''} action={null} bottom={bottomInset + 8} />}
-      <EditBlock state={edit} colorNames={colorNames} onDone={s => { void onDone(s); }} onDelete={onDelete} />
+      <EditBlock state={edit} colorNames={colorNames} hint={tutorialOn && tStep === 1 ? EDIT_HINT : null} onDone={s => { void onDone(s); }} onDelete={onDelete} />
       <SleepEditor state={sleepEdit} onSave={(n, every) => { void onSleepSave(n, every); }} onCancel={onSleepCancel} />
       <ScheduleSettings open={settingsOpen} onClose={() => setSettingsOpen(false)}
         sleepText={sleep ? `${nightLabel(sleep)} · ${hoursLabel(sleepLength(sleep))}` : 'Off'}
         onSleep={() => { setSettingsOpen(false); openSleep(addDays(ymd(new Date()), 1)); }}
         onSleepOff={sleep ? () => { setSettingsOpen(false); void setSleep(null); showNotice('Sleep block turned off'); } : undefined}
+        onTutorial={() => { setSettingsOpen(false); restartTutorial(); }}
         colorNames={colorNames} onColorNames={n => { void setColorNames(n); }} />
       <Ask state={ask} onClose={() => setAsk(null)} />
     </Animated.View>

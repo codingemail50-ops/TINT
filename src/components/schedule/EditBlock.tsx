@@ -29,6 +29,8 @@ interface Props {
   state: EditState | null;
   /** What each colour is for (shown in the card, and the name when none is typed). */
   colorNames?: Record<string, string>;
+  /** The tutorial's tip, shown above the card with an arrow pointing at it. */
+  hint?: string | null;
   onDone: (s: EditState) => void;
   onDelete: (s: EditState) => void;
 }
@@ -37,7 +39,7 @@ const TOP_BAR = 64;
 const CARD_H = 156;
 const COLOR_ORDER = BLOCK_COLORS.map(c => c.bg);
 
-export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete, colorNames = {} }) => {
+export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete, colorNames = {}, hint = null }) => {
   const { width: W, height: H } = useWindowDimensions();
   const [title, setTitle] = useState('');
   const [color, setColor] = useState(COLOR_ORDER[1]);
@@ -98,6 +100,7 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete, colorNames
   const contentStyle = useAnimatedStyle(() => ({ opacity: interpolate(p.value, [0, 0.5, 1], [0, 0, 1]) }));
   const dimStyle = useAnimatedStyle(() => ({ opacity: p.value * 0.86 }));
   const barStyle = useAnimatedStyle(() => ({ opacity: p.value }));
+  const hintStyle = useAnimatedStyle(() => ({ opacity: interpolate(p.value, [0.7, 1], [0, 1], 'clamp'), top: centerY.value - 78 }));
 
   if (!state) return null;
   const fg = textOn(color);
@@ -140,6 +143,13 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete, colorNames
           <Pressable onPress={() => finish('delete')} hitSlop={12} testID="edit-delete" accessibilityRole="button"><Text style={styles.delete}>Delete</Text></Pressable>
           <Pressable onPress={() => finish('done')} hitSlop={12} testID="edit-done" accessibilityRole="button"><Text style={styles.done}>Done</Text></Pressable>
         </Animated.View>
+
+        {!!hint && (
+          <Animated.View pointerEvents="none" style={[styles.hint, { left: (W - cardW) / 2, width: cardW }, hintStyle]} testID="edit-hint">
+            <Text style={styles.hintText}>{hint}</Text>
+            <Text style={styles.hintArrow}>▼</Text>
+          </Animated.View>
+        )}
 
         <GestureDetector gesture={swipeGesture}>
           {/* The card itself never changes while you pick colours (only the layer inside it does), and none of its
@@ -218,6 +228,9 @@ const styles = StyleSheet.create({
   delete: { color: '#ffffff', fontSize: 16, fontFamily: Fonts.semibold },
   done: { color: Colors.pop, fontSize: 16, fontFamily: Fonts.bold },
   card: { position: 'absolute', overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.7, shadowRadius: 24, shadowOffset: { width: 0, height: 14 }, elevation: 14 },
+  hint: { position: 'absolute', alignItems: 'center' },
+  hintText: { backgroundColor: Colors.pop, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 12, overflow: 'hidden', fontSize: 12.5, lineHeight: 17, fontFamily: Fonts.bold, textAlign: 'center', color: '#000' },
+  hintArrow: { color: Colors.pop, fontSize: 16, lineHeight: 16, marginTop: 2 },
   cardBody: { flex: 1, padding: 14 },
   cardEdge: { borderWidth: 1, borderColor: '#434343' },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

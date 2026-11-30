@@ -13,11 +13,12 @@ interface Props {
   sleepText: string;
   onSleep: () => void;
   onSleepOff?: () => void;
+  onTutorial?: () => void;
   colorNames: Record<string, string>;
   onColorNames: (names: Record<string, string>) => void;
 }
 
-export const ScheduleSettings: React.FC<Props> = ({ open, onClose, sleepText, onSleep, onSleepOff, colorNames, onColorNames }) => {
+export const ScheduleSettings: React.FC<Props> = ({ open, onClose, sleepText, onSleep, onSleepOff, onTutorial, colorNames, onColorNames }) => {
   const [names, setNames] = useState<Record<string, string>>(colorNames);
   useEffect(() => { if (open) setNames(colorNames); }, [open]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (!open) return null;
@@ -63,6 +64,16 @@ export const ScheduleSettings: React.FC<Props> = ({ open, onClose, sleepText, on
               </View>
             ))}
           </ScrollView>
+
+          {onTutorial && (
+            <>
+              <Text style={styles.section}>HELP</Text>
+              <Pressable onPress={leave(onTutorial)} style={styles.row} testID="settings-tutorial" accessibilityRole="button">
+                <Text style={styles.rowLabel}>Show the tutorial again</Text>
+                <Text style={styles.rowValue}>›</Text>
+              </Pressable>
+            </>
+          )}
         </Pressable>
       </Pressable>
       </KeyboardAvoidingView>
