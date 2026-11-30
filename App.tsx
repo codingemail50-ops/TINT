@@ -9,6 +9,7 @@ import { AppNavigator } from './src/navigation/AppNavigator';
 import { Colors } from './src/constants/theme';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { DialogHost } from './src/components/DialogHost';
+import { OverlayHost } from './src/utils/overlayPortal';
 import { startScheduleSync } from './src/schedule/sync';
 
 // Font loading is a nice-to-have, not a hard requirement — if it fails or
@@ -48,6 +49,8 @@ export default function App() {
       <GestureHandlerRootView style={styles.root}>
         <SafeAreaProvider>
           <AppNavigator />
+          {/* Edit mode, the sleep picker and the schedule settings are drawn here, over everything. */}
+          <OverlayHost />
           {/* Every message box in the app, drawn in TINT's own look (see utils/dialog.ts). */}
           <DialogHost />
         </SafeAreaProvider>

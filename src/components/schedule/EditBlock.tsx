@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Modal, TextInput, Pressable, Keyboard, Platform, useWindowDimensions, KeyboardEvent } from 'react-native';
+import { View, Text, StyleSheet, TextInput, Pressable, Keyboard, Platform, useWindowDimensions, KeyboardEvent } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, runOnJS, Easing, interpolate } from 'react-native-reanimated';
-import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { Portal, useBackClose } from '../../utils/overlayPortal';
 import { Colors, Fonts } from '../../constants/theme';
 import { BLOCK_COLORS, textOn, shortRange, meaningOf } from '../../schedule/layout.ts';
 import type { WindowRect } from './Calendar';
@@ -39,12 +40,22 @@ const TOP_BAR = 64;
 const CARD_H = 156;
 const COLOR_ORDER = BLOCK_COLORS.map(c => c.bg);
 
-export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete, colorNames = {}, hint = null }) => {
+/** Edit mode. Drawn by the overlay host (not a pop-up window), so it opens on the very first frame. */
+export const EditBlock: React.FC<Props> = props => {
+  if (!props.state) return null;
+  return <Portal id="edit"><EditCard key={props.state.key} {...props} state={props.state} /></Portal>;
+};
+
+const GROW_MS = 480;
+const SHRINK_MS = 320;
+const GROW = Easing.bezier(0.2, 0.8, 0.2, 1);
+
+const EditCard: React.FC<Props & { state: EditState }> = ({ state, onDone, onDelete, colorNames = {}, hint = null }) => {
   const { width: W, height: H } = useWindowDimensions();
-  const [title, setTitle] = useState('');
-  const [color, setColor] = useState(COLOR_ORDER[1]);
-  const [repeat, setRepeat] = useState(false);
-  const [kind, setKind] = useState<'work' | 'break'>('work');
+  const [title, setTitle] = useState(state.title);
+  const [color, setColor] = useState(state.color);
+  const [repeat, setRepeat] = useState(state.repeat);
+  const [kind, setKind] = useState<'work' | 'break'>(state.kind ?? 'work');
   const [kbTop, setKbTop] = useState(H);
   const inputRef = useRef<TextInput>(null);
   const closing = useRef(false);
@@ -53,27 +64,22 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete, colorNames
   const swipe = useSharedValue(0);      // the card follows a sideways swipe a little
   const centerY = useSharedValue(0);
 
+  // grows out of the block it came from; the keyboard comes up by itself once the card is mostly there
+  // (autoFocus alone is unreliable on phones)
   useEffect(() => {
-    if (!state) return;
-    closing.current = false;
-    setTitle(state.title);
-    setColor(state.color);
-    setRepeat(state.repeat);
-    setKind(state.kind ?? 'work');
-    p.value = 0;
-    p.value = withTiming(1, { duration: 380, easing: Easing.bezier(0.2, 0.9, 0.25, 1) });
-    // the keyboard comes up by itself once the card has grown (autoFocus alone is unreliable inside a pop-up on phones)
-    const t = setTimeout(() => inputRef.current?.focus(), 320);
+    p.value = withTiming(1, { duration: GROW_MS, easing: GROW });
+    const t = setTimeout(() => inputRef.current?.focus(), Math.round(GROW_MS * 0.6));
     return () => clearTimeout(t);
-  }, [state?.key]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // a new text box appears when the text colour flips (see below): put the cursor straight back in it
   const fgNow = textOn(color);
+  const firstFg = useRef(true);
   useEffect(() => {
-    if (!state) return;
+    if (firstFg.current) { firstFg.current = false; return; }
     const t = setTimeout(() => inputRef.current?.focus(), 50);
     return () => clearTimeout(t);
-  }, [fgNow]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fgNow]);
 
   // keep the card centred between the top bar and the top of the keyboard
   useEffect(() => {
@@ -86,9 +92,13 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete, colorNames
   useEffect(() => { if (kbTop > H) setKbTop(H); }, [H, kbTop]);
   const cardW = Math.min(W - 40, 380);
   const targetY = Math.max(TOP_BAR + 8, (TOP_BAR + Math.min(kbTop, H)) / 2 - CARD_H / 2);
-  useEffect(() => { centerY.value = withTiming(targetY, { duration: 200 }); }, [targetY, centerY]);
+  const firstY = useRef(true);
+  useEffect(() => {
+    if (firstY.current) { firstY.current = false; centerY.value = targetY; return; }
+    centerY.value = withTiming(targetY, { duration: 220 });
+  }, [targetY, centerY]);
 
-  const from = state?.from ?? { x: (W - cardW) / 2, y: H / 2, w: cardW, h: CARD_H };
+  const from = state.from;
   const cardStyle = useAnimatedStyle(() => ({
     left: interpolate(p.value, [0, 1], [from.x, (W - cardW) / 2]) + swipe.value * 0.35,
     top: interpolate(p.value, [0, 1], [from.y, centerY.value]),
@@ -97,12 +107,11 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete, colorNames
     borderRadius: interpolate(p.value, [0, 1], [14, 20]),
   }));
   // what is written on the card appears once it has mostly grown (and goes first when it shrinks back)
-  const contentStyle = useAnimatedStyle(() => ({ opacity: interpolate(p.value, [0, 0.5, 1], [0, 0, 1]) }));
+  const contentStyle = useAnimatedStyle(() => ({ opacity: interpolate(p.value, [0, 0.55, 1], [0, 0, 1]) }));
   const dimStyle = useAnimatedStyle(() => ({ opacity: p.value * 0.86 }));
-  const barStyle = useAnimatedStyle(() => ({ opacity: p.value }));
+  const barStyle = useAnimatedStyle(() => ({ opacity: interpolate(p.value, [0.3, 1], [0, 1], 'clamp') }));
   const hintStyle = useAnimatedStyle(() => ({ opacity: interpolate(p.value, [0.7, 1], [0, 1], 'clamp'), top: centerY.value - 78 }));
 
-  if (!state) return null;
   const fg = textOn(color);
   const finish = (how: 'done' | 'delete') => {
     if (closing.current) return;
@@ -110,9 +119,9 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete, colorNames
     Keyboard.dismiss();
     const s = { ...state, title: title.trim(), color, repeat, kind };
     const after = () => (how === 'done' ? onDone(s) : onDelete(s));
-    if (how === 'delete') { p.value = withTiming(0, { duration: 200 }, () => runOnJS(after)()); return; }
-    p.value = withTiming(0, { duration: 300, easing: Easing.bezier(0.4, 0, 0.2, 1) }, () => runOnJS(after)());
+    p.value = withTiming(0, { duration: how === 'delete' ? 220 : SHRINK_MS, easing: Easing.bezier(0.4, 0, 0.2, 1) }, () => runOnJS(after)());
   };
+  useBackClose(() => finish('done'));
 
   const markSwipe = () => { swipedAt.current = Date.now(); };
   const notSwiping = (fn: () => void) => () => { if (Date.now() - swipedAt.current > 350) fn(); };
@@ -134,78 +143,75 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete, colorNames
   const meaning = meaningOf(colorNames, color);
 
   return (
-    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={() => finish('done')}>
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <Animated.View style={[StyleSheet.absoluteFill, styles.dim, dimStyle]} />
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => finish('done')} testID="edit-backdrop" accessibilityLabel="Done" />
+    <View style={StyleSheet.absoluteFill} testID="edit-overlay">
+      <Animated.View style={[StyleSheet.absoluteFill, styles.dim, dimStyle]} />
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => finish('done')} testID="edit-backdrop" accessibilityLabel="Done" />
 
-        <Animated.View style={[styles.topBar, barStyle]}>
-          <Pressable onPress={() => finish('delete')} hitSlop={12} testID="edit-delete" accessibilityRole="button"><Text style={styles.delete}>Delete</Text></Pressable>
-          <Pressable onPress={() => finish('done')} hitSlop={12} testID="edit-done" accessibilityRole="button"><Text style={styles.done}>Done</Text></Pressable>
+      <Animated.View style={[styles.topBar, barStyle]}>
+        <Pressable onPress={() => finish('delete')} hitSlop={12} testID="edit-delete" accessibilityRole="button"><Text style={styles.delete}>Delete</Text></Pressable>
+        <Pressable onPress={() => finish('done')} hitSlop={12} testID="edit-done" accessibilityRole="button"><Text style={styles.done}>Done</Text></Pressable>
+      </Animated.View>
+
+      {!!hint && (
+        <Animated.View pointerEvents="none" style={[styles.hint, { left: (W - cardW) / 2, width: cardW }, hintStyle]} testID="edit-hint">
+          <Text style={styles.hintText}>{hint}</Text>
+          <Text style={styles.hintArrow}>▼</Text>
         </Animated.View>
+      )}
 
-        {!!hint && (
-          <Animated.View pointerEvents="none" style={[styles.hint, { left: (W - cardW) / 2, width: cardW }, hintStyle]} testID="edit-hint">
-            <Text style={styles.hintText}>{hint}</Text>
-            <Text style={styles.hintArrow}>▼</Text>
-          </Animated.View>
-        )}
-
-        <GestureDetector gesture={swipeGesture}>
-          {/* The card itself never changes while you pick colours (only the layer inside it does), and none of its
-              views may be merged away: both keep phones from drawing a blank card. */}
-          <Animated.View collapsable={false} style={[styles.card, cardStyle]} testID="edit-card">
-            <View collapsable={false} pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: color }, color === '#000000' && styles.cardEdge]} testID="edit-card-fill" />
-            <Animated.View collapsable={false} style={[styles.cardBody, contentStyle]}>
-              <View collapsable={false} style={styles.cardTop}>
-                <View style={styles.timeRow}>
-                  <Text style={[styles.time, { color: fg }]} testID="edit-time">{time}</Text>
-                  {!!meaning && <Text numberOfLines={1} style={[styles.meaning, { color: fg, borderColor: fg }]} testID="edit-meaning">{meaning}</Text>}
-                </View>
-                <View style={styles.dots}>
-                  {BLOCK_COLORS.map(c => (
-                    <Pressable key={c.id} onPress={notSwiping(() => setColor(c.bg))} hitSlop={5} accessibilityRole="button" accessibilityLabel={`Colour ${c.label}${colorNames[c.id] ? `, ${colorNames[c.id]}` : ''}`} testID={`swatch-${c.id}`}
-                      style={[styles.dot, { backgroundColor: c.bg }, color === c.bg && { borderColor: fg === '#FFFFFF' ? '#FFFFFF' : '#000000', borderWidth: 2 }]} />
-                  ))}
-                </View>
+      <GestureDetector gesture={swipeGesture}>
+        {/* The card itself never changes while you pick colours (only the layer inside it does), and none of its
+            views may be merged away: both keep phones from drawing a blank card. */}
+        <Animated.View collapsable={false} style={[styles.card, cardStyle]} testID="edit-card">
+          <View collapsable={false} pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: color }, color === '#000000' && styles.cardEdge]} testID="edit-card-fill" />
+          <Animated.View collapsable={false} style={[styles.cardBody, contentStyle]}>
+            <View collapsable={false} style={styles.cardTop}>
+              <View style={styles.timeRow}>
+                <Text style={[styles.time, { color: fg }]} testID="edit-time">{time}</Text>
+                {!!meaning && <Text numberOfLines={1} style={[styles.meaning, { color: fg, borderColor: fg }]} testID="edit-meaning">{meaning}</Text>}
               </View>
-              <TextInput
-                ref={inputRef}
-                // a new text box whenever the text colour flips (light <-> dark): some phones keep painting the old colour
-                key={fg}
-                autoFocus
-                value={title}
-                onChangeText={t => setTitle(t.slice(0, 60))}
-                onSubmitEditing={() => finish('done')}
-                returnKeyType="done"
-                placeholder={meaning || (kind === 'break' ? 'Break' : 'Name it')}
-                placeholderTextColor={fg === '#FFFFFF' ? 'rgba(255,255,255,0.82)' : 'rgba(0,0,0,0.58)'}
-                selectionColor={fg === '#FFFFFF' ? Colors.pop : '#000000'}
-                cursorColor={fg === '#FFFFFF' ? Colors.pop : '#000000'}
-                style={[styles.name, { color: fg }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]}
-                testID="edit-title"
-              />
-              <View style={styles.bottomRow}>
-                <Pressable onPress={notSwiping(() => setRepeat(r => !r))} style={styles.repeatRow} accessibilityRole="switch" accessibilityState={{ checked: repeat }} testID="edit-repeat" hitSlop={8}>
-                  <View style={[styles.switch, { borderColor: fg }, repeat && { backgroundColor: fg }]}>
-                    <View style={[styles.knob, { backgroundColor: repeat ? color : fg }, repeat && { alignSelf: 'flex-end' }]} />
-                  </View>
-                  <Text style={[styles.repeatText, { color: fg }]}>Repeat daily</Text>
-                </Pressable>
-                <View style={[styles.kindWrap, { borderColor: fg }]} testID="edit-kind">
-                  {(['work', 'break'] as const).map(k => (
-                    <Pressable key={k} onPress={notSwiping(() => setKind(k))} hitSlop={4} accessibilityRole="button" accessibilityState={{ selected: kind === k }} testID={`kind-${k}`}
-                      style={[styles.kindBtn, kind === k && { backgroundColor: fg }]}>
-                      <Text style={[styles.kindText, { color: kind === k ? color : fg }]}>{k === 'work' ? 'Work' : 'Break'}</Text>
-                    </Pressable>
-                  ))}
-                </View>
+              <View style={styles.dots}>
+                {BLOCK_COLORS.map(c => (
+                  <Pressable key={c.id} onPress={notSwiping(() => setColor(c.bg))} hitSlop={5} accessibilityRole="button" accessibilityLabel={`Colour ${c.label}${colorNames[c.id] ? `, ${colorNames[c.id]}` : ''}`} testID={`swatch-${c.id}`}
+                    style={[styles.dot, { backgroundColor: c.bg }, color === c.bg && { borderColor: fg === '#FFFFFF' ? '#FFFFFF' : '#000000', borderWidth: 2 }]} />
+                ))}
               </View>
-            </Animated.View>
+            </View>
+            <TextInput
+              ref={inputRef}
+              // a new text box whenever the text colour flips (light <-> dark): some phones keep painting the old colour
+              key={fg}
+              value={title}
+              onChangeText={t => setTitle(t.slice(0, 60))}
+              onSubmitEditing={() => finish('done')}
+              returnKeyType="done"
+              placeholder={meaning || (kind === 'break' ? 'Break' : 'Name it')}
+              placeholderTextColor={fg === '#FFFFFF' ? 'rgba(255,255,255,0.82)' : 'rgba(0,0,0,0.58)'}
+              selectionColor={fg === '#FFFFFF' ? Colors.pop : '#000000'}
+              cursorColor={fg === '#FFFFFF' ? Colors.pop : '#000000'}
+              style={[styles.name, { color: fg }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]}
+              testID="edit-title"
+            />
+            <View style={styles.bottomRow}>
+              <Pressable onPress={notSwiping(() => setRepeat(r => !r))} style={styles.repeatRow} accessibilityRole="switch" accessibilityState={{ checked: repeat }} testID="edit-repeat" hitSlop={8}>
+                <View style={[styles.switch, { borderColor: fg }, repeat && { backgroundColor: fg }]}>
+                  <View style={[styles.knob, { backgroundColor: repeat ? color : fg }, repeat && { alignSelf: 'flex-end' }]} />
+                </View>
+                <Text style={[styles.repeatText, { color: fg }]}>Repeat daily</Text>
+              </Pressable>
+              <View style={[styles.kindWrap, { borderColor: fg }]} testID="edit-kind">
+                {(['work', 'break'] as const).map(k => (
+                  <Pressable key={k} onPress={notSwiping(() => setKind(k))} hitSlop={4} accessibilityRole="button" accessibilityState={{ selected: kind === k }} testID={`kind-${k}`}
+                    style={[styles.kindBtn, kind === k && { backgroundColor: fg }]}>
+                    <Text style={[styles.kindText, { color: kind === k ? color : fg }]}>{k === 'work' ? 'Work' : 'Break'}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
           </Animated.View>
-        </GestureDetector>
-      </GestureHandlerRootView>
-    </Modal>
+        </Animated.View>
+      </GestureDetector>
+    </View>
   );
 };
 

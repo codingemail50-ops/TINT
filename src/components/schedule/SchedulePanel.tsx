@@ -44,7 +44,7 @@ interface Props {
 const dayTitle = (d: string) => { const x = fromYmd(d); return `${WEEKDAYS[x.getDay()]} ${x.getDate()}`; };
 
 export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth, bottomInset, startOpen, exams, onModeChange }) => {
-  const { blocks, holidays, sleep, sleepAsked, ready, colorNames, tutorialDone } = useSchedule();
+  const { blocks, holidays, sleep, sleepAsked, ready, colorNames, tutorialDone, sync } = useSchedule();
   const today = ymd(new Date());
   const [date, setDate] = useState(today);
   const [level, setLevel] = useState<ZoomLevel>(0);
@@ -285,7 +285,6 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
   const dayT = useAnimatedStyle(() => ({ opacity: fadeOut(phases(z.value).t) }));
   const weekT = useAnimatedStyle(() => ({ opacity: Math.min(fadeIn(phases(z.value).t), fadeOut(phases(z.value).t2)) }));
   const monthT = useAnimatedStyle(() => ({ opacity: fadeIn(phases(z.value).t2) }));
-  const arrows = useAnimatedStyle(() => ({ opacity: phases(z.value).t }));
   const gear = useAnimatedStyle(() => ({ opacity: 1 - phases(z.value).t }));
 
   const bodyH = Math.max(0, containerHeight - HEADER_H);
@@ -325,15 +324,11 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
             <View style={styles.titleRow}>
               <View style={styles.titles}>
                 <Animated.View style={[styles.titleLayer, dayT]}><Text style={styles.title} testID="schedule-title">{dayTitle(date)}</Text><Text style={styles.sub}>{daySub}</Text></Animated.View>
-                <Animated.View style={[styles.titleLayer, weekT]}><Text style={styles.title}>{weekTitle}</Text><Text style={styles.sub}>Week · tap a day to open it</Text></Animated.View>
-                <Animated.View style={[styles.titleLayer, monthT]}><Text style={styles.title}>{monthTitle}</Text><Text style={styles.sub}>{fromYmd(date).getFullYear()} · orange = busy</Text></Animated.View>
+                <Animated.View style={[styles.titleLayer, weekT]}><Text style={styles.title}>{weekTitle}</Text><Text style={styles.sub}>Swipe for other weeks · tap a day to open it</Text></Animated.View>
+                <Animated.View style={[styles.titleLayer, monthT]}><Text style={styles.title}>{monthTitle}</Text><Text style={styles.sub}>{fromYmd(date).getFullYear()} · swipe for other months</Text></Animated.View>
               </View>
               <Animated.View style={[styles.gear, gear]} pointerEvents={level === 0 ? 'auto' : 'none'}>
                 <SettingsButton onPress={() => setSettingsOpen(true)} />
-              </Animated.View>
-              <Animated.View style={[styles.arrows, arrows]} pointerEvents={level > 0 ? 'auto' : 'none'}>
-                <Pressable onPress={() => step(-1)} hitSlop={10} testID="step-prev" accessibilityLabel="Previous"><Text style={styles.arrow}>‹</Text></Pressable>
-                <Pressable onPress={() => step(1)} hitSlop={10} testID="step-next" accessibilityLabel="Next"><Text style={styles.arrow}>›</Text></Pressable>
               </Animated.View>
             </View>
             <GestureDetector gesture={stripSwipe}>
@@ -357,6 +352,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
           sleep={sleep} onEditSleep={openSleep} exams={exams}
           onSettle={setLevel}
           onPullEnd={collapse => snapTo(collapse ? 'peek' : 'full')}
+          onStepPeriod={step}
         />
       </Animated.View>
 
@@ -372,7 +368,8 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
         onSleep={() => { setSettingsOpen(false); openSleep(addDays(ymd(new Date()), 1)); }}
         onSleepOff={sleep ? () => { setSettingsOpen(false); void setSleep(null); showNotice('Sleep block turned off'); } : undefined}
         onTutorial={() => { setSettingsOpen(false); restartTutorial(); }}
-        colorNames={colorNames} onColorNames={n => { void setColorNames(n); }} />
+        colorNames={colorNames} onColorNames={n => { void setColorNames(n); }}
+        sync={sync} onSyncNow={syncSoon} />
       <Ask state={ask} onClose={() => setAsk(null)} />
     </Animated.View>
   );
@@ -415,9 +412,7 @@ const styles = StyleSheet.create({
   titleLayer: { position: 'absolute', left: 0, top: 0 },
   title: { fontFamily: Fonts.pixel, fontSize: 44, lineHeight: 46, color: Colors.textPrimary, letterSpacing: 1 },
   sub: { fontSize: 13, fontFamily: Fonts.regular, color: Colors.textMuted, marginTop: 2 },
-  arrows: { flexDirection: 'row', gap: 18, paddingTop: 6 },
   gear: { position: 'absolute', right: 18, top: 8 },
-  arrow: { fontSize: 32, color: Colors.textPrimary, lineHeight: 34, paddingHorizontal: 6 },
   strip: { height: 60, marginTop: 2 },
   stripCell: { position: 'absolute', top: 0, alignItems: 'center' },
   stripLetter: { fontSize: 11, fontFamily: Fonts.regular, color: Colors.textMuted },

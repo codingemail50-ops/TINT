@@ -136,15 +136,15 @@ export function draftRect(x0: number, y0: number, x: number, y: number, colLeft:
   return { left, top, width: Math.min(right, colRight) - left, height: Math.min(bottom, dayH) - top };
 }
 
-/** A drawn rectangle's top and bottom (px from midnight at Day zoom) as start and end minutes, snapped to 15. */
+/** A drawn rectangle as start and end minutes, snapped to 15. The start is the nearest quarter hour to the top;
+ *  the LENGTH comes from the height (not from rounding the bottom on its own), so a small square is exactly one
+ *  15-minute block wherever it is drawn, and every step you drag adds 15 minutes. */
 export function rectToMinutes(top: number, height: number): { startMin: number; endMin: number } {
   'worklet';
   const perMin = HOUR_DAY / 60;
-  let s = Math.round(top / perMin / SNAP_MIN) * SNAP_MIN;
-  let e = Math.round((top + height) / perMin / SNAP_MIN) * SNAP_MIN;
-  s = clamp(s, 0, 1440 - SNAP_MIN);
-  e = clamp(e, s + SNAP_MIN, 1440);
-  return { startMin: s, endMin: e };
+  const s = clamp(Math.round(top / perMin / SNAP_MIN) * SNAP_MIN, 0, 1440 - SNAP_MIN);
+  const len = Math.max(SNAP_MIN, Math.round(height / perMin / SNAP_MIN) * SNAP_MIN);
+  return { startMin: s, endMin: Math.min(1440, s + len) };
 }
 
 /** A block carried by dy pixels at Day zoom: same length, new start snapped to 15, kept in the day. */

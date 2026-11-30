@@ -1,12 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Modal, Pressable, useWindowDimensions } from 'react-native';
-import Animated, { useSharedValue, useAnimatedStyle, withTiming, Easing, interpolate } from 'react-native-reanimated';
+import Animated, { useSharedValue, useAnimatedStyle, withTiming, runOnJS, Easing, interpolate } from 'react-native-reanimated';
 import { Colors, Fonts } from '../../constants/theme';
 import {
   fixNight, sleepLength, isUnhealthy, hoursLabel, BED_MIN, BED_MAX, WAKE_MIN, WAKE_MAX, SLEEP_STEP, type Night,
 } from '../../schedule/sleep.ts';
 import { shortTime } from '../../schedule/layout.ts';
 import type { WindowRect } from './Calendar';
+import { Portal, useBackClose } from '../../utils/overlayPortal';
 
 // The schedule's small pop-ups:
 //   Ask         a question with two answers (the orange one is the main one)
@@ -61,21 +62,22 @@ export const SleepEditor: React.FC<{
   state: SleepEdit | null;
   onSave: (night: Night, everyNight: boolean) => void;
   onCancel: () => void;
-}> = ({ state, onSave, onCancel }) => {
-  const [night, setNight] = useState<Night>({ bed: -60, wake: 420 });
-  const [every, setEvery] = useState(true);
+}> = props => {
+  if (!props.state) return null;
+  return <Portal id="sleep"><SleepCard key={props.state.key} {...props} state={props.state} /></Portal>;
+};
+
+const SleepCard: React.FC<{ state: SleepEdit; onSave: (night: Night, everyNight: boolean) => void; onCancel: () => void }> = ({ state, onSave, onCancel }) => {
+  const [night, setNight] = useState<Night>(state.night);
+  const [every, setEvery] = useState(state.everyNight);
   const { width: W, height: H } = useWindowDimensions();
   const [size, setSize] = useState({ w: 0, h: 0 });
   const p = useSharedValue(0);
-  useEffect(() => {
-    if (!state) return;
-    setNight(state.night); setEvery(state.everyNight);
-    p.value = 0;
-    p.value = withTiming(1, { duration: 380, easing: Easing.bezier(0.2, 0.9, 0.25, 1) });
-  }, [state?.key]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const closing = useRef(false);
+  useEffect(() => { p.value = withTiming(1, { duration: 480, easing: Easing.bezier(0.2, 0.8, 0.2, 1) }); }, [p]);
 
   // the card grows out of the sleep block you held (or just eases in the first time)
-  const from = state?.from;
+  const from = state.from;
   const cardStyle = useAnimatedStyle(() => {
     if (!from || size.w === 0) return { opacity: size.w === 0 ? 0 : interpolate(p.value, [0, 0.4], [0, 1], 'clamp'), transform: [{ scale: interpolate(p.value, [0, 1], [0.92, 1]) }] };
     const dx = from.x + from.w / 2 - W / 2, dy = from.y + from.h / 2 - H / 2;
@@ -90,7 +92,12 @@ export const SleepEditor: React.FC<{
   });
   const bodyStyle = useAnimatedStyle(() => ({ opacity: interpolate(p.value, [0, 0.55, 1], [0, 0, 1]) }));
   const dimStyle = useAnimatedStyle(() => ({ opacity: p.value }));
-  if (!state) return null;
+  const leaveWith = (fn: () => void) => {
+    if (closing.current) return;
+    closing.current = true;
+    p.value = withTiming(0, { duration: 260, easing: Easing.bezier(0.4, 0, 0.2, 1) }, () => runOnJS(fn)());
+  };
+  useBackClose(() => leaveWith(onCancel));
 
   const bump = (which: 'bed' | 'wake', dir: 1 | -1) => setNight(n => {
     const v = n[which] + dir * SLEEP_STEP;
@@ -114,11 +121,10 @@ export const SleepEditor: React.FC<{
   );
 
   return (
-    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={onCancel}>
-      <View style={styles.dimWrap}>
-        <Animated.View style={[StyleSheet.absoluteFill, styles.dimBg, dimStyle]} pointerEvents="none" />
-        <Animated.View collapsable={false} style={[styles.card, cardStyle]} onLayout={e => { const { width, height } = e.nativeEvent.layout; if (Math.abs(width - size.w) > 1 || Math.abs(height - size.h) > 1) setSize({ w: width, h: height }); }} testID="sleep-editor">
-          <Animated.View collapsable={false} style={bodyStyle}>
+    <View style={styles.dimWrap} testID="sleep-overlay">
+      <Animated.View style={[StyleSheet.absoluteFill, styles.dimBg, dimStyle]} pointerEvents="none" />
+      <Animated.View collapsable={false} style={[styles.card, cardStyle]} onLayout={e => { const { width, height } = e.nativeEvent.layout; if (Math.abs(width - size.w) > 1 || Math.abs(height - size.h) > 1) setSize({ w: width, h: height }); }} testID="sleep-editor">
+        <Animated.View collapsable={false} style={bodyStyle}>
           <Text style={styles.title}>{state.first ? 'When do you sleep?' : '☾ Sleep'}</Text>
           <Text style={styles.body}>{state.first
             ? 'Your sleep is kept free on the schedule every night. Hold it any time to change it.'
@@ -135,23 +141,22 @@ export const SleepEditor: React.FC<{
             </Pressable>
           )}
           <View style={styles.actions}>
-            <Pressable onPress={onCancel} style={styles.secondary} testID="sleep-cancel" accessibilityRole="button">
+            <Pressable onPress={() => leaveWith(onCancel)} style={styles.secondary} testID="sleep-cancel" accessibilityRole="button">
               <Text style={styles.secondaryText}>{state.first ? 'Not now' : 'Cancel'}</Text>
             </Pressable>
-            <Pressable onPress={() => onSave(fixNight(night), state.first ? true : every)} style={styles.primary} testID="sleep-save" accessibilityRole="button">
+            <Pressable onPress={() => leaveWith(() => onSave(fixNight(night), state.first ? true : every))} style={styles.primary} testID="sleep-save" accessibilityRole="button">
               <Text style={styles.primaryText}>Save</Text>
             </Pressable>
           </View>
-          </Animated.View>
         </Animated.View>
-      </View>
-    </Modal>
+      </Animated.View>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
   dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.78)', alignItems: 'center', justifyContent: 'center', padding: 22 },
-  dimWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 22 },
+  dimWrap: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', padding: 22 },
   dimBg: { backgroundColor: 'rgba(0,0,0,0.78)' },
   card: { width: '100%', maxWidth: 380, backgroundColor: '#17171b', borderRadius: 20, padding: 20, borderWidth: 1, borderColor: '#2c2c33' },
   title: { color: Colors.textPrimary, fontSize: 19, fontFamily: Fonts.bold },

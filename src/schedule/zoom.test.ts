@@ -126,6 +126,17 @@ test('drawn rectangle to times: snapped to 15 minutes, at least 15 minutes', () 
   assert.deepEqual(rectToMinutes(23.9 * HOUR_DAY, 200), { startMin: 1425, endMin: 1440 });
 });
 
+test('15-minute blocks: a small square is 15 minutes wherever it is drawn (never 30)', () => {
+  const perQuarter = HOUR_DAY / 4;
+  for (let off = 0; off < perQuarter; off += 1) {                         // every pixel position inside one quarter hour
+    const r = rectToMinutes(9 * HOUR_DAY + off, START_SQUARE);
+    assert.equal(r.endMin - r.startMin, 15, `top +${off}px gave ${r.endMin - r.startMin} min`);
+  }
+  // every extra quarter hour dragged adds 15 minutes
+  const lens = [1, 2, 3, 4].map(q => { const r = rectToMinutes(9 * HOUR_DAY + 3, q * perQuarter); return r.endMin - r.startMin; });
+  assert.deepEqual(lens, [15, 30, 45, 60]);
+});
+
 test('moving keeps the length and snaps', () => {
   assert.deepEqual(movedMinutes(540, 660, HOUR_DAY), { startMin: 600, endMin: 720 });
   assert.deepEqual(movedMinutes(540, 660, -99999), { startMin: 0, endMin: 120 });

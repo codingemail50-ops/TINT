@@ -70,6 +70,28 @@ let token = 0;                    // goes up on every sign-in / sign-out: a late
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach(fn => fn());
 
+// ── is it saved online? (shown in the schedule settings so nobody has to wonder) ──
+//   local    this device only (not signed in)         saved    in step with the account
+//   saving   a change is on its way                   offline  no connection, will save when it is back
+//   missing  the online table is not switched on yet  error    something else went wrong, will try again
+export type SyncState = 'local' | 'saving' | 'saved' | 'offline' | 'missing' | 'error';
+let syncState: SyncState = 'local';
+let syncedAt = 0;
+function setSync(state: SyncState, at?: number): void {
+  if (state === syncState && (at === undefined || at === syncedAt)) return;
+  syncState = state;
+  if (at !== undefined) syncedAt = at;
+  emit();
+}
+/** Turns whatever the online call threw into one of the states above. */
+export function classifySyncError(e: unknown): SyncState {
+  const err = (e && typeof e === 'object' ? e : {}) as { code?: string; message?: string; status?: number };
+  const msg = String(err.message ?? e ?? '');
+  if (err.code === 'PGRST205' || err.code === '42P01' || err.status === 404 || /schema cache|does not exist|could not find the table/i.test(msg)) return 'missing';
+  if (/network request failed|failed to fetch|networkerror|network error|timed? ?out|offline|load failed/i.test(msg)) return 'offline';
+  return 'error';
+}
+
 const keyOf = (): string | null => (mode === 'account' && user ? accountKey(user) : mode === 'device' ? LEGACY_KEY : null);
 const isDirty = (): boolean => mode === 'account' && rev !== pushedRev;
 
@@ -97,20 +119,21 @@ const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> =>
 // ── reading ──
 export const getSchedule = (): ScheduleData => data;
 
-export function useSchedule(): ScheduleData & { ready: boolean } {
+export function useSchedule(): ScheduleData & { ready: boolean; sync: { state: SyncState; at: number } } {
   const [, tick] = useState(0);
   useEffect(() => {
     const fn = () => tick(n => n + 1);
     listeners.add(fn);
     return () => { listeners.delete(fn); };
   }, []);
-  return { ...data, ready };
+  return { ...data, ready, sync: { state: syncState, at: syncedAt } };
 }
 
 // ── changing ──
 async function commit(next: ScheduleData, andReminders: boolean): Promise<void> {
   data = next;
   rev++;
+  if (mode === 'account' && adapter) syncState = 'saving';
   emit();
   const saved = persist();
   if (andReminders) void remindersAfterChange();
@@ -189,6 +212,7 @@ export function syncSoon(): void {
 async function runSync(): Promise<boolean> {
   const uid = user, myToken = token, a = adapter;
   if (mode !== 'account' || !uid || !a) return true;
+  if (rev !== pushedRev) setSync('saving');
   try {
     for (let attempt = 0; attempt < 4; attempt++) {
       const row = await a.fetch(uid);
@@ -199,16 +223,19 @@ async function runSync(): Promise<boolean> {
       const revNow = rev;
       if ((remote && sameSchedule(merged, remote)) || (!remote && isBlankSchedule(merged))) {
         pushedRev = revNow; void persist(); retryStep = 0;
+        setSync('saved', Date.now());
         return true;                                    // nothing to save
       }
       const wrote = remote ? await a.update(uid, merged, row!.rev) : await a.insert(uid, merged);
       if (myToken !== token) return false;
-      if (wrote) { pushedRev = revNow; void persist(); retryStep = 0; return true; }
+      if (wrote) { pushedRev = revNow; void persist(); retryStep = 0; setSync('saved', Date.now()); return true; }
       // another device saved in between: read again and merge again
     }
+    setSync('error');
     scheduleRetry();
     return false;
-  } catch {
+  } catch (e) {
+    if (myToken === token) setSync(classifySyncError(e));
     scheduleRetry();                                    // offline, or the table is not there yet: stay quiet, try later
     return false;
   }
@@ -239,6 +266,7 @@ export async function bindScheduleAccount(uid: string): Promise<void> {
   const mine = ++token;
   clearTimers();
   mode = 'account'; user = uid; ready = false; data = emptySchedule(); rev = 0; pushedRev = 0;
+  syncState = adapter ? 'saving' : 'local'; syncedAt = 0;
   emit();
   const d = await disk();
   let local = null as ReturnType<typeof parseLocal>;
@@ -289,6 +317,7 @@ export async function bindScheduleDevice(): Promise<void> {
   const mine = ++token;
   clearTimers();
   mode = 'device'; user = null; ready = false; data = emptySchedule(); rev = 0; pushedRev = 0;
+  syncState = 'local'; syncedAt = 0;
   emit();
   let local = null as ReturnType<typeof parseLocal>;
   try { local = parseLocal(await (await disk()).getItem(LEGACY_KEY)); } catch {}
@@ -306,6 +335,7 @@ async function leave(removeLocal: boolean): Promise<void> {
   ++token;
   clearTimers();
   mode = 'none'; user = null; ready = false; data = emptySchedule(); rev = 0; pushedRev = 0;
+  syncState = 'local'; syncedAt = 0;
   emit();
   try { await writing; } catch {}
   if (key && wasAccount && !keep) { try { await (await disk()).removeItem(key); } catch {} }
@@ -332,3 +362,4 @@ export async function __resetScheduleStore(): Promise<void> {
   emit();
 }
 export const __isDirty = isDirty;
+export const getSyncStatus = (): { state: SyncState; at: number } => ({ state: syncState, at: syncedAt });

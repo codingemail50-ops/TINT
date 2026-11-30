@@ -54,6 +54,8 @@ interface Props {
   onMove: (blockId: string, date: string, startMin: number, endMin: number) => void;
   onSettle: (level: ZoomLevel) => void;
   onPullEnd: (collapse: boolean) => void;
+  /** Swiped sideways on the week or the month: 1 = next, -1 = previous. */
+  onStepPeriod?: (dir: 1 | -1) => void;
   /** The nightly sleep block (held for a second: onEditSleep with the morning that night ends on). */
   sleep?: SleepPlan | null;
   /** Exam days (YYYY-MM-DD -> marks) shown on the month. */
@@ -61,11 +63,14 @@ interface Props {
   onEditSleep?: (wakeDate: string, rect: WindowRect) => void;
 }
 
+/** One task as a small coloured tag inside a day of the month. */
+interface MonthChip { title: string; color: string; isBreak: boolean }
 interface Item { key: number; block: UiBlock; date: string; dayIdx: number; startMin: number; endMin: number; sub: number; subs: number }
 
 const HEAT_BG = ['#141416', '#262626', '#4a3320', '#9a4d12', '#ff6a00'];
 const HEAT_FG = ['#6a6a6a', '#ffffff', '#ffffff', '#ffffff', '#000000'];
 const MODE_NONE = 0, MODE_CREATE = 1, MODE_HOLD = 2, MODE_MOVE = 3, MODE_SLEEP = 4;
+const LIFT = 0.75;          // a held block shrinks to this while it is carried
 const SLEEP_KEY = 100000;   // hit keys from here up are sleep, not blocks
 
 const buzz = async () => {
@@ -113,12 +118,17 @@ export const Calendar: React.FC<Props> = props => {
   const heat = useMemo(() => {
     const first = grid.dates[0][0], last = grid.dates[5][6];
     const planned: Record<string, number> = {};
-    for (const o of occurrencesOverlapping(blocks, startOfDayMs(first) - 86_400_000, endOfDayMs(last), holidays)) {
+    const chipsBy: Record<string, MonthChip[]> = {};
+    const byId = new Map(blocks.map(b => [b.id, b]));
+    const occ = occurrencesOverlapping(blocks, startOfDayMs(first) - 86_400_000, endOfDayMs(last), holidays).sort((a, b) => a.startMs - b.startMs);
+    for (const o of occ) {
       planned[o.startDate] = (planned[o.startDate] ?? 0) + (o.endMs - o.startMs) / 60000;
+      const b = byId.get(o.blockId);
+      if (b) (chipsBy[o.startDate] ??= []).push({ title: b.title, color: b.color, isBreak: b.kind === 'break' });
     }
     return grid.dates.map(row => row.map(d => {
       const mins = d < today ? focusMins[d] ?? 0 : planned[d] ?? 0;
-      return { d, mins, lvl: heatLevel(mins / 60), out: fromYmd(d).getMonth() !== grid.month, exam: props.exams?.[d] ?? [] };
+      return { d, mins, lvl: heatLevel(mins / 60), out: fromYmd(d).getMonth() !== grid.month, exam: props.exams?.[d] ?? [], chips: chipsBy[d] ?? [] };
     }));
   }, [blocks, holidays, grid, focusMins, today, props.exams]);
 
@@ -141,6 +151,8 @@ export const Calendar: React.FC<Props> = props => {
   const liftScale = useSharedValue(1);
   const ringX = useSharedValue(0), ringY = useSharedValue(0), ringP = useSharedValue(0), ringOn = useSharedValue(0);
   const rects = useSharedValue<number[]>([]);
+  const axis = useSharedValue(0);          // one finger on the week/month: 0 not decided, 1 up/down, 2 sideways
+  const slide = useSharedValue(0);         // the week/month slides in from the side after a swipe
   const spans = useSharedValue<number[]>([]);   // [key, startMin, endMin, ...] of the same blocks
 
   // blocks you can touch at Day zoom: the chosen day's, in page coordinates (scroll included later)
@@ -220,7 +232,9 @@ export const Calendar: React.FC<Props> = props => {
     const c = column(selIdx, selIdx, 0, width);
     const sw = c.w / it.subs;
     const top = (it.startMin * HOUR_DAY) / 60;
-    props.onEdit({ blockId: it.block.id, date: it.date, rect: { x: win.current.x + c.x + sw * it.sub, y: win.current.y + top - scroll, w: sw, h: Math.max(24, ((it.endMin - it.startMin) * HOUR_DAY) / 60) } });
+    // the held block is drawn shrunk (LIFT): the edit card grows from exactly what is on screen
+    const w0 = sw, h0 = Math.max(24, ((it.endMin - it.startMin) * HOUR_DAY) / 60);
+    props.onEdit({ blockId: it.block.id, date: it.date, rect: { x: win.current.x + c.x + sw * it.sub + (w0 * (1 - LIFT)) / 2, y: win.current.y + top - scroll + (h0 * (1 - LIFT)) / 2, w: w0 * LIFT, h: h0 * LIFT } });
   }, [items, selIdx, width, props, mode, liftKey, liftScale]);
 
   const finishMove = useCallback((key: number, dy: number) => {
@@ -334,7 +348,7 @@ export const Calendar: React.FC<Props> = props => {
       } else if (key >= 0) {
         liftKey.value = key;
         mode.value = MODE_HOLD;
-        liftScale.value = withTiming(0.75, { duration: 140, easing: Easing.out(Easing.quad) });
+        liftScale.value = withTiming(LIFT, { duration: 140, easing: Easing.out(Easing.quad) });
       } else {
         dx0.value = e.x;
         dy0.value = e.y + scrollY.value;
@@ -351,6 +365,7 @@ export const Calendar: React.FC<Props> = props => {
   // (10 px) than the hold allows (8 px), so a touch is always one or the other, never both.
   const pan = Gesture.Pan().enabled(interactive).maxPointers(1).minDistance(10)
     .onStart(() => {
+      axis.value = 0;
       if (mode.value !== MODE_NONE) { panScroll.value = 0; return; }
       panScroll.value = 1;
       cancelAnimation(scrollY);
@@ -365,6 +380,13 @@ export const Calendar: React.FC<Props> = props => {
         if (mode.value === MODE_HOLD && (Math.abs(e.x - fx0.value) > MOVE_SLOP || Math.abs(e.y - fy0.value) > MOVE_SLOP)) mode.value = MODE_MOVE;
         return;
       }
+      // On the week and the month a sideways drag changes the week / month; up/down still scrolls or pulls home.
+      // The direction is decided once, from the first real movement, so the two never get mixed up.
+      if (axis.value === 0) {
+        const ax = Math.abs(e.translationX), ay = Math.abs(e.translationY);
+        if (ax > 10 || ay > 10) axis.value = z.value > 0.5 && ax > ay * 1.4 ? 2 : 1;
+      }
+      if (axis.value === 2) { slide.value = e.translationX * 0.3; return; }
       const next = s0.value - e.translationY;
       if (next < 0) {
         scrollY.value = 0;
@@ -377,6 +399,16 @@ export const Calendar: React.FC<Props> = props => {
     })
     .onEnd(e => {
       if (!panScroll.value) { release(); return; }
+      if (axis.value === 2) {
+        const dir = e.translationX < -50 || e.velocityX < -700 ? 1 : e.translationX > 50 || e.velocityX > 700 ? -1 : 0;
+        if (dir) {
+          // the new week / month appears from the side the finger was heading
+          slide.value = dir * width * 0.5;
+          slide.value = withTiming(0, { duration: 260, easing: Easing.out(Easing.cubic) });
+          if (props.onStepPeriod) runOnJS(props.onStepPeriod)(dir as 1 | -1);
+        } else slide.value = withTiming(0, { duration: 160 });
+        return;
+      }
       if (pulling.value && sheetY.value > 0) {
         pulling.value = 0;
         runOnJS(props.onPullEnd)(sheetY.value > 110 || e.velocityY > 900);
@@ -387,7 +419,7 @@ export const Calendar: React.FC<Props> = props => {
     })
     // the finger is up: if a hold happened and nothing has finished it yet (it moved a hair, too little
     // to start this drag), finish it now
-    .onFinalize(() => { panScroll.value = 0; release(); });
+    .onFinalize(() => { panScroll.value = 0; axis.value = 0; release(); });
 
   const tap = Gesture.Tap().enabled(interactive && level >= 1).maxDuration(300).maxDistance(10)
     .onEnd((e, ok) => { if (ok) runOnJS(tapAt)(e.x, e.y); });
@@ -429,7 +461,7 @@ export const Calendar: React.FC<Props> = props => {
   const contentStyle = useAnimatedStyle(() => {
     const { t2 } = phases(z.value);
     const s = Math.min(scrollY.value, maxScroll(z.value, height));
-    return { transform: [{ translateY: -s * (1 - t2) }] };
+    return { transform: [{ translateX: slide.value }, { translateY: -s * (1 - t2) }], opacity: 1 - Math.min(0.6, Math.abs(slide.value) / (width * 0.9)) };
   });
 
   const draftStyle = useAnimatedStyle(() => {
@@ -461,7 +493,7 @@ export const Calendar: React.FC<Props> = props => {
         <View ref={zoomEl} style={StyleSheet.absoluteFill} testID="calendar-touch">
           {/* the month's heat map (fades in as the week folds into its row) */}
           {heat.map((r, ri) => r.map((c, ci) => (
-            <HeatCell key={c.d} z={z} sel={sel} row={ri} col={ci} width={width} height={height} cell={c} today={c.d === today} chosen={c.d === date} />
+            <HeatCell key={c.d} z={z} sel={sel} row={ri} col={ci} width={width} height={height} slide={slide} cell={c} today={c.d === today} chosen={c.d === date} />
           )))}
 
           <Animated.View style={[StyleSheet.absoluteFill, contentStyle]} pointerEvents="none">
@@ -609,25 +641,37 @@ const SleepBar: React.FC<{ part: { dayIdx: number; startMin: number; endMin: num
 
 // ── one day of the month heat map ──
 interface CellProps {
-  z: SharedValue<number>; sel: SharedValue<number>; row: number; col: number; width: number; height: number;
-  cell: { d: string; mins: number; lvl: number; out: boolean; exam: ExamMark[] }; today: boolean; chosen: boolean;
+  z: SharedValue<number>; sel: SharedValue<number>; row: number; col: number; width: number; height: number; slide: SharedValue<number>;
+  cell: { d: string; mins: number; lvl: number; out: boolean; exam: ExamMark[]; chips: MonthChip[] }; today: boolean; chosen: boolean;
 }
-const HeatCell: React.FC<CellProps> = ({ z, sel, row, col, width, height, cell, today, chosen }) => {
+const HeatCell: React.FC<CellProps> = ({ z, sel, row, col, width, height, slide, cell, today, chosen }) => {
   const style = useAnimatedStyle(() => {
     const { t2 } = phases(z.value);
     if (t2 <= 0.001) return { opacity: 0, left: 0, top: 0, width: 0, height: 0 };
     const c = column(col, sel.value, z.value, width);
     const rh = monthRowH(height);
     return {
-      opacity: t2 * (cell.out ? 0.4 : 1),
+      opacity: t2 * (cell.out ? 0.4 : 1) * (1 - Math.min(0.6, Math.abs(slide.value) / (width * 0.9))),
       left: c.x + CELL_GAP / 2, width: Math.max(0, c.w - CELL_GAP),
       top: WEEKDAY_ROW + row * rh, height: rh - CELL_GAP,
+      transform: [{ translateX: slide.value }],
     };
   });
+  // how many task tags fit under the date (each 15 px), leaving room for an exam tag at the bottom
+  const cellH = monthRowH(height) - CELL_GAP;
+  const room = Math.floor((cellH - 26 - (cell.exam.length ? 20 : 4)) / 15);
+  const shown = room >= cell.chips.length ? cell.chips : cell.chips.slice(0, Math.max(0, room - 1));
+  const more = cell.chips.length - shown.length;
   return (
     <Animated.View pointerEvents="none" style={[styles.cell, { backgroundColor: HEAT_BG[cell.lvl] }, today && styles.cellToday, chosen && styles.cellChosen, style]} testID={`month-day-${cell.d}`}
       accessibilityLabel={cell.exam.length ? `${cell.d}, ${cell.exam.map(x => x.name).join(', ')}` : undefined}>
       <Text style={[styles.cellNum, { color: HEAT_FG[cell.lvl] }]}>{fromYmd(cell.d).getDate()}</Text>
+      {shown.map((c, i) => (
+        <View key={i} testID={`chip-${cell.d}-${i}`} style={[styles.chip, { backgroundColor: c.color }, c.color === '#000000' && styles.chipEdge, c.isBreak && styles.chipBreak]}>
+          <Text numberOfLines={1} style={[styles.chipText, { color: textOn(c.color) }]}>{c.title}</Text>
+        </View>
+      ))}
+      {more > 0 && <Text style={[styles.chipMore, { color: HEAT_FG[cell.lvl] }]} testID={`more-${cell.d}`}>+{more} more</Text>}
       {cell.exam.length > 0 && (
         <View style={styles.examTag} testID={`exam-${cell.d}`}>
           <Text numberOfLines={1} style={styles.examTagText}>{cell.exam[0].part === 'end' ? `${cell.exam[0].tag} ✓` : cell.exam[0].tag}</Text>
@@ -666,7 +710,12 @@ const styles = StyleSheet.create({
   cellToday: { borderWidth: 2, borderColor: '#ffffff' },
   cellChosen: { borderWidth: 2, borderColor: Colors.pop },
   cellNum: { fontSize: 13, fontFamily: Fonts.semibold },
-  examTag: { position: 'absolute', left: 3, right: 3, top: '42%', borderRadius: 8, backgroundColor: Colors.pop, paddingVertical: 2, alignItems: 'center' },
+  chip: { height: 13, marginTop: 2, borderRadius: 4, paddingHorizontal: 3, justifyContent: 'center', overflow: 'hidden' },
+  chipEdge: { borderWidth: 1, borderColor: '#434343' },
+  chipBreak: { opacity: 0.6, borderWidth: 1, borderStyle: 'dashed', borderColor: '#a8a8b2' },
+  chipText: { fontSize: 8.5, lineHeight: 11, fontFamily: Fonts.semibold },
+  chipMore: { fontSize: 8.5, marginTop: 2, fontFamily: Fonts.semibold, opacity: 0.8 },
+  examTag: { position: 'absolute', left: 3, right: 3, bottom: 4, borderRadius: 8, backgroundColor: Colors.pop, paddingVertical: 2, alignItems: 'center' },
   examTagText: { fontSize: 9, fontFamily: Fonts.bold, color: '#000' },
-  cellMins: { position: 'absolute', left: 6, bottom: 4, fontSize: 9, fontFamily: Fonts.semibold, opacity: 0.85 },
+  cellMins: { position: 'absolute', right: 6, top: 7, fontSize: 9, fontFamily: Fonts.semibold, opacity: 0.85 },
 });

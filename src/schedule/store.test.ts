@@ -3,7 +3,7 @@
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  __configureScheduleStore, __resetScheduleStore, __isDirty, getSchedule, setBlocks, setSleep, setColorNames, setTutorialDone,
+  __configureScheduleStore, __resetScheduleStore, __isDirty, getSyncStatus, classifySyncError, getSchedule, setBlocks, setSleep, setColorNames, setTutorialDone,
   bindScheduleAccount, bindScheduleDevice, unbindSchedule, discardSchedule, syncNow, flushScheduleSync,
   type KeyValueStorage, type CloudAdapter, type UiBlock,
 } from './store.ts';
@@ -224,4 +224,42 @@ test('the first time on a phone, a schedule that is already online is there befo
   assert.equal(getSchedule().tutorialDone, true);
   assert.deepEqual(ids(), ['online']);
   assert.equal(__isDirty(), false);
+});
+
+test('the schedule says whether it is saved online: saved, waiting for a connection, or not switched on yet', async () => {
+  const p = phone(), c = cloud();
+  await useDevice(p, c);
+  await bindScheduleDevice();
+  assert.equal(getSyncStatus().state, 'local');                  // not signed in: this device only
+  await __resetScheduleStore();
+
+  await useDevice(p, c);
+  await bindScheduleAccount(A);
+  await setBlocks([blk('a')]);
+  assert.equal(await syncNow(), true);
+  assert.equal(getSyncStatus().state, 'saved');
+  assert.ok(getSyncStatus().at > 0);
+
+  c.state.down = true;                                           // no connection
+  await setBlocks(cur => [...cur, blk('b')]);
+  await syncNow();
+  assert.equal(getSyncStatus().state, 'offline');
+
+  const missing: CloudAdapter = {                                // the table was never created (the SQL was not run)
+    fetch: async () => { throw Object.assign(new Error("Could not find the table 'public.user_schedules' in the schema cache"), { code: 'PGRST205' }); },
+    insert: async () => true, update: async () => true,
+  };
+  __configureScheduleStore({ adapter: missing });
+  await setBlocks(cur => [...cur, blk('c')]);
+  await syncNow();
+  assert.equal(getSyncStatus().state, 'missing');
+  assert.deepEqual(ids(), ['a', 'b', 'c']);                      // and nothing is lost: it all stays on the phone
+});
+
+test('sync errors are told apart', () => {
+  assert.equal(classifySyncError({ code: 'PGRST205', message: 'x' }), 'missing');
+  assert.equal(classifySyncError({ code: '42P01', message: 'relation does not exist' }), 'missing');
+  assert.equal(classifySyncError(new Error('TypeError: Network request failed')), 'offline');
+  assert.equal(classifySyncError(new Error('Failed to fetch')), 'offline');
+  assert.equal(classifySyncError({ code: '42501', message: 'permission denied' }), 'error');
 });
