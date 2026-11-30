@@ -139,14 +139,17 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete, colorNames
               </View>
             </View>
             <TextInput
+              // a new text box whenever the text colour flips (light <-> dark): some phones keep painting the old colour
+              key={fg}
               autoFocus
               value={title}
               onChangeText={t => setTitle(t.slice(0, 60))}
               onSubmitEditing={() => finish('done')}
               returnKeyType="done"
               placeholder={meaning || 'Name it'}
-              placeholderTextColor={fg === '#FFFFFF' ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.35)'}
+              placeholderTextColor={fg === '#FFFFFF' ? 'rgba(255,255,255,0.62)' : 'rgba(0,0,0,0.58)'}
               selectionColor={fg === '#FFFFFF' ? Colors.pop : '#000000'}
+              cursorColor={fg === '#FFFFFF' ? Colors.pop : '#000000'}
               style={[styles.name, { color: fg }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]}
               testID="edit-title"
             />
