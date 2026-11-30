@@ -9,7 +9,9 @@ import { normalizeBlock, normalizeHolidays } from './engine.ts';
 import { colorOrDefault, normalizeColorNames } from './layout.ts';
 import { normalizeSleep, type SleepPlan } from './sleep.ts';
 
-export interface UiBlock extends ScheduleBlock { color: string }
+export type BlockKind = 'work' | 'break';
+/** `kind`: a break is time off, so nothing is blocked during it (missing = work). */
+export interface UiBlock extends ScheduleBlock { color: string; kind?: BlockKind }
 export interface ScheduleData {
   blocks: UiBlock[];
   holidays: DateRange[];
@@ -33,7 +35,8 @@ export function normalizeSchedule(raw: unknown): ScheduleData {
     const core = normalizeBlock(item);
     if (!core || seen.has(core.id)) continue;
     seen.add(core.id);
-    blocks.push({ ...core, color: colorOrDefault((item as Record<string, unknown>).color) });
+    const kind = (item as Record<string, unknown>).kind === 'break' ? 'break' : undefined;
+    blocks.push({ ...core, color: colorOrDefault((item as Record<string, unknown>).color), ...(kind ? { kind } : {}) });
   }
   const sleep = normalizeSleep(r.sleep);
   return { blocks, holidays: normalizeHolidays(r.holidays), sleep, sleepAsked: r.sleepAsked === true || !!sleep, colorNames: normalizeColorNames(r.colorNames) };

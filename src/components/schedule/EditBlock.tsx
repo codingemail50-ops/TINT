@@ -21,6 +21,7 @@ export interface EditState {
   title: string;
   color: string;
   repeat: boolean;
+  kind?: 'work' | 'break';   // a break is time off: nothing is blocked during it
   from: WindowRect;         // where the block is on screen (the card grows from and returns to it)
 }
 
@@ -41,7 +42,9 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete, colorNames
   const [title, setTitle] = useState('');
   const [color, setColor] = useState(COLOR_ORDER[1]);
   const [repeat, setRepeat] = useState(false);
+  const [kind, setKind] = useState<'work' | 'break'>('work');
   const [kbTop, setKbTop] = useState(H);
+  const inputRef = useRef<TextInput>(null);
   const closing = useRef(false);
   const swipedAt = useRef(0);          // a colour swipe that crosses the switch or a dot must not also press it
   const p = useSharedValue(0);          // 0 = at the block's place, 1 = in the middle
@@ -54,9 +57,21 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete, colorNames
     setTitle(state.title);
     setColor(state.color);
     setRepeat(state.repeat);
+    setKind(state.kind ?? 'work');
     p.value = 0;
-    p.value = withTiming(1, { duration: 260, easing: Easing.out(Easing.cubic) });
+    p.value = withTiming(1, { duration: 380, easing: Easing.bezier(0.2, 0.9, 0.25, 1) });
+    // the keyboard comes up by itself once the card has grown (autoFocus alone is unreliable inside a pop-up on phones)
+    const t = setTimeout(() => inputRef.current?.focus(), 320);
+    return () => clearTimeout(t);
   }, [state?.key]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // a new text box appears when the text colour flips (see below): put the cursor straight back in it
+  const fgNow = textOn(color);
+  useEffect(() => {
+    if (!state) return;
+    const t = setTimeout(() => inputRef.current?.focus(), 50);
+    return () => clearTimeout(t);
+  }, [fgNow]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // keep the card centred between the top bar and the top of the keyboard
   useEffect(() => {
@@ -77,21 +92,23 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete, colorNames
     top: interpolate(p.value, [0, 1], [from.y, centerY.value]),
     width: interpolate(p.value, [0, 1], [Math.max(40, from.w), cardW]),
     height: interpolate(p.value, [0, 1], [Math.max(24, from.h), CARD_H]),
-    opacity: interpolate(p.value, [0, 0.15, 1], [0.6, 1, 1]),
+    borderRadius: interpolate(p.value, [0, 1], [14, 20]),
   }));
+  // what is written on the card appears once it has mostly grown (and goes first when it shrinks back)
+  const contentStyle = useAnimatedStyle(() => ({ opacity: interpolate(p.value, [0, 0.5, 1], [0, 0, 1]) }));
   const dimStyle = useAnimatedStyle(() => ({ opacity: p.value * 0.86 }));
   const barStyle = useAnimatedStyle(() => ({ opacity: p.value }));
 
   if (!state) return null;
   const fg = textOn(color);
-  const finish = (kind: 'done' | 'delete') => {
+  const finish = (how: 'done' | 'delete') => {
     if (closing.current) return;
     closing.current = true;
     Keyboard.dismiss();
-    const s = { ...state, title: title.trim(), color, repeat };
-    const after = () => (kind === 'done' ? onDone(s) : onDelete(s));
-    if (kind === 'delete') { p.value = withTiming(0, { duration: 160 }, () => runOnJS(after)()); return; }
-    p.value = withTiming(0, { duration: 230, easing: Easing.in(Easing.cubic) }, () => runOnJS(after)());
+    const s = { ...state, title: title.trim(), color, repeat, kind };
+    const after = () => (how === 'done' ? onDone(s) : onDelete(s));
+    if (how === 'delete') { p.value = withTiming(0, { duration: 200 }, () => runOnJS(after)()); return; }
+    p.value = withTiming(0, { duration: 300, easing: Easing.bezier(0.4, 0, 0.2, 1) }, () => runOnJS(after)());
   };
 
   const markSwipe = () => { swipedAt.current = Date.now(); };
@@ -125,40 +142,56 @@ export const EditBlock: React.FC<Props> = ({ state, onDone, onDelete, colorNames
         </Animated.View>
 
         <GestureDetector gesture={swipeGesture}>
-          <Animated.View style={[styles.card, { backgroundColor: color }, color === '#000000' && styles.cardEdge, cardStyle]} testID="edit-card">
-            <View style={styles.cardTop}>
-              <View style={styles.timeRow}>
-                <Text style={[styles.time, { color: fg }]} testID="edit-time">{time}</Text>
-                {!!meaning && <Text numberOfLines={1} style={[styles.meaning, { color: fg, borderColor: fg }]} testID="edit-meaning">{meaning}</Text>}
+          {/* The card itself never changes while you pick colours (only the layer inside it does), and none of its
+              views may be merged away: both keep phones from drawing a blank card. */}
+          <Animated.View collapsable={false} style={[styles.card, cardStyle]} testID="edit-card">
+            <View collapsable={false} pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: color }, color === '#000000' && styles.cardEdge]} testID="edit-card-fill" />
+            <Animated.View collapsable={false} style={[styles.cardBody, contentStyle]}>
+              <View collapsable={false} style={styles.cardTop}>
+                <View style={styles.timeRow}>
+                  <Text style={[styles.time, { color: fg }]} testID="edit-time">{time}</Text>
+                  {!!meaning && <Text numberOfLines={1} style={[styles.meaning, { color: fg, borderColor: fg }]} testID="edit-meaning">{meaning}</Text>}
+                </View>
+                <View style={styles.dots}>
+                  {BLOCK_COLORS.map(c => (
+                    <Pressable key={c.id} onPress={notSwiping(() => setColor(c.bg))} hitSlop={5} accessibilityRole="button" accessibilityLabel={`Colour ${c.label}${colorNames[c.id] ? `, ${colorNames[c.id]}` : ''}`} testID={`swatch-${c.id}`}
+                      style={[styles.dot, { backgroundColor: c.bg }, color === c.bg && { borderColor: fg === '#FFFFFF' ? '#FFFFFF' : '#000000', borderWidth: 2 }]} />
+                  ))}
+                </View>
               </View>
-              <View style={styles.dots}>
-                {BLOCK_COLORS.map(c => (
-                  <Pressable key={c.id} onPress={notSwiping(() => setColor(c.bg))} hitSlop={5} accessibilityRole="button" accessibilityLabel={`Colour ${c.label}${colorNames[c.id] ? `, ${colorNames[c.id]}` : ''}`} testID={`swatch-${c.id}`}
-                    style={[styles.dot, { backgroundColor: c.bg }, color === c.bg && { borderColor: fg === '#FFFFFF' ? '#FFFFFF' : '#000000', borderWidth: 2 }]} />
-                ))}
+              <TextInput
+                ref={inputRef}
+                // a new text box whenever the text colour flips (light <-> dark): some phones keep painting the old colour
+                key={fg}
+                autoFocus
+                value={title}
+                onChangeText={t => setTitle(t.slice(0, 60))}
+                onSubmitEditing={() => finish('done')}
+                returnKeyType="done"
+                placeholder={meaning || (kind === 'break' ? 'Break' : 'Name it')}
+                placeholderTextColor={fg === '#FFFFFF' ? 'rgba(255,255,255,0.82)' : 'rgba(0,0,0,0.58)'}
+                selectionColor={fg === '#FFFFFF' ? Colors.pop : '#000000'}
+                cursorColor={fg === '#FFFFFF' ? Colors.pop : '#000000'}
+                style={[styles.name, { color: fg }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]}
+                testID="edit-title"
+              />
+              <View style={styles.bottomRow}>
+                <Pressable onPress={notSwiping(() => setRepeat(r => !r))} style={styles.repeatRow} accessibilityRole="switch" accessibilityState={{ checked: repeat }} testID="edit-repeat" hitSlop={8}>
+                  <View style={[styles.switch, { borderColor: fg }, repeat && { backgroundColor: fg }]}>
+                    <View style={[styles.knob, { backgroundColor: repeat ? color : fg }, repeat && { alignSelf: 'flex-end' }]} />
+                  </View>
+                  <Text style={[styles.repeatText, { color: fg }]}>Repeat daily</Text>
+                </Pressable>
+                <View style={[styles.kindWrap, { borderColor: fg }]} testID="edit-kind">
+                  {(['work', 'break'] as const).map(k => (
+                    <Pressable key={k} onPress={notSwiping(() => setKind(k))} hitSlop={4} accessibilityRole="button" accessibilityState={{ selected: kind === k }} testID={`kind-${k}`}
+                      style={[styles.kindBtn, kind === k && { backgroundColor: fg }]}>
+                      <Text style={[styles.kindText, { color: kind === k ? color : fg }]}>{k === 'work' ? 'Work' : 'Break'}</Text>
+                    </Pressable>
+                  ))}
+                </View>
               </View>
-            </View>
-            <TextInput
-              // a new text box whenever the text colour flips (light <-> dark): some phones keep painting the old colour
-              key={fg}
-              autoFocus
-              value={title}
-              onChangeText={t => setTitle(t.slice(0, 60))}
-              onSubmitEditing={() => finish('done')}
-              returnKeyType="done"
-              placeholder={meaning || 'Name it'}
-              placeholderTextColor={fg === '#FFFFFF' ? 'rgba(255,255,255,0.82)' : 'rgba(0,0,0,0.58)'}
-              selectionColor={fg === '#FFFFFF' ? Colors.pop : '#000000'}
-              cursorColor={fg === '#FFFFFF' ? Colors.pop : '#000000'}
-              style={[styles.name, { color: fg }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]}
-              testID="edit-title"
-            />
-            <Pressable onPress={notSwiping(() => setRepeat(r => !r))} style={styles.repeatRow} accessibilityRole="switch" accessibilityState={{ checked: repeat }} testID="edit-repeat" hitSlop={8}>
-              <View style={[styles.switch, { borderColor: fg }, repeat && { backgroundColor: fg }]}>
-                <View style={[styles.knob, { backgroundColor: repeat ? color : fg }, repeat && { alignSelf: 'flex-end' }]} />
-              </View>
-              <Text style={[styles.repeatText, { color: fg }]}>Repeat daily</Text>
-            </Pressable>
+            </Animated.View>
           </Animated.View>
         </GestureDetector>
       </GestureHandlerRootView>
@@ -184,7 +217,8 @@ const styles = StyleSheet.create({
   topBar: { position: 'absolute', top: 0, left: 0, right: 0, height: TOP_BAR + (Platform.OS === 'web' ? 8 : 24), backgroundColor: '#000', paddingTop: Platform.OS === 'web' ? 18 : 30, paddingHorizontal: 22, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   delete: { color: '#ffffff', fontSize: 16, fontFamily: Fonts.semibold },
   done: { color: Colors.pop, fontSize: 16, fontFamily: Fonts.bold },
-  card: { position: 'absolute', borderRadius: 18, padding: 14, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.7, shadowRadius: 24, shadowOffset: { width: 0, height: 14 }, elevation: 14 },
+  card: { position: 'absolute', overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.7, shadowRadius: 24, shadowOffset: { width: 0, height: 14 }, elevation: 14 },
+  cardBody: { flex: 1, padding: 14 },
   cardEdge: { borderWidth: 1, borderColor: '#434343' },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   time: { fontSize: 11, fontFamily: Fonts.semibold, opacity: 0.8 },
@@ -193,7 +227,11 @@ const styles = StyleSheet.create({
   dots: { flexDirection: 'row', gap: 7 },
   dot: { width: 15, height: 15, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(128,128,128,0.6)' },
   name: { fontSize: 22, fontFamily: Fonts.semibold, marginTop: 14, paddingVertical: 4, paddingHorizontal: 0 },
-  repeatRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 'auto' },
+  bottomRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' },
+  repeatRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  kindWrap: { flexDirection: 'row', borderWidth: 1.5, borderRadius: 14, overflow: 'hidden' },
+  kindBtn: { paddingVertical: 4, paddingHorizontal: 11 },
+  kindText: { fontSize: 12, fontFamily: Fonts.bold },
   switch: { width: 34, height: 20, borderRadius: 10, borderWidth: 1.5, padding: 2, justifyContent: 'center' },
   knob: { width: 13, height: 13, borderRadius: 7 },
   repeatText: { fontSize: 13, fontFamily: Fonts.semibold },

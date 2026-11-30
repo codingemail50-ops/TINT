@@ -96,10 +96,10 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
     setSleepEdit({ key: `f${Date.now()}`, wakeDate: addDays(ymd(new Date()), 1), night: { bed: DEFAULT_SLEEP.bed, wake: DEFAULT_SLEEP.wake }, everyNight: true, first: true });
   }, [full, ready, sleepAsked]);
 
-  const openSleep = useCallback((wakeDate: string) => {
+  const openSleep = useCallback((wakeDate: string, from?: WindowRect) => {
     const sl = getSchedule().sleep;
-    if (!sl) { setSleepEdit({ key: `s${Date.now()}`, wakeDate, night: { bed: DEFAULT_SLEEP.bed, wake: DEFAULT_SLEEP.wake }, everyNight: true, first: true }); return; }
-    setSleepEdit({ key: `s${Date.now()}`, wakeDate, night: nightOf(sl, wakeDate), everyNight: !sl.nights[wakeDate], first: false });
+    if (!sl) { setSleepEdit({ key: `s${Date.now()}`, wakeDate, night: { bed: DEFAULT_SLEEP.bed, wake: DEFAULT_SLEEP.wake }, everyNight: true, first: true, from }); return; }
+    setSleepEdit({ key: `s${Date.now()}`, wakeDate, night: nightOf(sl, wakeDate), everyNight: !sl.nights[wakeDate], first: false, from });
   }, []);
 
   const onSleepSave = useCallback(async (n: Night, everyNight: boolean) => {
@@ -176,12 +176,12 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
 
   // ── edit mode ──
   const openNew = useCallback((r: { date: string; startMin: number; endMin: number; rect: WindowRect }) => {
-    setEdit({ key: `n${Date.now()}`, blockId: null, date: r.date, startMin: r.startMin, endMin: r.endMin, title: '', color: DEFAULT_BLOCK_COLOR, repeat: false, from: r.rect });
+    setEdit({ key: `n${Date.now()}`, blockId: null, date: r.date, startMin: r.startMin, endMin: r.endMin, title: '', color: DEFAULT_BLOCK_COLOR, repeat: false, kind: 'work', from: r.rect });
   }, []);
   const openExisting = useCallback((r: { blockId: string; date: string; rect: WindowRect }) => {
     const b = getSchedule().blocks.find(x => x.id === r.blockId);
     if (!b) return;
-    setEdit({ key: `e${Date.now()}`, blockId: b.id, date: r.date, startMin: b.startMin, endMin: b.endMin, title: b.title, color: b.color, repeat: isDaily(b), from: r.rect });
+    setEdit({ key: `e${Date.now()}`, blockId: b.id, date: r.date, startMin: b.startMin, endMin: b.endMin, title: b.title, color: b.color, repeat: isDaily(b), kind: b.kind ?? 'work', from: r.rect });
   }, []);
   const onDone = useCallback(async (raw: EditState) => {
     setEdit(null);

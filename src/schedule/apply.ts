@@ -5,7 +5,7 @@ import type { ScheduleBlock } from './engine.ts';
 import { moveOccurrence, removeBlock, skipOccurrence } from './edits.ts';
 import type { EditScope } from './edits.ts';
 import { DEFAULT_BLOCK_COLOR, colorOrDefault } from './layout.ts';
-import type { UiBlock } from './store.ts';
+import type { UiBlock, BlockKind } from './store.ts';
 
 const newId = () => `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
@@ -14,8 +14,8 @@ export const isDaily = (b: ScheduleBlock) => !b.date && b.days.length === 7;
 export const isRepeating = (b: ScheduleBlock) => !b.date && b.days.length > 0;
 
 /** A new block on one date (one day only until it is double-tapped). */
-export function createBlock(date: string, startMin: number, endMin: number, title: string, color = DEFAULT_BLOCK_COLOR, id = newId()): UiBlock {
-  return { id, title: title.trim() || 'Study', days: [], date, startMin, endMin, apps: [], enabled: true, skipDates: [], color: colorOrDefault(color) };
+export function createBlock(date: string, startMin: number, endMin: number, title: string, color = DEFAULT_BLOCK_COLOR, id = newId(), kind: BlockKind = 'work'): UiBlock {
+  return { id, title: title.trim() || (kind === 'break' ? 'Break' : 'Study'), days: [], date, startMin, endMin, apps: [], enabled: true, skipDates: [], color: colorOrDefault(color), ...(kind === 'break' ? { kind } : {}) };
 }
 
 /** Double-tap: a one-day block repeats every day; a daily block goes back to one day (the day it is viewed on). */
@@ -55,16 +55,20 @@ export function deleteBlock(blocks: UiBlock[], id: string, date: string, scope: 
  *  Repeat on = every day; off = just the day it is shown on. */
 export function saveEdit(
   blocks: UiBlock[],
-  s: { blockId: string | null; date: string; startMin: number; endMin: number; title: string; color: string; repeat: boolean },
+  s: { blockId: string | null; date: string; startMin: number; endMin: number; title: string; color: string; repeat: boolean; kind?: BlockKind },
   id?: string,
 ): UiBlock[] {
   if (!s.blockId) {
-    const b = createBlock(s.date, s.startMin, s.endMin, s.title, s.color, id);
+    const b = createBlock(s.date, s.startMin, s.endMin, s.title, s.color, id, s.kind ?? 'work');
     return s.repeat ? toggleDaily([...blocks, b], b.id, s.date) : [...blocks, b];
   }
   const cur = blocks.find(b => b.id === s.blockId);
   if (!cur) return blocks;
-  let next = blocks.map(b => (b.id === s.blockId ? { ...b, title: s.title.trim() || b.title || 'Study', color: colorOrDefault(s.color) } : b));
+  let next = blocks.map(b => {
+    if (b.id !== s.blockId) return b;
+    const { kind: _old, ...rest } = b;
+    return { ...rest, title: s.title.trim() || b.title || 'Study', color: colorOrDefault(s.color), ...((s.kind ?? b.kind) === 'break' ? { kind: 'break' as BlockKind } : {}) };
+  });
   if (s.repeat !== isDaily(cur)) next = toggleDaily(next, s.blockId, s.date);
   return next;
 }

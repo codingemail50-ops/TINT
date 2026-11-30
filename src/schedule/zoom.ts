@@ -14,7 +14,7 @@ export const GUTTER_WEEK = 34;
 export const RIGHT_PAD = 12;
 export const WEEKDAY_ROW = 6;       // space above the first row of the month (the day letters sit in the header)
 export const CELL_GAP = 4;
-export const HOLD_MS = 1000;        // press still this long to create or pick up
+export const HOLD_MS = 750;         // press still this long to create or pick up
 export const MOVE_SLOP = 8;         // after the hold: moved more than this = move, less = edit
 export const START_SQUARE = 32;     // a new block starts as a square this size
 export const SNAP_MIN = 15;

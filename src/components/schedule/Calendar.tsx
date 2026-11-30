@@ -55,7 +55,7 @@ interface Props {
   onPullEnd: (collapse: boolean) => void;
   /** The nightly sleep block (held for a second: onEditSleep with the morning that night ends on). */
   sleep?: SleepPlan | null;
-  onEditSleep?: (wakeDate: string) => void;
+  onEditSleep?: (wakeDate: string, rect: WindowRect) => void;
 }
 
 interface Item { key: number; block: UiBlock; date: string; dayIdx: number; startMin: number; endMin: number; sub: number; subs: number }
@@ -230,12 +230,14 @@ export const Calendar: React.FC<Props> = props => {
     setTimeout(() => { mode.value = MODE_NONE; liftKey.value = -1; liftScale.value = 1; }, 30);
   }, [items, props, mode, liftKey, liftScale]);
 
-  const openSleepKey = useCallback((key: number) => {
+  const openSleepKey = useCallback((key: number, scroll: number) => {
     mode.value = MODE_NONE;
     liftKey.value = -1;
     const sl = sleepItems.find(x => x.key === key);
-    if (sl) props.onEditSleep?.(sl.wakeDate);
-  }, [sleepItems, props, mode, liftKey]);
+    if (!sl) return;
+    const c = column(selIdx, selIdx, 0, width);
+    props.onEditSleep?.(sl.wakeDate, { x: win.current.x + c.x, y: win.current.y + (sl.startMin * HOUR_DAY) / 60 - scroll, w: c.w, h: ((sl.endMin - sl.startMin) * HOUR_DAY) / 60 });
+  }, [sleepItems, props, mode, liftKey, selIdx, width]);
 
   const settle = useCallback((l: ZoomLevel) => props.onSettle(l), [props]);
 
@@ -298,7 +300,7 @@ export const Calendar: React.FC<Props> = props => {
     } else if (m === MODE_MOVE) {
       runOnJS(finishMove)(liftKey.value, (fy.value + scrollY.value) - (fy0.value + scroll0.value));
     } else if (m === MODE_SLEEP) {
-      runOnJS(openSleepKey)(liftKey.value);   // sleep can't be drawn over or carried: holding it asks about sleep
+      runOnJS(openSleepKey)(liftKey.value, scrollY.value);   // sleep can't be drawn over or carried: holding it asks about sleep
     } else return;
     finished.value = 1;
   };
