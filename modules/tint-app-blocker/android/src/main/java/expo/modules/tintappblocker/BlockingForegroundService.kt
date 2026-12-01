@@ -125,11 +125,9 @@ class BlockingForegroundService : Service() {
     private const val LEAVE_REMIND_SECOND_MS = 10 * 60_000L
     private const val LEAVE_CHANNEL_ID = "tint_schedule_leave"
     private const val LEAVE_NOTIFICATION_ID = 8425
-    // Notification text colours: Work card is black (white text), Break / free time card is white (black text).
-    private const val WORK_TEXT = 0xFFFFFFFF.toInt()
-    private const val WORK_SUB = 0xFFBDBDBD.toInt()
-    private const val BREAK_TEXT = 0xFF000000.toInt()
-    private const val BREAK_SUB = 0xFF595959.toInt()
+    // The schedule card's bar: this many small squares (collapsed / opened).
+    private const val COMPACT_SEGMENTS = 12
+    private const val BIG_SEGMENTS = 16
 
     /** True if a 7-day challenge is saved and hasn't ended yet. */
     fun hasActiveChallenge(context: Context): Boolean {
@@ -1017,41 +1015,83 @@ class BlockingForegroundService : Service() {
   }
 
   // ── the schedule's always-on notification ──
-  // One quiet notification all day: "Work · 42 min left" on black while a Work block is on,
-  // "Break · 12 min left" on white during a Break, and "Free time" on white between blocks.
-  // Its words are redrawn only when they change (about once a minute).
+  // One quiet card all day, in the look of the design the owner chose: the block's name in big bold
+  // letters on the left, the time left on the right, and a bar of small squares under it that empties as
+  // the block runs out. Android draws the strip above it (flame, "TINT", expand arrow) itself.
+  //   Work black, Break white, free time light, and orange when the person is out of the session or
+  //   has an emergency unblock running. Colours: see CardLook.
   private fun clockText(ms: Long): String = android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(ms))
 
-  private data class ScheduleWords(val label: String, val time: String, val body: String, val work: Boolean)
+  private enum class CardLook(val bg: Int, val fg: Int) {
+    WORK(0xFF000000.toInt(), 0xFFFFFFFF.toInt()),
+    BREAK(0xFFFFFFFF.toInt(), 0xFF000000.toInt()),
+    FREE(0xFFEDEBE6.toInt(), 0xFF000000.toInt()),
+    ALERT(0xFFFF6A00.toInt(), 0xFF000000.toInt()),
+  }
 
-  private fun scheduleWords(now: Long): ScheduleWords {
-    val st = scheduleState(now) ?: return ScheduleWords("TINT", "", "", false)
-    val next = st.next
-    val nextText = if (next != null) {
-      "Next: ${next.title.ifBlank { if (next.isBreak) "Break" else "Work" }} at ${clockText(next.startMs)}."
-    } else "No more blocks planned."
+  private data class ScheduleCard(
+    val look: CardLook,
+    val title: String,
+    /** The chronometer counts down to this moment (0 = show [staticTime] instead). */
+    val countdownToMs: Long,
+    val staticTime: String,
+    /** How much of the bar is still lit, 0..1, or -1 for no bar. */
+    val fraction: Float,
+  )
+
+  private fun remainingFraction(startMs: Long, endMs: Long, now: Long): Float =
+    if (endMs <= startMs) 0f else ((endMs - now).toFloat() / (endMs - startMs).toFloat()).coerceIn(0f, 1f)
+
+  private fun litSegments(fraction: Float, total: Int): Int =
+    if (fraction <= 0f) 0 else Math.ceil((fraction * total).toDouble()).toInt().coerceIn(0, total)
+
+  private fun scheduleCard(now: Long): ScheduleCard {
+    val st = scheduleState(now) ?: return ScheduleCard(CardLook.FREE, "TINT", 0L, "", -1f)
+    val name = st.title.trim()
     return when (st.phase) {
-      SchedulePhase.WORK -> ScheduleWords(
-        "Work", ScheduleMode.leftText(st.untilMs - now),
-        "${st.title.ifBlank { "Work block" }} until ${clockText(st.untilMs)}. Your chosen apps are blocked. $nextText", true,
-      )
-      SchedulePhase.BREAK -> ScheduleWords(
-        "Break", ScheduleMode.leftText(st.untilMs - now),
-        "${st.title.ifBlank { "Break" }} until ${clockText(st.untilMs)}. Nothing is blocked. $nextText", false,
-      )
-      SchedulePhase.FREE -> ScheduleWords(
-        "Free time", if (next != null) "Next: ${clockText(next.startMs)}" else "No blocks",
-        "Nothing is blocked right now. $nextText", false,
-      )
+      SchedulePhase.WORK -> when {
+        schedLeftKey.isNotEmpty() && schedLeftKey == st.key ->
+          ScheduleCard(CardLook.ALERT, "Out of session", st.untilMs, "", remainingFraction(st.startMs, st.untilMs, now))
+        now < schedEmergencyUntilMs ->
+          ScheduleCard(CardLook.ALERT, "Unblocked", schedEmergencyUntilMs, "",
+            ((schedEmergencyUntilMs - now).toFloat() / ScheduleSessionStore.EMERGENCY_MS.toFloat()).coerceIn(0f, 1f))
+        else -> ScheduleCard(CardLook.WORK, name.ifBlank { "Work" }, st.untilMs, "", remainingFraction(st.startMs, st.untilMs, now))
+      }
+      SchedulePhase.BREAK ->
+        ScheduleCard(CardLook.BREAK, name.ifBlank { "Break" }, st.untilMs, "", remainingFraction(st.startMs, st.untilMs, now))
+      SchedulePhase.FREE -> {
+        val next = st.next
+        ScheduleCard(CardLook.FREE, "Free time", 0L, if (next != null) "Next ${clockText(next.startMs)}" else "No blocks", -1f)
+      }
     }
   }
 
+  // Changes when what the card shows changes. The countdown ticks by itself, so only the title, the look,
+  // the moment it counts down to and the lit squares matter.
+  private fun cardKey(c: ScheduleCard): String =
+    "${c.look.name}|${c.title}|${c.countdownToMs}|${c.staticTime}|${litSegments(c.fraction, COMPACT_SEGMENTS)}|${litSegments(c.fraction, BIG_SEGMENTS)}"
+
   private fun refreshScheduleNotification() {
-    val w = scheduleWords(System.currentTimeMillis())
-    val key = "${w.label}|${w.time}|${w.body}"
+    val key = cardKey(scheduleCard(System.currentTimeMillis()))
     if (key == lastScheduleNotificationKey) return
     lastScheduleNotificationKey = key
     updateNotification()
+  }
+
+  // A row of small squares, the first [lit] in [on], the rest in [off].
+  private fun segmentBar(lit: Int, total: Int, on: Int, off: Int, wPx: Int, hPx: Int): Bitmap {
+    val bmp = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val gap = hPx * 0.33f
+    val segW = (wPx - gap * (total - 1)) / total
+    val radius = hPx * 0.12f
+    for (i in 0 until total) {
+      paint.color = if (i < lit) on else off
+      val x = i * (segW + gap)
+      canvas.drawRoundRect(RectF(x, 0f, x + segW, hPx.toFloat()), radius, radius, paint)
+    }
+    return bmp
   }
 
   private fun buildScheduleNotification(): Notification {
@@ -1067,26 +1107,30 @@ class BlockingForegroundService : Service() {
       PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
     val now = System.currentTimeMillis()
-    val w = scheduleWords(now)
-    lastScheduleNotificationKey = "${w.label}|${w.time}|${w.body}"
-    val text = if (w.work) WORK_TEXT else BREAK_TEXT
-    val sub = if (w.work) WORK_SUB else BREAK_SUB
-    val bgRes = if (w.work) R.drawable.tint_notification_work_bg else R.drawable.tint_notification_break_bg
+    val card = scheduleCard(now)
+    lastScheduleNotificationKey = cardKey(card)
+    val off = (card.look.fg and 0x00FFFFFF) or 0x4D000000
 
-    fun buildViews(layoutRes: Int, withBody: Boolean): RemoteViews {
+    fun buildViews(layoutRes: Int, segments: Int, wPx: Int, hPx: Int): RemoteViews {
       val views = RemoteViews(packageName, layoutRes)
-      views.setInt(R.id.notif_root, "setBackgroundResource", bgRes)
-      views.setImageViewBitmap(R.id.notif_flame_icon, logoBitmap ?: flameBitmap)
-      views.setTextViewText(R.id.notif_title, w.label)
-      views.setTextColor(R.id.notif_title, sub)
-      // The timer is a Chronometer; stop it ticking and use it as plain text.
-      views.setChronometer(R.id.notif_timer, SystemClock.elapsedRealtime(), null, false)
-      views.setTextViewText(R.id.notif_timer, w.time)
-      views.setTextColor(R.id.notif_timer, text)
-      views.setViewVisibility(R.id.notif_toggle, View.GONE)
-      if (withBody) {
-        views.setTextViewText(R.id.notif_body, w.body)
-        views.setTextColor(R.id.notif_body, sub)
+      views.setInt(R.id.sched_root, "setBackgroundColor", card.look.bg)
+      views.setTextViewText(R.id.sched_title, card.title)
+      views.setTextColor(R.id.sched_title, card.look.fg)
+      views.setTextColor(R.id.sched_time, card.look.fg)
+      if (card.countdownToMs > 0L) {
+        // The chronometer ticks on its own (it is drawn by the system), so no re-post every second.
+        val base = SystemClock.elapsedRealtime() + (card.countdownToMs - now)
+        views.setChronometer(R.id.sched_time, base, null, true)
+        views.setChronometerCountDown(R.id.sched_time, true)
+      } else {
+        views.setChronometer(R.id.sched_time, SystemClock.elapsedRealtime(), null, false)
+        views.setTextViewText(R.id.sched_time, card.staticTime)
+      }
+      if (card.fraction >= 0f) {
+        views.setViewVisibility(R.id.sched_bar, View.VISIBLE)
+        views.setImageViewBitmap(R.id.sched_bar, segmentBar(litSegments(card.fraction, segments), segments, card.look.fg, off, wPx, hPx))
+      } else {
+        views.setViewVisibility(R.id.sched_bar, View.GONE)
       }
       return views
     }
@@ -1095,18 +1139,20 @@ class BlockingForegroundService : Service() {
       this, 2, dismissedIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
     return NotificationCompat.Builder(this, CHANNEL_ID)
-      .setContentTitle("${w.label} · ${w.time}")
-      .setContentText(w.body)
+      .setContentTitle(card.title)
+      .setContentText(if (card.countdownToMs > 0L) ScheduleMode.leftText(card.countdownToMs - now) else card.staticTime)
       .setSmallIcon(R.drawable.ic_stat_tint)
-      .setColor(0xFFF45F01.toInt())
+      // Colours the whole notification, Android's own strip with the flame and "TINT" included.
+      .setColor(card.look.bg)
+      .setColorized(true)
       .setOngoing(true)
       .setOnlyAlertOnce(true)
       .setContentIntent(contentIntent)
       .setDeleteIntent(dismissedPendingIntent)
       .setPriority(NotificationCompat.PRIORITY_LOW)
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-      .setCustomContentView(buildViews(R.layout.notification_focus, false))
-      .setCustomBigContentView(buildViews(R.layout.notification_focus_big, true))
+      .setCustomContentView(buildViews(R.layout.notification_schedule, COMPACT_SEGMENTS, 360, 24))
+      .setCustomBigContentView(buildViews(R.layout.notification_schedule_big, BIG_SEGMENTS, 960, 42))
       .setStyle(NotificationCompat.DecoratedCustomViewStyle())
       .build()
   }
