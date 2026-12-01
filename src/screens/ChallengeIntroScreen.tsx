@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Dimensions, NativeSyntheticEvent, NativeScrollEvent, TouchableOpacity, BackHandler } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { Colors, Spacing, Typography } from '../constants/theme';
+import { Colors, Spacing, Typography, STATUS_BAR_STYLE } from '../constants/theme';
 import { PixelIcon } from '../components/PixelIcon';
 import { Eyebrow, LogoFlame, PrimaryButton } from '../components/ChallengeParts';
 import { useHaptics } from '../hooks/useHaptics';
@@ -79,7 +79,7 @@ export const ChallengeIntroScreen: React.FC<Props> = ({ avatar, onDone, onClose 
 
   return (
     <View style={styles.container}>
-      <StatusBar style="light" />
+      <StatusBar style={STATUS_BAR_STYLE} />
       <ScrollView
         ref={scrollRef}
         horizontal

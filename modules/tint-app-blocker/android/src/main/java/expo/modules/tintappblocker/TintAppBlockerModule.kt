@@ -223,6 +223,18 @@ class TintAppBlockerModule : Module() {
       Unit
     }
 
+    // Light or dark: kept where it can be read at once when the app starts (the colours are fixed when the screens are built).
+    Function("getThemeMode") {
+      val context = appContext.reactContext ?: return@Function "dark"
+      context.getSharedPreferences("tint_theme", Context.MODE_PRIVATE).getString("mode", "dark") ?: "dark"
+    }
+
+    Function("setThemeMode") { mode: String ->
+      val context = appContext.reactContext ?: return@Function Unit
+      context.getSharedPreferences("tint_theme", Context.MODE_PRIVATE).edit().putString("mode", if (mode == "light") "light" else "dark").commit()
+      Unit
+    }
+
     Function("stopBlocking") {
       val context = appContext.reactContext ?: return@Function Unit
       val intent = Intent(context, BlockingForegroundService::class.java).apply {

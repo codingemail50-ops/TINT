@@ -4,7 +4,7 @@ import { View, Text, StyleSheet, TextInput, TouchableOpacity, KeyboardAvoidingVi
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, BorderRadius, Fonts } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Fonts, T, STATUS_BAR_STYLE } from '../constants/theme';
 import { supabase } from '../lib/supabase';
 import { useHaptics } from '../hooks/useHaptics';
 import { AvatarWall } from '../components/AvatarWall';
@@ -234,7 +234,7 @@ export const CreateAccountScreen: React.FC<Props> = ({
       {/* paddingBottom lifts the whole form: phones with the three on-screen buttons (not the line) covered the
           "Already have an account? Log in" link and the Google button at the bottom */}
       <View style={[styles.container, { paddingBottom: Math.max(insets.bottom + 40, 84) }]}>
-        <StatusBar style="light" />
+        <StatusBar style={STATUS_BAR_STYLE} />
         {/* Tiled the whole screen height on purpose (not just a header band) —
             the wall stays faintly visible above AND below the form instead
             of fading to solid black by the bottom. */}
@@ -250,7 +250,7 @@ export const CreateAccountScreen: React.FC<Props> = ({
             so fewer repeats are needed to span the screen's width too. */}
         {!!avatar && <AvatarWall icons={[avatar]} alternateDirection rows={24} cellSize={78} angleDeg={-8} durationMs={22000} />}
         <LinearGradient
-          colors={['rgba(6,6,8,0.45)', 'rgba(6,6,8,0.75)', 'rgba(6,6,8,0.75)', 'rgba(6,6,8,0.45)']}
+          colors={[T('rgba(6,6,8,0.45)'), T('rgba(6,6,8,0.75)'), T('rgba(6,6,8,0.75)'), T('rgba(6,6,8,0.45)')]}
           locations={[0, 0.35, 0.75, 1]}
           style={StyleSheet.absoluteFillObject}
           pointerEvents="none"

@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, Pressable } from 'react-native';
-import { Colors, Spacing, BorderRadius, Fonts } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Fonts, T } from '../constants/theme';
 import { useHaptics } from '../hooks/useHaptics';
 import { MotivationalMessage } from '../data/motivationalMessages';
 import { parseMotivationalTemplate } from '../utils/motivation';
@@ -47,7 +47,7 @@ export const MotivationalPostcard: React.FC<Props> = ({ visible, message, goalTe
 
 const styles = StyleSheet.create({
   backdrop: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.78)',
+    flex: 1, backgroundColor: T('rgba(0,0,0,0.78)'),
     alignItems: 'center', justifyContent: 'center', padding: Spacing.xl,
   },
   card: {
@@ -70,5 +70,5 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xl, paddingVertical: 10, paddingHorizontal: Spacing.xl,
     borderRadius: BorderRadius.full, backgroundColor: Colors.pop,
   },
-  dismissText: { fontSize: 14, fontFamily: Fonts.bold, color: '#000' },
+  dismissText: { fontSize: 14, fontFamily: Fonts.bold, color: T('#000') },
 });

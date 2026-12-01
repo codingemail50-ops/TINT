@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, KeyboardAvoidingView, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { Colors, Spacing, BorderRadius, Fonts, TAB_BAR_CLEARANCE } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Fonts, TAB_BAR_CLEARANCE, T, STATUS_BAR_STYLE } from '../constants/theme';
 import { LeaderboardEntry, LeaderboardPeriod, minsForPeriod, splitLockedIn } from '../data/leaderboard';
 import { LeaderboardCard } from '../components/LeaderboardCard';
 import { LeaderboardPodium } from '../components/LeaderboardPodium';
@@ -126,7 +126,7 @@ export const LeaderboardScreen: React.FC<Props> = ({ appState, userId }) => {
 
   return (
     <View style={styles.container}>
-      <StatusBar style="light" />
+      <StatusBar style={STATUS_BAR_STYLE} />
       {/* Wraps the whole scroll so the "Add a friend" search box (moved
           right below the scope toggle, close to the top, for the same
           reason) shrinks the visible area instead of just sitting wherever
@@ -252,7 +252,7 @@ const styles = StyleSheet.create({
   // "Hall of Fame" (the lifetime/overall tab) reads as a distinct, special
   // caption rather than a third plain tab -- orange in both states, just
   // muted when not selected instead of grey like the other two.
-  periodTabHallOfFame: { color: 'rgba(255,106,0,0.55)' },
+  periodTabHallOfFame: { color: T('rgba(255,106,0,0.55)') },
   periodTabHallOfFameActive: { color: Colors.pop },
 
   scopeRow: {

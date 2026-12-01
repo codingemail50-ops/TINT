@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Animated, AppState as RNAppSt
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, BorderRadius } from '../constants/theme';
+import { Colors, Typography, BorderRadius, T } from '../constants/theme';
 import { WalkthroughScreen } from '../screens/WalkthroughScreen';
 import { AvatarExamScreen } from '../screens/AvatarExamScreen';
 import { FocusGoalScreen } from '../screens/FocusGoalScreen';
@@ -1222,7 +1222,7 @@ const styles = StyleSheet.create({
   },
   // The splash sits on top of everything until the first screen is ready.
   splashOverlay: {
-    ...StyleSheet.absoluteFillObject, zIndex: 100, elevation: 100, backgroundColor: '#080808',
+    ...StyleSheet.absoluteFillObject, zIndex: 100, elevation: 100, backgroundColor: T('#080808'),
   },
   // "Taking longer than usual" notice, drawn over the bottom of the splash.
   bootSlowBox: {
@@ -1239,7 +1239,7 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.full, backgroundColor: Colors.pop,
   },
   bootSlowButtonText: {
-    color: '#000', fontSize: 15, fontWeight: '700',
+    color: T('#000'), fontSize: 15, fontWeight: '700',
   },
   tabScreenSlot: {
     ...StyleSheet.absoluteFillObject,
@@ -1258,7 +1258,7 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     paddingTop: 12,
     paddingHorizontal: 16,
-    shadowColor: '#000',
+    shadowColor: T('#000'),
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,
     shadowRadius: 12,

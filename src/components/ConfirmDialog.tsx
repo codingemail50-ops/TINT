@@ -8,7 +8,7 @@
 
 import React, { useRef } from 'react';
 import { Modal, View, Text, StyleSheet, TouchableOpacity, Pressable } from 'react-native';
-import { Colors, Spacing, BorderRadius, Fonts } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Fonts, T } from '../constants/theme';
 import { PrimaryButton, challengeStyles } from './ChallengeParts';
 
 export interface DialogConfig {
@@ -64,7 +64,7 @@ export const ConfirmDialog: React.FC<Props> = ({ dialog, onConfirm, onCancel }) 
 };
 
 const s = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'center', padding: Spacing.xl },
+  backdrop: { flex: 1, backgroundColor: T('rgba(0,0,0,0.75)'), justifyContent: 'center', padding: Spacing.xl },
   card: { gap: Spacing.md },
   title: { fontFamily: Fonts.pixel, fontSize: 30, color: Colors.textPrimary },
   danger: {

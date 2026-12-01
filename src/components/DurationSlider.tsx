@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, PanResponder, LayoutChangeEvent } from 'react-native';
-import { Colors, Spacing, BorderRadius, Typography, Fonts } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Typography, Fonts, T } from '../constants/theme';
 
 // Task length picker (New Task and Edit Task). Drag the thumb, or tap the bar to
 // jump there: the value follows the finger one minute at a time. The -1m / +1m
@@ -142,7 +142,7 @@ const sliderSt = StyleSheet.create({
     width: THUMB, height: THUMB,
     borderRadius: THUMB / 2,
     backgroundColor: Colors.primary,
-    borderWidth: 3, borderColor: '#fff',
+    borderWidth: 3, borderColor: T('#fff'),
     shadowColor: Colors.primary,
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.6, shadowRadius: 6,

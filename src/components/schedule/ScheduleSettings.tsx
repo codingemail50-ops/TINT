@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, TextInput, Platform, ScrollView, Keyboard, KeyboardEvent, useWindowDimensions } from 'react-native';
-import { Colors, Fonts } from '../../constants/theme';
+import { Colors, Fonts, T } from '../../constants/theme';
 import { BLOCK_COLORS, MEANING_MAX } from '../../schedule/layout.ts';
 import { Portal, useBackClose } from '../../utils/overlayPortal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -194,7 +194,7 @@ const SettingsCard: React.FC<Props> = ({ onClose, sleepText, onSleep, onSleepOff
                   onChangeText={t => setNames(n => ({ ...n, [c.id]: t.slice(0, MEANING_MAX) }))}
                   onFocus={() => reveal(c.id)}
                   placeholder={`${c.label} is for…`}
-                  placeholderTextColor="#5d5d68"
+                  placeholderTextColor={T('#5d5d68')}
                   returnKeyType="done"
                   style={[styles.input, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]}
                   testID={`meaning-${c.id}`}
@@ -228,33 +228,33 @@ export const SettingsButton: React.FC<{ onPress: () => void }> = ({ onPress }) =
 );
 
 const styles = StyleSheet.create({
-  dim: { backgroundColor: 'rgba(0,0,0,0.82)' },
+  dim: { backgroundColor: T('rgba(0,0,0,0.82)') },
   // the area above the keyboard: the card is centred in it and never taller than it
   area: { ...StyleSheet.absoluteFillObject, paddingTop: 54, paddingHorizontal: 22, alignItems: 'center', justifyContent: 'center' },
-  card: { width: '100%', maxWidth: 400, maxHeight: '100%', backgroundColor: '#17171b', borderRadius: 20, paddingTop: 18, paddingHorizontal: 18, paddingBottom: 6, borderWidth: 1, borderColor: '#2c2c33' },
+  card: { width: '100%', maxWidth: 400, maxHeight: '100%', backgroundColor: T('#17171b'), borderRadius: 20, paddingTop: 18, paddingHorizontal: 18, paddingBottom: 6, borderWidth: 1, borderColor: T('#2c2c33') },
   scroll: { flexShrink: 1 },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 2 },
   title: { color: Colors.textPrimary, fontSize: 19, fontFamily: Fonts.bold },
   done: { color: Colors.pop, fontSize: 15, fontFamily: Fonts.bold },
-  section: { color: '#7b7b86', fontSize: 11, letterSpacing: 1.2, fontFamily: Fonts.semibold, marginTop: 18, marginBottom: 6 },
-  syncRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#202026', borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14 },
+  section: { color: T('#7b7b86'), fontSize: 11, letterSpacing: 1.2, fontFamily: Fonts.semibold, marginTop: 18, marginBottom: 6 },
+  syncRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: T('#202026'), borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14 },
   syncDot: { width: 10, height: 10, borderRadius: 5 },
   syncTitle: { color: Colors.textPrimary, fontSize: 14.5, fontFamily: Fonts.semibold },
-  syncDetail: { color: '#9a9aa6', fontSize: 12, lineHeight: 16, fontFamily: Fonts.regular, marginTop: 2 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, backgroundColor: '#202026', borderRadius: 12, paddingVertical: 13, paddingHorizontal: 14 },
+  syncDetail: { color: T('#9a9aa6'), fontSize: 12, lineHeight: 16, fontFamily: Fonts.regular, marginTop: 2 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, backgroundColor: T('#202026'), borderRadius: 12, paddingVertical: 13, paddingHorizontal: 14 },
   rowLabel: { color: Colors.textPrimary, fontSize: 15, fontFamily: Fonts.semibold, flexShrink: 0 },
-  rowValue: { color: '#b4b4be', fontSize: 14, fontFamily: Fonts.semibold, flexShrink: 1, textAlign: 'right' },
-  off: { color: '#8d8d99', fontSize: 13, fontFamily: Fonts.semibold, marginTop: 10, marginLeft: 2 },
-  hint: { color: '#8d8d99', fontSize: 12, fontFamily: Fonts.regular, marginBottom: 8 },
+  rowValue: { color: T('#b4b4be'), fontSize: 14, fontFamily: Fonts.semibold, flexShrink: 1, textAlign: 'right' },
+  off: { color: T('#8d8d99'), fontSize: 13, fontFamily: Fonts.semibold, marginTop: 10, marginLeft: 2 },
+  hint: { color: T('#8d8d99'), fontSize: 12, fontFamily: Fonts.regular, marginBottom: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderRadius: 999, borderWidth: 1, borderColor: '#3a3a44', paddingVertical: 8, paddingHorizontal: 12, backgroundColor: '#202026' },
-  chipOn: { borderColor: Colors.pop, backgroundColor: 'rgba(255,106,0,0.16)' },
-  chipText: { color: '#b4b4be', fontSize: 13, fontFamily: Fonts.semibold },
+  chip: { borderRadius: 999, borderWidth: 1, borderColor: T('#3a3a44'), paddingVertical: 8, paddingHorizontal: 12, backgroundColor: T('#202026') },
+  chipOn: { borderColor: Colors.pop, backgroundColor: T('rgba(255,106,0,0.16)') },
+  chipText: { color: T('#b4b4be'), fontSize: 13, fontFamily: Fonts.semibold },
   chipTextOn: { color: Colors.textPrimary },
-  colorRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#202026', borderRadius: 12, paddingHorizontal: 12, marginBottom: 6 },
+  colorRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: T('#202026'), borderRadius: 12, paddingHorizontal: 12, marginBottom: 6 },
   swatch: { width: 22, height: 22, borderRadius: 11 },
-  swatchEdge: { borderWidth: 1, borderColor: '#55555f' },
+  swatchEdge: { borderWidth: 1, borderColor: T('#55555f') },
   input: { flex: 1, color: Colors.textPrimary, fontSize: 15, fontFamily: Fonts.semibold, paddingVertical: 11 },
-  btn: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: '#34343c', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 },
+  btn: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: T('#34343c'), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 },
   dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: Colors.textPrimary },
 });

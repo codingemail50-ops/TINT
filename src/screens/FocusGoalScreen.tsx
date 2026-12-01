@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Animated, Easing, AppState as
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Colors, Spacing, BorderRadius, Fonts } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Fonts, T, STATUS_BAR_STYLE } from '../constants/theme';
 import { BlobDial } from '../components/BlobDial';
 import { BLOCKABLE_APPS, DEFAULT_BLOCKED_APPS, BLOCKED_APPS_STORAGE_KEY } from '../data/blockableApps';
 import { syncScheduleBlocking } from '../utils/scheduleBlocking';
@@ -149,7 +149,7 @@ export const FocusGoalScreen: React.FC<Props> = ({ initialMins = DEFAULT_MINS, o
 
   return (
     <View style={styles.container}>
-      <StatusBar style="light" />
+      <StatusBar style={STATUS_BAR_STYLE} />
       {onBack && (
         <TouchableOpacity style={styles.backBtn} onPress={onBack} activeOpacity={0.7}>
           <Text style={styles.backText}>← Back</Text>
@@ -225,7 +225,7 @@ export const FocusGoalScreen: React.FC<Props> = ({ initialMins = DEFAULT_MINS, o
               if (!app) return null;
               return (
                 <View key={id} style={[styles.appChip, { backgroundColor: app.color }]}>
-                  <Ionicons name={app.icon} size={18} color="#fff" />
+                  <Ionicons name={app.icon} size={18} color={T('#fff')} />
                 </View>
               );
             })}
@@ -300,7 +300,7 @@ const styles = StyleSheet.create({
   lockBtn: { borderRadius: BorderRadius.md, overflow: 'hidden' },
   lockBtnOff: { opacity: 0.35 },
   lockGradient: { paddingVertical: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.pop },
-  lockText: { fontSize: 17, fontFamily: Fonts.bold, color: '#000', letterSpacing: 0.2 },
+  lockText: { fontSize: 17, fontFamily: Fonts.bold, color: T('#000'), letterSpacing: 0.2 },
   loginLink: { textAlign: 'center', fontSize: 13, color: Colors.textSecondary, fontFamily: Fonts.regular },
   loginLinkStrong: { color: Colors.pop, fontFamily: Fonts.semibold },
 });

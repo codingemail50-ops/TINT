@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, memo } from 'react';
 import { View, Animated, StyleSheet, TouchableOpacity, Dimensions, Easing } from 'react-native';
 import { PixelIcon } from './PixelIcon';
+import { T } from '../constants/theme';
 
 // Split out and memoized so tapping a new avatar only re-renders the (at
 // most two) cells whose selected state actually flipped, instead of every
@@ -168,23 +169,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 4,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: T('rgba(255,255,255,0.12)'),
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.4)',
+    borderColor: T('rgba(255,255,255,0.4)'),
   },
   // "Raised, tappable" read for the interactive picker usage only — see
   // the onPick check in WallCell above.
   cellRaised: {
-    shadowColor: '#000',
+    shadowColor: T('#000'),
     shadowOpacity: 0.5,
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
   cellSelected: {
-    backgroundColor: 'rgba(255,106,0,0.28)',
-    borderColor: 'rgba(255,106,0,0.9)',
+    backgroundColor: T('rgba(255,106,0,0.28)'),
+    borderColor: T('rgba(255,106,0,0.9)'),
     borderRadius: 14,
   },
 });

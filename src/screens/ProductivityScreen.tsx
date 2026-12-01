@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-nati
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path } from 'react-native-svg';
-import { Colors, Spacing, BorderRadius, Typography, Fonts, TAB_BAR_CLEARANCE } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Typography, Fonts, TAB_BAR_CLEARANCE, STATUS_BAR_STYLE } from '../constants/theme';
 import { AppState } from '../utils/storage';
 import { useLockInCreditMins } from '../hooks/useLockInCreditMins';
 import { FocusLogEntry, loadFocusLog, FocusTimeframe, FocusBucket, getFocusSummary, getFocusHeatmap, computeFocusStats } from '../utils/focusLog';
@@ -385,7 +385,7 @@ export const ProductivityScreen: React.FC<Props> = ({ appState }) => {
 
   return (
     <View style={styles.container}>
-      <StatusBar style="light" />
+      <StatusBar style={STATUS_BAR_STYLE} />
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
 
         <Text style={styles.title}>Insights</Text>

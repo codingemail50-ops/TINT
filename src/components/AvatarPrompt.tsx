@@ -6,7 +6,7 @@
 import React, { useState } from 'react';
 import { Modal, View, Text, StyleSheet, TouchableOpacity, Pressable } from 'react-native';
 import { GestureHandlerRootView, ScrollView } from 'react-native-gesture-handler';
-import { Colors, Spacing, BorderRadius, Fonts } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Fonts, T } from '../constants/theme';
 import { AVATARS } from '../data/examPresets';
 import { PixelIcon } from './PixelIcon';
 import { PrimaryButton, challengeStyles } from './ChallengeParts';
@@ -61,7 +61,7 @@ export const AvatarPrompt: React.FC<Props> = ({ visible, current, onSave, onSkip
 };
 
 const s = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'center', padding: Spacing.xl },
+  backdrop: { flex: 1, backgroundColor: T('rgba(0,0,0,0.75)'), justifyContent: 'center', padding: Spacing.xl },
   card: { gap: Spacing.md, maxHeight: '90%' },
   title: { fontFamily: Fonts.pixel, fontSize: 26, color: Colors.textPrimary },
   gridBox: { flexGrow: 0, maxHeight: 300 },

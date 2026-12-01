@@ -28,6 +28,8 @@ type TintAppBlockerNativeModule = {
   leaveScheduleSession?(): boolean;
   resumeScheduleSession?(): void;
   skipBreak?(): boolean;
+  getThemeMode?(): string;
+  setThemeMode?(mode: string): void;
   scheduleAlertCard?(id: string, atMs: number, title: string, body: string, look: string, channelId: string): boolean;
   postAlertCard?(id: string, title: string, body: string, look: string, channelId: string): void;
   isAlertCardPending?(id: string): boolean;
@@ -160,6 +162,15 @@ export function isAlertCardPending(id: string): boolean {
 }
 export function cancelAlertCards(idPrefix: string): void {
   try { NativeModule?.cancelAlertCards?.(idPrefix); } catch {}
+}
+
+/** "light" or "dark": what the person picked. Read at once, so the colours are right from the first screen. "dark" where
+ *  this build cannot say (older build, Expo Go). */
+export function getThemeMode(): 'light' | 'dark' {
+  try { return NativeModule?.getThemeMode?.() === 'light' ? 'light' : 'dark'; } catch { return 'dark'; }
+}
+export function setThemeMode(mode: 'light' | 'dark'): void {
+  try { NativeModule?.setThemeMode?.(mode); } catch {}
 }
 
 /** "Get back to work" during a Break: the rest of that Break becomes a Work block called "Back to work". */

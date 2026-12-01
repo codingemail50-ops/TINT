@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView } from 'rea
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, BorderRadius, Fonts } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Fonts, T } from '../constants/theme';
 import { useHaptics } from '../hooks/useHaptics';
 import { DailyRecapData } from '../utils/dailyRecap';
 
@@ -104,7 +104,7 @@ export const DailyRecapCard: React.FC<Props> = ({ visible, data, onClose }) => {
           </View>
 
           <TouchableOpacity style={styles.shareBtn} onPress={handleShare} disabled={sharing} activeOpacity={0.85}>
-            <Ionicons name="share-outline" size={18} color="#000" />
+            <Ionicons name="share-outline" size={18} color={T('#000')} />
             <Text style={styles.shareText}>{sharing ? 'Preparing…' : 'Share'}</Text>
           </TouchableOpacity>
         </ScrollView>
@@ -114,13 +114,13 @@ export const DailyRecapCard: React.FC<Props> = ({ visible, data, onClose }) => {
 };
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', paddingTop: 70 },
+  backdrop: { flex: 1, backgroundColor: T('rgba(0,0,0,0.85)'), paddingTop: 70 },
   closeBtn: { position: 'absolute', top: 58, right: Spacing.xl, zIndex: 2 },
   scrollContent: { alignItems: 'center', paddingHorizontal: Spacing.xl, paddingBottom: Spacing.xxxl },
 
   card: {
     width: '100%', maxWidth: 380,
-    backgroundColor: '#FFFFFF', borderRadius: BorderRadius.lg,
+    backgroundColor: T('#FFFFFF'), borderRadius: BorderRadius.lg,
     padding: Spacing.xl,
   },
   wordmark: {
@@ -128,27 +128,27 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2, textTransform: 'uppercase', textAlign: 'center', marginBottom: Spacing.md,
   },
   heading: {
-    fontSize: 19, fontFamily: Fonts.bold, color: '#0A0A0A', textAlign: 'center', marginBottom: Spacing.lg,
+    fontSize: 19, fontFamily: Fonts.bold, color: T('#0A0A0A'), textAlign: 'center', marginBottom: Spacing.lg,
   },
 
   goalRow: { alignItems: 'center', marginBottom: Spacing.lg },
-  goalText: { fontSize: 15, fontFamily: Fonts.semibold, color: '#0A0A0A', textAlign: 'center' },
+  goalText: { fontSize: 15, fontFamily: Fonts.semibold, color: T('#0A0A0A'), textAlign: 'center' },
   daysLeft: { fontSize: 13, fontFamily: Fonts.bold, color: Colors.pop, marginTop: 4 },
 
-  divider: { height: 1, backgroundColor: '#E6E6E6', marginBottom: Spacing.lg },
+  divider: { height: 1, backgroundColor: T('#E6E6E6'), marginBottom: Spacing.lg },
 
   statsRow: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: Spacing.lg },
   statBlock: { alignItems: 'center' },
-  statValue: { fontSize: 22, fontFamily: Fonts.bold, color: '#0A0A0A' },
+  statValue: { fontSize: 22, fontFamily: Fonts.bold, color: T('#0A0A0A') },
   statValuePop: { color: Colors.pop },
-  statLabel: { fontSize: 11, fontFamily: Fonts.medium, color: '#8A8A8A', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 2 },
+  statLabel: { fontSize: 11, fontFamily: Fonts.medium, color: T('#8A8A8A'), textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 2 },
 
   taskList: { gap: 10 },
   taskRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  taskMark: { fontSize: 14, fontFamily: Fonts.bold, color: '#C6C6C6', width: 16, textAlign: 'center' },
+  taskMark: { fontSize: 14, fontFamily: Fonts.bold, color: T('#C6C6C6'), width: 16, textAlign: 'center' },
   taskMarkDone: { color: Colors.pop },
-  taskTitle: { flex: 1, fontSize: 14, fontFamily: Fonts.medium, color: '#0A0A0A' },
-  taskTitleMissed: { color: '#B0B0B0', textDecorationLine: 'line-through' },
+  taskTitle: { flex: 1, fontSize: 14, fontFamily: Fonts.medium, color: T('#0A0A0A') },
+  taskTitleMissed: { color: T('#B0B0B0'), textDecorationLine: 'line-through' },
 
   shareBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
@@ -156,5 +156,5 @@ const styles = StyleSheet.create({
     paddingVertical: 14, paddingHorizontal: Spacing.xl, marginTop: Spacing.xl,
     width: '100%', maxWidth: 380,
   },
-  shareText: { fontSize: 15, fontFamily: Fonts.bold, color: '#000' },
+  shareText: { fontSize: 15, fontFamily: Fonts.bold, color: T('#000') },
 });

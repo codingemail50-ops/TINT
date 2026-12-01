@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, NativeSyntheticEvent, NativeScrollEvent, Modal } from 'react-native';
-import { Colors, Spacing, BorderRadius, Fonts } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Fonts, T } from '../constants/theme';
 import { useHaptics } from '../hooks/useHaptics';
 
 const ITEM_H = 44;
@@ -193,7 +193,7 @@ export const DateWheelPicker: React.FC<Props> = ({ visible, initialDate, onClose
 };
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
+  backdrop: { flex: 1, backgroundColor: T('rgba(0,0,0,0.6)'), alignItems: 'center', justifyContent: 'center' },
   card: {
     backgroundColor: Colors.surface, borderRadius: BorderRadius.lg, padding: Spacing.lg,
     width: '86%', borderWidth: 1, borderColor: Colors.border,
@@ -212,5 +212,5 @@ const styles = StyleSheet.create({
   cancelBtn: { flex: 1, paddingVertical: 14, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: Colors.border, alignItems: 'center' },
   cancelText: { fontSize: 15, fontFamily: Fonts.semibold, color: Colors.textSecondary },
   confirmBtn: { flex: 1.4, paddingVertical: 14, borderRadius: BorderRadius.md, backgroundColor: Colors.pop, alignItems: 'center' },
-  confirmText: { fontSize: 15, fontFamily: Fonts.bold, color: '#000' },
+  confirmText: { fontSize: 15, fontFamily: Fonts.bold, color: T('#000') },
 });

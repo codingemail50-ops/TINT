@@ -5,7 +5,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Animated, Easing, ActivityIndicator, Pressable, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, BorderRadius, Fonts } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Fonts, T } from '../constants/theme';
 import { BLOCKABLE_APPS } from '../data/blockableApps';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { buildBonfireStage, BONFIRE_STAGE_COUNT } from './pixelBonfireStages';
@@ -23,7 +23,7 @@ export const PrimaryButton: React.FC<{
     activeOpacity={0.85}
   >
     {loading
-      ? <ActivityIndicator color="#000" />
+      ? <ActivityIndicator color={T('#000')} />
       : <Text style={ps.primaryText}>{label}</Text>}
   </TouchableOpacity>
 );
@@ -294,17 +294,17 @@ const ps = StyleSheet.create({
     paddingVertical: 16, alignItems: 'center', justifyContent: 'center',
   },
   primaryDisabled: { opacity: 0.45 },
-  primaryText: { fontSize: 17, fontFamily: Fonts.bold, color: '#000', letterSpacing: 0.2 },
+  primaryText: { fontSize: 17, fontFamily: Fonts.bold, color: T('#000'), letterSpacing: 0.2 },
   secondary: {
     borderRadius: BorderRadius.md, borderWidth: 2, borderColor: Colors.border,
     paddingVertical: 14, alignItems: 'center', justifyContent: 'center',
   },
   secondaryText: { fontSize: 15, fontFamily: Fonts.semibold, color: Colors.textPrimary },
   light: {
-    backgroundColor: '#FFFFFF', borderRadius: BorderRadius.md,
+    backgroundColor: T('#FFFFFF'), borderRadius: BorderRadius.md,
     paddingVertical: 14, alignItems: 'center', justifyContent: 'center',
   },
-  lightText: { fontSize: 15, fontFamily: Fonts.bold, color: '#000' },
+  lightText: { fontSize: 15, fontFamily: Fonts.bold, color: T('#000') },
   eyebrow: {
     fontFamily: Fonts.pixel, fontSize: 18, color: Colors.pop,
     letterSpacing: 1.5, textTransform: 'uppercase',
@@ -327,7 +327,7 @@ const ps = StyleSheet.create({
   appRowCompact: { height: 40, paddingHorizontal: 12, gap: 10 },
   appRowOn: { backgroundColor: Colors.pop, borderColor: Colors.pop },
   appRowText: { flex: 1, fontSize: 15, fontFamily: Fonts.semibold, color: Colors.textSecondary },
-  appRowTextOn: { color: '#000' },
+  appRowTextOn: { color: T('#000') },
   barRow: { flexDirection: 'row', gap: 6 },
   barSegment: {
     flex: 1, height: 12, borderRadius: 3, overflow: 'hidden',

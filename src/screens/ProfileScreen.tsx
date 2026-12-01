@@ -6,7 +6,7 @@ import {
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, BorderRadius, Fonts, Typography, TAB_BAR_CLEARANCE } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Fonts, Typography, TAB_BAR_CLEARANCE, T, STATUS_BAR_STYLE } from '../constants/theme';
 import { PixelIcon } from '../components/PixelIcon';
 import { AVATARS, EXAM_TYPES, PICKABLE_EXAM_TYPES, ExamType, CustomExam, ClassTwelveStream, CLASS_TWELVE_STREAMS } from '../data/examPresets';
 import { AppState, StorageService } from '../utils/storage';
@@ -20,6 +20,7 @@ import { supabase } from '../lib/supabase';
 import { FocusGoalScreen } from './FocusGoalScreen';
 import { CustomExamModal } from '../components/CustomExamModal';
 import { useHaptics } from '../hooks/useHaptics';
+import { askSwitchTheme, currentTheme } from '../utils/appearance';
 
 interface Props {
   appState: AppState;
@@ -145,7 +146,7 @@ export const ProfileScreen: React.FC<Props> = ({ appState, userId, onStateChange
 
   return (
     <View style={styles.container}>
-      <StatusBar style="light" />
+      <StatusBar style={STATUS_BAR_STYLE} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
@@ -196,6 +197,15 @@ export const ProfileScreen: React.FC<Props> = ({ appState, userId, onStateChange
           </View>
           <Text style={styles.goalChange}>Change</Text>
           <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.goalRow} onPress={askSwitchTheme} activeOpacity={0.75} testID="appearance-row" accessibilityRole="button">
+          <View style={{ flex: 1 }}>
+            <Text style={styles.goalLabel}>Appearance</Text>
+            <Text style={styles.goalValue}>{currentTheme() === 'light' ? 'Light mode' : 'Dark mode'}</Text>
+          </View>
+          <Text style={styles.goalChange}>Switch</Text>
+          <Ionicons name={currentTheme() === 'light' ? 'sunny-outline' : 'moon-outline'} size={16} color={Colors.textMuted} />
         </TouchableOpacity>
 
         <FriendsPanel userId={userId} />
@@ -425,7 +435,7 @@ const styles = StyleSheet.create({
   accountLink: { fontSize: 13, fontFamily: Fonts.medium, color: Colors.textSecondary },
   accountLinkDanger: { color: Colors.danger },
 
-  confirmBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
+  confirmBackdrop: { flex: 1, backgroundColor: T('rgba(0,0,0,0.6)'), alignItems: 'center', justifyContent: 'center' },
   confirmCard: {
     backgroundColor: Colors.surface, borderRadius: BorderRadius.lg, padding: Spacing.lg,
     width: '84%', borderWidth: 1, borderColor: Colors.border, gap: Spacing.xs,
@@ -436,7 +446,7 @@ const styles = StyleSheet.create({
   confirmCancelBtn: { flex: 1, paddingVertical: 13, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: Colors.border, alignItems: 'center' },
   confirmCancelText: { fontSize: 15, fontFamily: Fonts.semibold, color: Colors.textSecondary },
   confirmLogoutBtn: { flex: 1, paddingVertical: 13, borderRadius: BorderRadius.md, backgroundColor: Colors.danger, alignItems: 'center' },
-  confirmLogoutText: { fontSize: 15, fontFamily: Fonts.bold, color: '#000' },
+  confirmLogoutText: { fontSize: 15, fontFamily: Fonts.bold, color: T('#000') },
 
   searchBox: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
@@ -484,7 +494,7 @@ const styles = StyleSheet.create({
   editProfileHint: { fontSize: 11, color: Colors.pop, fontFamily: Fonts.semibold, marginTop: 4, textTransform: 'uppercase', letterSpacing: 0.5 },
   sectionLabelPop: { color: Colors.pop, fontFamily: Fonts.semibold },
 
-  editBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
+  editBackdrop: { flex: 1, backgroundColor: T('rgba(0,0,0,0.6)'), alignItems: 'center', justifyContent: 'center' },
   editCard: {
     backgroundColor: Colors.surface, borderRadius: BorderRadius.lg, padding: Spacing.lg,
     width: '86%', maxHeight: '80%', borderWidth: 1, borderColor: Colors.border, gap: Spacing.sm,
@@ -507,7 +517,7 @@ const styles = StyleSheet.create({
   editCancelText: { fontSize: 15, fontFamily: Fonts.semibold, color: Colors.textSecondary },
   editSaveBtn: { flex: 1, paddingVertical: 13, borderRadius: BorderRadius.md, backgroundColor: Colors.pop, alignItems: 'center' },
   editSaveBtnDisabled: { backgroundColor: Colors.surfaceElevated },
-  editSaveText: { fontSize: 15, fontFamily: Fonts.bold, color: '#000' },
+  editSaveText: { fontSize: 15, fontFamily: Fonts.bold, color: T('#000') },
 
   examScroll: { maxHeight: 360 },
   examOtherBtn: {
@@ -517,7 +527,7 @@ const styles = StyleSheet.create({
   },
   examOtherBtnActive: { backgroundColor: Colors.pop, borderColor: Colors.pop },
   examOtherText: { fontSize: 14, fontFamily: Fonts.bold, color: Colors.textSecondary },
-  examOtherTextActive: { color: '#000' },
+  examOtherTextActive: { color: T('#000') },
   examGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   streamRow: { marginTop: 12 },
   streamLabel: { fontSize: 11, fontFamily: Fonts.bold, color: Colors.textMuted, letterSpacing: 1, marginBottom: 8 },
@@ -528,7 +538,7 @@ const styles = StyleSheet.create({
   },
   streamChipActive: { backgroundColor: Colors.pop, borderColor: Colors.pop },
   streamChipText: { fontSize: 12, fontFamily: Fonts.semibold, color: Colors.textSecondary },
-  streamChipTextActive: { color: '#000' },
+  streamChipTextActive: { color: T('#000') },
   examCard: {
     width: '47%', backgroundColor: Colors.surfaceElevated, borderRadius: BorderRadius.md,
     padding: Spacing.sm, borderWidth: 2, borderColor: Colors.border,
@@ -536,8 +546,8 @@ const styles = StyleSheet.create({
   },
   examCardActive: { borderColor: Colors.pop, backgroundColor: Colors.pop },
   examCardText: { fontSize: 14, fontFamily: Fonts.bold, color: Colors.textPrimary },
-  examCardTextActive: { color: '#000' },
+  examCardTextActive: { color: T('#000') },
   examCheckbox: { width: 18, height: 18, borderRadius: 5, borderWidth: 2, borderColor: Colors.border, alignItems: 'center', justifyContent: 'center' },
-  examCheckboxActive: { backgroundColor: '#000', borderColor: '#000' },
+  examCheckboxActive: { backgroundColor: T('#000'), borderColor: T('#000') },
   examCheckmark: { color: Colors.pop, fontSize: 11, fontFamily: Fonts.bold },
 });

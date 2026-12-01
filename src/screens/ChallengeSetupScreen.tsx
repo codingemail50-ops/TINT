@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Share,
 import { StatusBar } from 'expo-status-bar';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, BorderRadius, Fonts } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Fonts, T, STATUS_BAR_STYLE } from '../constants/theme';
 import { PixelIcon } from '../components/PixelIcon';
 import {
   AppPicker, Eyebrow, PrimaryButton, SecondaryButton, challengeStyles as cs,
@@ -374,7 +374,7 @@ export const ChallengeSetupScreen: React.FC<Props> = ({ onStarted, onLogout, onA
   if (step === 'loading') {
     return (
       <View style={[cs.screen, styles.center]}>
-        <StatusBar style="light" />
+        <StatusBar style={STATUS_BAR_STYLE} />
         <ActivityIndicator color={Colors.pop} />
         {slowLoad && <Text style={[cs.sub, styles.loadingHint]}>Checking your account...</Text>}
       </View>
@@ -383,7 +383,7 @@ export const ChallengeSetupScreen: React.FC<Props> = ({ onStarted, onLogout, onA
 
   return (
     <View style={cs.screen}>
-      <StatusBar style="light" />
+      <StatusBar style={STATUS_BAR_STYLE} />
       <ScrollView contentContainerStyle={cs.content} keyboardShouldPersistTaps="handled">
         {step === 'permissions' && (
           <>
@@ -641,7 +641,7 @@ const styles = StyleSheet.create({
   permRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   grantBtn: { backgroundColor: Colors.pop, borderRadius: BorderRadius.full, paddingVertical: 8, paddingHorizontal: 16 },
   grantBtnOptional: { backgroundColor: 'transparent', borderWidth: 2, borderColor: Colors.border },
-  grantText: { fontSize: 13, fontFamily: Fonts.bold, color: '#000' },
+  grantText: { fontSize: 13, fontFamily: Fonts.bold, color: T('#000') },
   grantTextOptional: { color: Colors.textPrimary },
   startRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   startChip: {
@@ -650,7 +650,7 @@ const styles = StyleSheet.create({
   },
   startChipOn: { backgroundColor: Colors.pop, borderColor: Colors.pop },
   startChipText: { fontSize: 13, fontFamily: Fonts.semibold, color: Colors.textSecondary },
-  startChipTextOn: { color: '#000' },
+  startChipTextOn: { color: T('#000') },
   codeInput: {
     fontFamily: Fonts.pixel, fontSize: 40, letterSpacing: 8, color: Colors.textPrimary, textAlign: 'center',
     backgroundColor: Colors.surface, borderRadius: BorderRadius.lg, borderWidth: 2, borderColor: Colors.border,

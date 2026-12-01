@@ -11,7 +11,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, View, Text, StyleSheet, TouchableOpacity, Pressable } from 'react-native';
 import { GestureHandlerRootView, ScrollView } from 'react-native-gesture-handler';
-import { Colors, Spacing, BorderRadius, Fonts } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Fonts, T } from '../constants/theme';
 import { PrimaryButton, SecondaryButton, challengeStyles } from './ChallengeParts';
 import { registerDialogHost, DialogSpec, DialogButton } from '../utils/dialog';
 
@@ -99,7 +99,7 @@ export const DialogHost: React.FC = () => {
 };
 
 const s = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'center', padding: Spacing.xl },
+  backdrop: { flex: 1, backgroundColor: T('rgba(0,0,0,0.75)'), justifyContent: 'center', padding: Spacing.xl },
   card: { gap: Spacing.md },
   title: { fontFamily: Fonts.pixel, fontSize: 26, color: Colors.textPrimary },
   messageBox: { flexGrow: 0, maxHeight: 280 },

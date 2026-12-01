@@ -15,7 +15,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import { Modal, View, Text, StyleSheet, TouchableOpacity, Pressable, useWindowDimensions } from 'react-native';
 import { GestureHandlerRootView, ScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Colors, Spacing, BorderRadius, Fonts } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Fonts, T } from '../constants/theme';
 import { Eyebrow, PrimaryButton } from './ChallengeParts';
 import { openPrivacyPolicy } from '../utils/accountDeletion';
 import { hasPermissionConsent, setPermissionConsent, ConsentPermission } from '../utils/permissionConsent';
@@ -177,7 +177,7 @@ export function usePermissionConsentGate(context: DisclosureContext = 'focus') {
 
 const s = StyleSheet.create({
   backdrop: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.78)', justifyContent: 'center', paddingHorizontal: Spacing.lg,
+    flex: 1, backgroundColor: T('rgba(0,0,0,0.78)'), justifyContent: 'center', paddingHorizontal: Spacing.lg,
   },
   card: {
     backgroundColor: Colors.surface, borderRadius: BorderRadius.lg,

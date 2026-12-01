@@ -6,7 +6,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
-import { Colors, Spacing, BorderRadius, Fonts } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Fonts, T, STATUS_BAR_STYLE } from '../constants/theme';
 import { PixelIcon } from '../components/PixelIcon';
 import {
   DayFlame, DayProgressBar, Eyebrow, HoldToConfirm, LightButton, LogoFlame, PrimaryButton, SecondaryButton, useNow, challengeStyles as cs,
@@ -230,7 +230,7 @@ export const ChallengeHomeScreen: React.FC<Props> = ({ onRestart, onUpgrade, onA
   if (!local) {
     return (
       <View style={[cs.screen, styles.center]}>
-        <StatusBar style="light" />
+        <StatusBar style={STATUS_BAR_STYLE} />
         <ActivityIndicator color={Colors.pop} />
         {slowLoad && <Text style={[cs.sub, { marginTop: 16, textAlign: 'center' }]}>Loading your 7 Day Lock In...</Text>}
       </View>
@@ -335,7 +335,7 @@ export const ChallengeHomeScreen: React.FC<Props> = ({ onRestart, onUpgrade, onA
     if (winVariant === null) {
       return (
         <View style={[cs.screen, styles.center]}>
-          <StatusBar style="light" />
+          <StatusBar style={STATUS_BAR_STYLE} />
           <ActivityIndicator color={Colors.pop} />
         </View>
       );
@@ -343,7 +343,7 @@ export const ChallengeHomeScreen: React.FC<Props> = ({ onRestart, onUpgrade, onA
     const wording = WIN_VARIANTS[winVariant];
     return (
       <View style={cs.screen}>
-        <StatusBar style="light" />
+        <StatusBar style={STATUS_BAR_STYLE} />
         <ScrollView contentContainerStyle={[cs.content, styles.contentGrow]}>
           <View ref={cardRef} collapsable={false} style={[cs.card, styles.reportCard]}>
             <LogoFlame size={96} />
@@ -381,7 +381,7 @@ export const ChallengeHomeScreen: React.FC<Props> = ({ onRestart, onUpgrade, onA
   if (local.status === 'quit') {
     return (
       <View style={cs.screen}>
-        <StatusBar style="light" />
+        <StatusBar style={STATUS_BAR_STYLE} />
         <ScrollView contentContainerStyle={[cs.content, styles.contentGrow]}>
           <Eyebrow>Challenge ended</Eyebrow>
           <Text style={cs.title}>You made it to day {local.quitDay ?? day}.</Text>
@@ -400,7 +400,7 @@ export const ChallengeHomeScreen: React.FC<Props> = ({ onRestart, onUpgrade, onA
   const blockedPkgs = packageNamesFor(local.apps);
   return (
     <View style={cs.screen}>
-      <StatusBar style="light" />
+      <StatusBar style={STATUS_BAR_STYLE} />
       <ScrollView contentContainerStyle={[cs.content, styles.contentGrow]}>
         <Eyebrow>7 Day Lock In</Eyebrow>
         <View style={styles.titleRow}>
@@ -563,7 +563,7 @@ const styles = StyleSheet.create({
   memberTagOut: { color: Colors.textMuted },
   emergencyOn: { borderColor: Colors.pop, alignItems: 'center' },
   emergencyOnText: { fontSize: 14, fontFamily: Fonts.bold, color: Colors.pop },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'center', padding: Spacing.xl },
+  backdrop: { flex: 1, backgroundColor: T('rgba(0,0,0,0.75)'), justifyContent: 'center', padding: Spacing.xl },
   leaveCard: { gap: Spacing.md },
   leaveTitle: { fontFamily: Fonts.pixel, fontSize: 30, color: Colors.textPrimary },
   stay: { color: Colors.pop, fontFamily: Fonts.semibold, fontSize: 15 },

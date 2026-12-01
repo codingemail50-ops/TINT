@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Modal, Pressable, useWindowDimensions } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, runOnJS, Easing, interpolate } from 'react-native-reanimated';
-import { Colors, Fonts } from '../../constants/theme';
+import { Colors, Fonts, T } from '../../constants/theme';
 import {
   fixNight, sleepLength, isUnhealthy, hoursLabel, BED_MIN, BED_MAX, WAKE_MIN, WAKE_MAX, SLEEP_STEP, type Night,
 } from '../../schedule/sleep.ts';
@@ -155,28 +155,28 @@ const SleepCard: React.FC<{ state: SleepEdit; onSave: (night: Night, everyNight:
 };
 
 const styles = StyleSheet.create({
-  dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.78)', alignItems: 'center', justifyContent: 'center', padding: 22 },
+  dim: { flex: 1, backgroundColor: T('rgba(0,0,0,0.78)'), alignItems: 'center', justifyContent: 'center', padding: 22 },
   dimWrap: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', padding: 22 },
-  dimBg: { backgroundColor: 'rgba(0,0,0,0.78)' },
-  card: { width: '100%', maxWidth: 380, backgroundColor: '#17171b', borderRadius: 20, padding: 20, borderWidth: 1, borderColor: '#2c2c33' },
+  dimBg: { backgroundColor: T('rgba(0,0,0,0.78)') },
+  card: { width: '100%', maxWidth: 380, backgroundColor: T('#17171b'), borderRadius: 20, padding: 20, borderWidth: 1, borderColor: T('#2c2c33') },
   title: { color: Colors.textPrimary, fontSize: 19, fontFamily: Fonts.bold },
-  body: { color: '#a2a2ad', fontSize: 14, fontFamily: Fonts.regular, marginTop: 8, lineHeight: 20 },
+  body: { color: T('#a2a2ad'), fontSize: 14, fontFamily: Fonts.regular, marginTop: 8, lineHeight: 20 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 20 },
   primary: { backgroundColor: Colors.pop, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 16 },
-  primaryText: { color: '#000', fontSize: 15, fontFamily: Fonts.bold },
-  secondary: { borderRadius: 12, paddingVertical: 11, paddingHorizontal: 14, borderWidth: 1, borderColor: '#34343c' },
+  primaryText: { color: T('#000'), fontSize: 15, fontFamily: Fonts.bold },
+  secondary: { borderRadius: 12, paddingVertical: 11, paddingHorizontal: 14, borderWidth: 1, borderColor: T('#34343c') },
   secondaryText: { color: Colors.textPrimary, fontSize: 15, fontFamily: Fonts.semibold },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16 },
-  rowLabel: { color: '#cfcfd6', fontSize: 15, fontFamily: Fonts.semibold },
+  rowLabel: { color: T('#cfcfd6'), fontSize: 15, fontFamily: Fonts.semibold },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  stepBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#26262c', alignItems: 'center', justifyContent: 'center' },
+  stepBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: T('#26262c'), alignItems: 'center', justifyContent: 'center' },
   stepText: { color: Colors.textPrimary, fontSize: 20, lineHeight: 22, fontFamily: Fonts.semibold },
   time: { color: Colors.textPrimary, fontSize: 16, fontFamily: Fonts.bold, minWidth: 74, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  total: { color: '#a2a2ad', fontSize: 13, fontFamily: Fonts.semibold, marginTop: 14 },
+  total: { color: T('#a2a2ad'), fontSize: 13, fontFamily: Fonts.semibold, marginTop: 14 },
   everyRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
-  switch: { width: 34, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: '#8d8d99', padding: 2, justifyContent: 'center' },
+  switch: { width: 34, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: T('#8d8d99'), padding: 2, justifyContent: 'center' },
   switchOn: { backgroundColor: Colors.pop, borderColor: Colors.pop },
-  knob: { width: 13, height: 13, borderRadius: 7, backgroundColor: '#8d8d99' },
-  knobOn: { backgroundColor: '#000', alignSelf: 'flex-end' },
-  everyText: { color: '#cfcfd6', fontSize: 14, fontFamily: Fonts.semibold },
+  knob: { width: 13, height: 13, borderRadius: 7, backgroundColor: T('#8d8d99') },
+  knobOn: { backgroundColor: T('#000'), alignSelf: 'flex-end' },
+  everyText: { color: T('#cfcfd6'), fontSize: 14, fontFamily: Fonts.semibold },
 });

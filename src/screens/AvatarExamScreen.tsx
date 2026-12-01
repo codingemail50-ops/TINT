@@ -2,7 +2,7 @@ import React, { useState, useRef, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Animated, Dimensions, ScrollView } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Colors, Spacing, BorderRadius, Fonts } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Fonts, T, STATUS_BAR_STYLE } from '../constants/theme';
 import { PICKABLE_EXAM_TYPES, ExamType, AVATARS, CustomExam, ClassTwelveStream, CLASS_TWELVE_STREAMS } from '../data/examPresets';
 import { AvatarWall } from '../components/AvatarWall';
 import { PixelIcon } from '../components/PixelIcon';
@@ -97,7 +97,7 @@ export const AvatarExamScreen: React.FC<Props> = ({ onComplete, onLogin, onChall
 
   return (
     <View style={styles.container}>
-      <StatusBar style="light" />
+      <StatusBar style={STATUS_BAR_STYLE} />
 
       {/* Solid header, entirely above the wall — kept separate on purpose so
           the heading never sits on top of the moving icons. */}
@@ -119,7 +119,7 @@ export const AvatarExamScreen: React.FC<Props> = ({ onComplete, onLogin, onChall
         <AvatarWall icons={AVATARS} selected={avatar} onPick={onPickAvatar} rows={6} cellSize={56} angleDeg={-7} durationMs={42000} active={picking} />
         {picking ? (
           <LinearGradient
-            colors={['rgba(6,6,8,0.9)', 'rgba(6,6,8,0)', 'rgba(6,6,8,0.9)']}
+            colors={[T('rgba(6,6,8,0.9)'), T('rgba(6,6,8,0)'), T('rgba(6,6,8,0.9)')]}
             locations={[0, 0.5, 1]}
             style={StyleSheet.absoluteFillObject}
             pointerEvents="none"
@@ -252,8 +252,8 @@ const examS = StyleSheet.create({
     alignItems: 'center',
     marginBottom: Spacing.lg,
   },
-  challengeText: { fontFamily: Fonts.pixel, fontSize: 24, color: '#000', letterSpacing: 0.5 },
-  challengeSub: { fontSize: 12, fontFamily: Fonts.semibold, color: '#000', opacity: 0.7 },
+  challengeText: { fontFamily: Fonts.pixel, fontSize: 24, color: T('#000'), letterSpacing: 0.5 },
+  challengeSub: { fontSize: 12, fontFamily: Fonts.semibold, color: T('#000'), opacity: 0.7 },
   sectionLabel: { fontFamily: Fonts.pixel, fontSize: 26, color: Colors.textPrimary, letterSpacing: 0.5, marginBottom: Spacing.sm },
   otherBtn: {
     backgroundColor: Colors.surfaceElevated,
@@ -266,7 +266,7 @@ const examS = StyleSheet.create({
   },
   otherText: { fontSize: 15, fontFamily: Fonts.bold, color: Colors.textSecondary },
   otherBtnActive: { backgroundColor: Colors.pop, borderColor: Colors.pop },
-  otherTextActive: { color: '#000' },
+  otherTextActive: { color: T('#000') },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   streamRow: { marginTop: 14 },
   streamLabel: { fontSize: 11, fontFamily: Fonts.bold, color: Colors.textMuted, letterSpacing: 1, marginBottom: 8 },
@@ -277,7 +277,7 @@ const examS = StyleSheet.create({
   },
   streamChipActive: { backgroundColor: Colors.pop, borderColor: Colors.pop },
   streamChipText: { fontSize: 13, fontFamily: Fonts.semibold, color: Colors.textSecondary },
-  streamChipTextActive: { color: '#000' },
+  streamChipTextActive: { color: T('#000') },
   card: {
     backgroundColor: Colors.surfaceElevated,
     borderRadius: BorderRadius.lg,
@@ -291,9 +291,9 @@ const examS = StyleSheet.create({
   },
   cardActive: { borderColor: Colors.pop, backgroundColor: Colors.pop },
   label: { fontSize: 16, fontFamily: Fonts.bold, color: Colors.textPrimary, flex: 1 },
-  labelActive: { color: '#000' },
+  labelActive: { color: T('#000') },
   checkbox: { width: 20, height: 20, borderRadius: 5, borderWidth: 2, borderColor: Colors.border, alignItems: 'center', justifyContent: 'center' },
-  checkboxActive: { backgroundColor: '#000', borderColor: '#000' },
+  checkboxActive: { backgroundColor: T('#000'), borderColor: T('#000') },
   checkmark: { color: Colors.pop, fontSize: 12, fontFamily: Fonts.bold },
   comboNote: { backgroundColor: Colors.popGlow, borderRadius: BorderRadius.md, padding: Spacing.sm, borderWidth: 1, borderColor: Colors.pop + '33', marginTop: Spacing.sm },
   comboText: { fontSize: 13, color: Colors.popLight, lineHeight: 20, fontFamily: Fonts.regular },
@@ -322,7 +322,7 @@ const styles = StyleSheet.create({
   nextBtn: { borderRadius: BorderRadius.md, overflow: 'hidden' },
   nextBtnDisabled: { opacity: 0.45 },
   nextGradient: { paddingVertical: 16, alignItems: 'center', justifyContent: 'center' },
-  nextText: { fontSize: 17, fontFamily: Fonts.bold, color: '#000', letterSpacing: 0.2 },
+  nextText: { fontSize: 17, fontFamily: Fonts.bold, color: T('#000'), letterSpacing: 0.2 },
   loginLink: { textAlign: 'center', fontSize: 13, color: Colors.textSecondary, fontFamily: Fonts.regular },
   loginLinkStrong: { color: Colors.pop, fontFamily: Fonts.semibold },
 });

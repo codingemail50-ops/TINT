@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, Text, StyleSheet, Pressable, AppState, useWindowDimensions } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, runOnJS, interpolate, Extrapolation, Easing, type SharedValue } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { Colors, Fonts } from '../../constants/theme';
+import { Colors, Fonts, T } from '../../constants/theme';
 import { occurrencesOverlapping } from '../../schedule/engine.ts';
 import { moveOccurrence, removeBlock } from '../../schedule/edits.ts';
 import { getSchedule, setBlocks, setSleep, setBlocksAndSleep, setColorNames, setTutorialDone, syncSoon, useSchedule, type UiBlock } from '../../schedule/store.ts';
@@ -232,7 +232,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
     else if (zoomedOut.current) { zoomedOut.current = false; nextStep(4); }
   }, [level, tStep, tutorialOn, nextStep]);
   // opening the settings finishes the last step
-  useEffect(() => { if (tutorialOn && tStep === 5 && settingsOpen) { nextStep(5); showNotice("That's it. Hold a time to add your first block."); } }, [settingsOpen]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (tutorialOn && tStep === 5 && settingsOpen) { nextStep(5); showNotice("That's it, you're a pro. Hold a time to add your first block."); } }, [settingsOpen]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── edit mode ──
   const openNew = useCallback((r: { date: string; startMin: number; endMin: number; rect: WindowRect }) => {
@@ -357,7 +357,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
           </Animated.View>
           <Animated.Text style={[styles.peekSubRow, peekHead]} pointerEvents="none">{stats.todayCount} block{stats.todayCount === 1 ? '' : 's'} · {durationLabel(stats.todayMins)}</Animated.Text>
           {stats.todayCount === 0 && (
-            <Animated.Text style={[styles.peekHint, peekHead]} pointerEvents="none">Nothing planned yet. Swipe up, then hold a time for a second to add a block.</Animated.Text>
+            <Animated.Text style={[styles.peekHint, peekHead]} pointerEvents="none">Nothing planned yet. Swipe up, then hold a time to add your first block. Go on.</Animated.Text>
           )}
 
           <Animated.View style={[styles.header, fullHead]} pointerEvents={full ? 'box-none' : 'none'}>
@@ -446,15 +446,15 @@ const StripCell: React.FC<{ i: number; d: string; z: SharedValue<number>; width:
 };
 
 const styles = StyleSheet.create({
-  sheet: { position: 'absolute', left: 0, right: 0, top: 0, backgroundColor: '#0b0b0d', borderTopColor: Colors.pop, overflow: 'hidden', zIndex: 5, elevation: 16 },
+  sheet: { position: 'absolute', left: 0, right: 0, top: 0, backgroundColor: T('#0b0b0d'), borderTopColor: Colors.pop, overflow: 'hidden', zIndex: 5, elevation: 16 },
   top: { position: 'absolute', left: 0, right: 0, top: 0, zIndex: 6 },
   grab: { alignSelf: 'center', width: 52, height: 5, borderRadius: 3, backgroundColor: Colors.pop, marginTop: 9 },
   peekRow: { position: 'absolute', top: 24, left: 20, right: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   peekTitle: { fontSize: 16, letterSpacing: 1.2, fontFamily: Fonts.bold, color: Colors.pop },
-  peekCue: { fontSize: 12, letterSpacing: 0.4, fontFamily: Fonts.semibold, color: '#8d8d99' },
-  peekSubRow: { position: 'absolute', top: 47, left: 20, fontSize: 12, fontFamily: Fonts.semibold, color: '#cfcfcf' },
+  peekCue: { fontSize: 12, letterSpacing: 0.4, fontFamily: Fonts.semibold, color: T('#8d8d99') },
+  peekSubRow: { position: 'absolute', top: 47, left: 20, fontSize: 12, fontFamily: Fonts.semibold, color: T('#cfcfcf') },
   // solid ground, so the hour lines under the peek never show through the words
-  peekHint: { position: 'absolute', top: 68, left: 0, right: 0, paddingTop: 5, paddingBottom: 10, paddingHorizontal: 20, backgroundColor: '#0b0b0d', fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular, color: Colors.textMuted },
+  peekHint: { position: 'absolute', top: 68, left: 0, right: 0, paddingTop: 5, paddingBottom: 10, paddingHorizontal: 20, backgroundColor: T('#0b0b0d'), fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular, color: Colors.textMuted },
   header: { position: 'absolute', top: 18, left: 0, right: 0 },
   titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingHorizontal: 18, height: 70 },
   titles: { flex: 1, height: 70 },
@@ -467,7 +467,7 @@ const styles = StyleSheet.create({
   stripLetter: { fontSize: 11, fontFamily: Fonts.regular, color: Colors.textMuted },
   stripNum: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginTop: 3 },
   stripCircle: { backgroundColor: Colors.pop, borderRadius: 16 },
-  stripToday: { borderWidth: 1.5, borderColor: '#ffffff' },
+  stripToday: { borderWidth: 1.5, borderColor: T('#ffffff') },
   stripNumText: { fontSize: 15, fontFamily: Fonts.semibold, color: Colors.textPrimary },
   body: { position: 'absolute', left: 0, right: 0, zIndex: 1 },
 });

@@ -5,7 +5,7 @@ import Animated, {
   useAnimatedReaction, Easing, type SharedValue,
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { Colors, Fonts } from '../../constants/theme';
+import { Colors, Fonts, T } from '../../constants/theme';
 import type { DateRange } from '../../schedule/engine.ts';
 import { occurrencesOverlapping } from '../../schedule/engine.ts';
 import type { UiBlock } from '../../schedule/store.ts';
@@ -67,8 +67,9 @@ interface Props {
 interface MonthChip { title: string; color: string; isBreak: boolean }
 interface Item { key: number; block: UiBlock; date: string; dayIdx: number; startMin: number; endMin: number; sub: number; subs: number }
 
-const HEAT_BG = ['#141416', '#262626', '#4a3320', '#9a4d12', '#ff6a00'];
-const HEAT_FG = ['#6a6a6a', '#ffffff', '#ffffff', '#ffffff', '#000000'];
+// the two grey levels turn over in light mode; the orange ones (and the text on them) keep their colours
+const HEAT_BG = [T('#141416'), T('#262626'), '#4a3320', '#9a4d12', '#ff6a00'];
+const HEAT_FG = [T('#6a6a6a'), T('#ffffff'), '#ffffff', '#ffffff', '#000000'];
 const MODE_NONE = 0, MODE_CREATE = 1, MODE_HOLD = 2, MODE_MOVE = 3, MODE_SLEEP = 4;
 const LIFT = 0.75;          // a held block shrinks to this while it is carried
 const SLEEP_KEY = 100000;   // hit keys from here up are sleep, not blocks
@@ -690,7 +691,7 @@ const HeatCell: React.FC<CellProps> = ({ z, sel, row, col, width, height, slide,
 };
 
 const styles = StyleSheet.create({
-  hourLine: { position: 'absolute', height: 1, backgroundColor: '#1c1c20' },
+  hourLine: { position: 'absolute', height: 1, backgroundColor: T('#1c1c20') },
   hourLabel: { position: 'absolute', left: 14, width: 44, fontSize: 11, fontFamily: Fonts.regular, color: Colors.textMuted },
   hourLabelShort: { position: 'absolute', left: 10, width: 24, fontSize: 9, fontFamily: Fonts.regular, color: Colors.textMuted },
   now: { position: 'absolute', height: 2, backgroundColor: Colors.pop, zIndex: 20, elevation: 20 },
@@ -703,26 +704,26 @@ const styles = StyleSheet.create({
   barTitle: { fontSize: 14, fontFamily: Fonts.semibold },
   barTime: { fontSize: 11, fontFamily: Fonts.regular, opacity: 0.75, marginTop: 2 },
   rep: { position: 'absolute', right: 9, top: 7, fontSize: 12, fontFamily: Fonts.semibold, opacity: 0.85 },
-  sleep: { position: 'absolute', overflow: 'hidden', backgroundColor: '#111116', borderWidth: 1, borderStyle: 'dashed', borderColor: '#2b2b33' },
+  sleep: { position: 'absolute', overflow: 'hidden', backgroundColor: T('#111116'), borderWidth: 1, borderStyle: 'dashed', borderColor: T('#2b2b33') },
   sleepInner: { paddingVertical: 7, paddingHorizontal: 10 },
-  sleepTitle: { fontSize: 13, fontFamily: Fonts.semibold, color: '#8d8d99' },
-  sleepSub: { fontSize: 11, fontFamily: Fonts.regular, color: '#5d5d68', marginTop: 2 },
-  ghost: { position: 'absolute', borderRadius: 14, borderWidth: 2, borderStyle: 'dashed', borderColor: '#555' },
-  draft: { position: 'absolute', backgroundColor: '#292929', borderRadius: 12, borderWidth: 2, borderColor: Colors.pop, overflow: 'hidden', justifyContent: 'flex-start' },
-  draftText: { color: '#fff', fontSize: 11, fontFamily: Fonts.semibold, paddingHorizontal: 8, paddingTop: 6 },
+  sleepTitle: { fontSize: 13, fontFamily: Fonts.semibold, color: T('#8d8d99') },
+  sleepSub: { fontSize: 11, fontFamily: Fonts.regular, color: T('#5d5d68'), marginTop: 2 },
+  ghost: { position: 'absolute', borderRadius: 14, borderWidth: 2, borderStyle: 'dashed', borderColor: T('#555') },
+  draft: { position: 'absolute', backgroundColor: T('#292929'), borderRadius: 12, borderWidth: 2, borderColor: Colors.pop, overflow: 'hidden', justifyContent: 'flex-start' },
+  draftText: { color: T('#fff'), fontSize: 11, fontFamily: Fonts.semibold, paddingHorizontal: 8, paddingTop: 6 },
   movePill: { position: 'absolute', left: 3, height: 20, borderRadius: 10, backgroundColor: Colors.pop, paddingHorizontal: 6, justifyContent: 'center' },
-  movePillText: { color: '#000', fontSize: 11, fontFamily: Fonts.bold },
-  ring: { position: 'absolute', left: 0, top: 0, width: 56, height: 56, borderRadius: 28, borderWidth: 3, borderColor: Colors.pop, backgroundColor: 'rgba(255,106,0,0.12)' },
+  movePillText: { color: T('#000'), fontSize: 11, fontFamily: Fonts.bold },
+  ring: { position: 'absolute', left: 0, top: 0, width: 56, height: 56, borderRadius: 28, borderWidth: 3, borderColor: Colors.pop, backgroundColor: T('rgba(255,106,0,0.12)') },
   cell: { position: 'absolute', borderRadius: 12, padding: 6 },
-  cellToday: { borderWidth: 2, borderColor: '#ffffff' },
+  cellToday: { borderWidth: 2, borderColor: T('#ffffff') },
   cellChosen: { borderWidth: 2, borderColor: Colors.pop },
   cellNum: { fontSize: 13, fontFamily: Fonts.semibold },
   chip: { height: 13, marginTop: 2, borderRadius: 4, paddingHorizontal: 3, justifyContent: 'center', overflow: 'hidden' },
-  chipEdge: { borderWidth: 1, borderColor: '#434343' },
-  chipBreak: { opacity: 0.6, borderWidth: 1, borderStyle: 'dashed', borderColor: '#a8a8b2' },
+  chipEdge: { borderWidth: 1, borderColor: T('#434343') },
+  chipBreak: { opacity: 0.6, borderWidth: 1, borderStyle: 'dashed', borderColor: T('#a8a8b2') },
   chipText: { fontSize: 8.5, lineHeight: 11, fontFamily: Fonts.semibold },
   chipMore: { fontSize: 8.5, marginTop: 2, fontFamily: Fonts.semibold, opacity: 0.8 },
   examTag: { position: 'absolute', left: 3, right: 3, bottom: 4, borderRadius: 8, backgroundColor: Colors.pop, paddingVertical: 2, alignItems: 'center' },
-  examTagText: { fontSize: 9, fontFamily: Fonts.bold, color: '#000' },
+  examTagText: { fontSize: 9, fontFamily: Fonts.bold, color: T('#000') },
   cellMins: { position: 'absolute', right: 4, top: 8, fontSize: 8.5, fontFamily: Fonts.semibold, opacity: 0.85 },
 });

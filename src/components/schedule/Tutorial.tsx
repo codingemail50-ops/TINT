@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { View, Text, StyleSheet, Pressable, useWindowDimensions } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withTiming, Easing, interpolate, cancelAnimation } from 'react-native-reanimated';
-import { Colors, Fonts } from '../../constants/theme';
+import { Colors, Fonts, T } from '../../constants/theme';
 
 // The first-time guide, like a game's tutorial: a card at the bottom says what to do, a small looping
 // animation shows it, and it moves on by itself as soon as you do the thing.
@@ -18,9 +18,9 @@ export const TUTORIAL_STEPS = 6;
 
 interface StepText { title: string; body: string }
 export const STEP_TEXT: StepText[] = [
-  { title: 'Open your schedule', body: 'This orange bar is your schedule. Swipe it up to open it (or tap it).' },
-  { title: 'Hold to add a block', body: 'Press and hold an empty time for a second. A square appears: drag to size it, then lift your finger.' },
-  { title: 'Name it', body: 'Type a name. Swipe the card sideways or tap a dot to pick a colour. Choose Work or Break, then tap Done.' },
+  { title: 'Open your schedule', body: 'This orange bar is your schedule. Give it a swipe up (or a tap). It won’t bite.' },
+  { title: 'Hold to add a block', body: 'Press and hold an empty time for a second. A square pops up: drag to size it, then lift your finger.' },
+  { title: 'Name it', body: 'Type a name. Swipe the card sideways or tap a dot to pick a colour. Choose Work or Break, then tap Done. Easy.' },
   { title: 'Move it', body: 'Hold a block for a second, then slide it up or down. Lift your finger to drop it.' },
   { title: 'Zoom out and in', body: 'Pinch two fingers together to see the week, then the month. Spread them to come back to the day.' },
   { title: 'Sleep and colours', body: 'Tap the ⋯ button at the top right to set when you sleep and what each colour is for.' },
@@ -82,7 +82,7 @@ const MoveDemo: React.FC<{ cx: number }> = ({ cx }) => {
       { translateY: interpolate(t.value, [0.3, 0.75], [0, 120], 'clamp') },
       { scale: interpolate(t.value, [0.18, 0.28], [1, 0.8], 'clamp') },
     ],
-    borderColor: t.value > 0.22 ? Colors.pop : '#434343',
+    borderColor: t.value > 0.22 ? Colors.pop : T('#434343'),
   }));
   const ghost = useAnimatedStyle(() => ({ opacity: interpolate(t.value, [0.3, 0.36], [0, 1], 'clamp') * interpolate(t.value, [0.9, 0.97], [1, 0], 'clamp') }));
   const finger = useAnimatedStyle(() => ({
@@ -196,27 +196,27 @@ const styles = StyleSheet.create({
   demoPos: { position: 'absolute', left: 0, right: 0, top: 250, height: DEMO_H },
   demo: { ...StyleSheet.absoluteFillObject },
   trail: { position: 'absolute', width: 3, borderRadius: 2, backgroundColor: Colors.pop },
-  finger: { position: 'absolute', width: FINGER, height: FINGER, borderRadius: FINGER / 2, backgroundColor: 'rgba(255,255,255,0.55)', borderWidth: 2, borderColor: '#fff' },
-  ring: { position: 'absolute', width: 56, height: 56, borderRadius: 28, borderWidth: 3, borderColor: Colors.pop, backgroundColor: 'rgba(255,106,0,0.14)' },
-  square: { position: 'absolute', borderRadius: 12, borderWidth: 2, borderColor: Colors.pop, backgroundColor: '#292929' },
-  demoBlock: { position: 'absolute', borderRadius: 14, borderWidth: 2, backgroundColor: '#434343', padding: 10 },
-  demoBlockText: { color: '#fff', fontSize: 14, fontFamily: Fonts.semibold },
-  ghost: { position: 'absolute', borderRadius: 14, borderWidth: 2, borderStyle: 'dashed', borderColor: '#555' },
-  bar: { position: 'absolute', height: 2, backgroundColor: '#fff' },
+  finger: { position: 'absolute', width: FINGER, height: FINGER, borderRadius: FINGER / 2, backgroundColor: T('rgba(255,255,255,0.55)'), borderWidth: 2, borderColor: T('#fff') },
+  ring: { position: 'absolute', width: 56, height: 56, borderRadius: 28, borderWidth: 3, borderColor: Colors.pop, backgroundColor: T('rgba(255,106,0,0.14)') },
+  square: { position: 'absolute', borderRadius: 12, borderWidth: 2, borderColor: Colors.pop, backgroundColor: T('#292929') },
+  demoBlock: { position: 'absolute', borderRadius: 14, borderWidth: 2, backgroundColor: T('#434343'), padding: 10 },
+  demoBlockText: { color: T('#fff'), fontSize: 14, fontFamily: Fonts.semibold },
+  ghost: { position: 'absolute', borderRadius: 14, borderWidth: 2, borderStyle: 'dashed', borderColor: T('#555') },
+  bar: { position: 'absolute', height: 2, backgroundColor: T('#fff') },
   gearArrow: { position: 'absolute', right: 14, top: 70, alignItems: 'center' },
   gearArrowText: { color: Colors.pop, fontSize: 34, lineHeight: 36, fontFamily: Fonts.bold },
   gearArrowLabel: { color: Colors.pop, fontSize: 12, fontFamily: Fonts.bold },
-  card: { position: 'absolute', left: 14, right: 14, maxWidth: 520, alignSelf: 'center', backgroundColor: '#17171b', borderRadius: 20, padding: 16, borderWidth: 1, borderColor: '#34343c', shadowColor: '#000', shadowOpacity: 0.6, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 20 },
+  card: { position: 'absolute', left: 14, right: 14, maxWidth: 520, alignSelf: 'center', backgroundColor: T('#17171b'), borderRadius: 20, padding: 16, borderWidth: 1, borderColor: T('#34343c'), shadowColor: T('#000'), shadowOpacity: 0.6, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 20 },
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   count: { color: Colors.pop, fontSize: 11, letterSpacing: 1, fontFamily: Fonts.bold },
   dots: { flexDirection: 'row', gap: 5 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#3a3a42' },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: T('#3a3a42') },
   dotOn: { backgroundColor: Colors.pop, width: 16 },
-  dotDone: { backgroundColor: '#8d8d99' },
-  title: { color: '#fff', fontSize: 18, fontFamily: Fonts.bold, marginTop: 8 },
-  body: { color: '#b4b4be', fontSize: 14, lineHeight: 20, fontFamily: Fonts.regular, marginTop: 4 },
+  dotDone: { backgroundColor: T('#8d8d99') },
+  title: { color: T('#fff'), fontSize: 18, fontFamily: Fonts.bold, marginTop: 8 },
+  body: { color: T('#b4b4be'), fontSize: 14, lineHeight: 20, fontFamily: Fonts.regular, marginTop: 4 },
   actions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 },
-  skip: { color: '#8d8d99', fontSize: 13, fontFamily: Fonts.semibold },
+  skip: { color: T('#8d8d99'), fontSize: 13, fontFamily: Fonts.semibold },
   next: { backgroundColor: Colors.pop, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 18 },
-  nextText: { color: '#000', fontSize: 14, fontFamily: Fonts.bold },
+  nextText: { color: T('#000'), fontSize: 14, fontFamily: Fonts.bold },
 });

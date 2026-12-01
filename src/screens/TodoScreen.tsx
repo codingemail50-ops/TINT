@@ -6,7 +6,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, BorderRadius, Typography, Fonts, TAB_BAR_CLEARANCE } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Typography, Fonts, TAB_BAR_CLEARANCE, T, STATUS_BAR_STYLE } from '../constants/theme';
 import { Task, getCombinedPreset, ExamType } from '../data/examPresets';
 import { StorageService, AppState } from '../utils/storage';
 import { TaskItem } from '../components/TaskItem';
@@ -435,7 +435,7 @@ export const TodoScreen: React.FC<Props> = ({
 
   return (
     <View style={styles.container} onLayout={e => setContainerH(e.nativeEvent.layout.height)}>
-      <StatusBar style="light" />
+      <StatusBar style={STATUS_BAR_STYLE} />
 
       {/* ── Header ─────────────────────────────────────────────────────────── */}
       <Animated.View style={[styles.header, {
@@ -981,7 +981,7 @@ const styles = StyleSheet.create({
   // Modal
   modalOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.65)',
+    backgroundColor: T('rgba(0,0,0,0.65)'),
   },
   modalKAV: {
     position: 'absolute',
@@ -1063,8 +1063,8 @@ const styles = StyleSheet.create({
   toggleThumb: {
     width: 20, height: 20,
     borderRadius: 10,
-    backgroundColor: '#fff',
-    shadowColor: '#000',
+    backgroundColor: T('#fff'),
+    shadowColor: T('#000'),
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.3,
     shadowRadius: 2,
@@ -1090,5 +1090,5 @@ const styles = StyleSheet.create({
   createBtn:    { flex: 1, borderRadius: BorderRadius.md, overflow: 'hidden' },
   createBtnDisabled: { opacity: 0.4 },
   createBtnGradient: { paddingVertical: Spacing.md, alignItems: 'center', backgroundColor: Colors.primary },
-  createText:   { ...Typography.headlineSmall, color: '#000', fontSize: 15 },
+  createText:   { ...Typography.headlineSmall, color: T('#000'), fontSize: 15 },
 });

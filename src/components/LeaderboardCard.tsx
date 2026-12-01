@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Colors, Spacing, Fonts, BorderRadius } from '../constants/theme';
+import { Colors, Spacing, Fonts, BorderRadius, T } from '../constants/theme';
 import { PixelIcon } from './PixelIcon';
 import { PixelFlame } from './PixelFlame';
 import { LeaderboardEntry, LeaderboardPeriod, minsForPeriod, formatHMS } from '../data/leaderboard';
@@ -71,7 +71,7 @@ const styles = StyleSheet.create({
   // Black fill; the thin grey edge keeps it visible on the near-black screen.
   lockedNameWrap: { flex: 1, alignItems: 'flex-start' },
   lockedName: {
-    maxWidth: '100%', backgroundColor: '#000000', borderRadius: BorderRadius.sm,
+    maxWidth: '100%', backgroundColor: T('#000000'), borderRadius: BorderRadius.sm,
     borderWidth: 1, borderColor: Colors.gray[800], paddingVertical: 3, paddingHorizontal: 9,
   },
   lockedNameText: { fontSize: 14, fontFamily: Fonts.semibold, color: Colors.textPrimary },

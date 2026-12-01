@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Colors, Spacing, BorderRadius, Fonts } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Fonts, T } from '../constants/theme';
 import { challengeStyles as cs } from './ChallengeParts';
 import {
   StopwatchState, EMPTY_STOPWATCH, stopwatchElapsedMs, startStopwatch, pauseStopwatch, formatStopwatch,
@@ -62,7 +62,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: Spacing.sm, alignSelf: 'stretch' },
   btn: { flex: 1, paddingVertical: 14, borderRadius: BorderRadius.md, alignItems: 'center', justifyContent: 'center' },
   main: { backgroundColor: Colors.pop },
-  mainText: { fontFamily: Fonts.bold, fontSize: 15, color: '#000' },
+  mainText: { fontFamily: Fonts.bold, fontSize: 15, color: T('#000') },
   reset: { borderWidth: 1, borderColor: Colors.border },
   resetText: { fontFamily: Fonts.semibold, fontSize: 15, color: Colors.textSecondary },
   disabled: { opacity: 0.4 },

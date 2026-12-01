@@ -7,7 +7,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Colors, Spacing, BorderRadius, Typography, Fonts } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Typography, Fonts, T, STATUS_BAR_STYLE } from '../constants/theme';
 import { useHaptics } from '../hooks/useHaptics';
 import { syncFocusLog } from '../utils/supabaseStorage';
 import { useLockInCreditMins } from '../hooks/useLockInCreditMins';
@@ -752,7 +752,7 @@ export const FocusScreen: React.FC<Props> = ({
 
   return (
     <View style={[styles.container, !visible && styles.hidden]} pointerEvents={visible ? 'auto' : 'none'}>
-      <StatusBar style="light" />
+      <StatusBar style={STATUS_BAR_STYLE} />
       {disclosureModal}
 
       {phase !== 'active' && (
@@ -956,7 +956,7 @@ export const FocusScreen: React.FC<Props> = ({
       {confirmOpen && (
         <Pressable style={StyleSheet.absoluteFillObject} onPress={closeConfirm}>
           <LinearGradient
-            colors={['rgba(6,6,8,0.2)', 'rgba(20,4,8,0.55)', 'rgba(30,4,10,0.92)']}
+            colors={[T('rgba(6,6,8,0.2)'), T('rgba(20,4,8,0.55)'), T('rgba(30,4,10,0.92)')]}
             locations={[0, 0.45, 1]}
             style={styles.confirmOverlay}
           >
@@ -1094,12 +1094,12 @@ const styles = StyleSheet.create({
   confirmOverlay: { flex: 1, justifyContent: 'flex-end' },
   confirmTimer: {
     position: 'absolute', top: 130, left: 0, right: 0, textAlign: 'center',
-    fontFamily: Fonts.pixel, fontSize: 58, color: 'rgba(255,255,255,0.5)',
+    fontFamily: Fonts.pixel, fontSize: 58, color: T('rgba(255,255,255,0.5)'),
   },
   confirmSheet: {
-    backgroundColor: 'rgba(20,6,10,0.75)',
+    backgroundColor: T('rgba(20,6,10,0.75)'),
     borderTopLeftRadius: BorderRadius.xl, borderTopRightRadius: BorderRadius.xl,
-    borderTopWidth: 1, borderTopColor: 'rgba(240,89,107,0.3)',
+    borderTopWidth: 1, borderTopColor: T('rgba(240,89,107,0.3)'),
     paddingHorizontal: 26, paddingTop: 28, paddingBottom: 34 + TAB_BAR_CLEARANCE,
     alignItems: 'center',
   },

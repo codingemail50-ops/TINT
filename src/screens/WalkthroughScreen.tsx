@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, BorderRadius, Fonts, Typography } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Fonts, Typography, T, STATUS_BAR_STYLE } from '../constants/theme';
 import { Bonfire } from '../components/Bonfire';
 import { PixelIcon } from '../components/PixelIcon';
 import { PixelFlame } from '../components/PixelFlame';
@@ -322,7 +322,7 @@ export const WalkthroughScreen: React.FC<Props> = ({ onDone }) => {
 
   return (
     <View style={styles.container}>
-      <StatusBar style="light" />
+      <StatusBar style={STATUS_BAR_STYLE} />
 
       {/* Swiping back works on every slide except the last (scrollEnabled
           is off there so a stray swipe while typing the goal doesn't lose
@@ -439,7 +439,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceElevated, borderRadius: BorderRadius.lg, borderWidth: 1, borderColor: Colors.border,
     padding: Spacing.md, gap: Spacing.sm,
   },
-  taskPanelLabelDark: { fontFamily: Fonts.pixel, fontSize: 18, color: '#000', letterSpacing: 1.5 },
+  taskPanelLabelDark: { fontFamily: Fonts.pixel, fontSize: 18, color: T('#000'), letterSpacing: 1.5 },
   taskPanelLabel: { fontFamily: Fonts.pixel, fontSize: 18, color: Colors.textSecondary, letterSpacing: 1.5 },
   taskRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, borderRadius: BorderRadius.md, padding: Spacing.sm + 2 },
   taskRowOnOrange: { backgroundColor: Colors.surface },
@@ -506,7 +506,7 @@ const styles = StyleSheet.create({
     paddingVertical: 16, alignItems: 'center', marginTop: Spacing.xxl,
   },
   confirmBtnDisabled: { opacity: 0.4 },
-  confirmText: { fontSize: 16, fontFamily: Fonts.bold, color: '#000' },
+  confirmText: { fontSize: 16, fontFamily: Fonts.bold, color: T('#000') },
 
   revealDate: {
     fontFamily: Fonts.pixel, fontSize: 30, color: Colors.pop, letterSpacing: 0.5, textAlign: 'center',
@@ -521,7 +521,7 @@ const styles = StyleSheet.create({
     width: '100%', backgroundColor: Colors.pop, borderRadius: BorderRadius.full,
     paddingVertical: 18, alignItems: 'center', marginTop: Spacing.xxl,
   },
-  lockInText: { fontSize: 17, fontFamily: Fonts.bold, color: '#000' },
+  lockInText: { fontSize: 17, fontFamily: Fonts.bold, color: T('#000') },
 
   footer: { paddingHorizontal: Spacing.xl, paddingBottom: 48, alignItems: 'center', gap: Spacing.xl },
   dots: { flexDirection: 'row', gap: 8 },
@@ -532,5 +532,5 @@ const styles = StyleSheet.create({
     width: '100%', backgroundColor: Colors.pop, borderRadius: BorderRadius.full,
     paddingVertical: 16, alignItems: 'center',
   },
-  nextText: { fontSize: 16, fontFamily: Fonts.bold, color: '#000' },
+  nextText: { fontSize: 16, fontFamily: Fonts.bold, color: T('#000') },
 });

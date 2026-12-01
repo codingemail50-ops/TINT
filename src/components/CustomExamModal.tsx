@@ -4,7 +4,7 @@ import {
   ScrollView, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, BorderRadius, Fonts } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Fonts, T } from '../constants/theme';
 import { CustomExam } from '../data/examPresets';
 import { useHaptics } from '../hooks/useHaptics';
 import { DateWheelPicker } from './DateWheelPicker';
@@ -191,5 +191,5 @@ const styles = StyleSheet.create({
   footer: { paddingHorizontal: Spacing.xl, paddingBottom: Spacing.xl, paddingTop: Spacing.sm },
   saveBtn: { backgroundColor: Colors.pop, borderRadius: BorderRadius.md, paddingVertical: 16, alignItems: 'center' },
   saveBtnDisabled: { backgroundColor: Colors.surfaceElevated },
-  saveText: { fontSize: 16, fontFamily: Fonts.bold, color: '#000' },
+  saveText: { fontSize: 16, fontFamily: Fonts.bold, color: T('#000') },
 });
