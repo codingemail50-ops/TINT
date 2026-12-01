@@ -45,6 +45,7 @@ Updated 27 Nov 2026. Plain words. Ask for details only when you want them.
 6. Laptop version: pick where to host it.
 
 ## Next for me
+- See docs/TODO.md (1 Dec): the launch to-do list, phase by phase. Next for me: blocking started and stopped by the schedule, block reminders, "Did you do it?" + streak, then the declutter once you send the list.
 - Always-on service that starts/stops blocking by itself (after build #30 is tested).
 - Widgets: exam countdown first.
 - Save the schedule online, then the Chrome/Edge extension for blocking websites.
