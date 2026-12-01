@@ -129,3 +129,18 @@ The release after the test build has ONLY these, nothing more. Details: docs/SCH
 Owner's own work: motivation system, design polish, mascot, calendar UI research, distribution/marketing.
 Backend first, then the owner's UI on top.
 
+## Launch plan (owner + Claude, 1 Dec 2026)
+Why: 25 beta sign-ups, only 3 to 4 use it every day. The task list did not help; the schedule is the next bet. Not thinking about money yet: get it out, see what people really use.
+Order and rough size (focused working days for Claude, not counting waiting for the owner's tests and Play review):
+1. Schedule + blocking together (always-on service starts/stops blocking from blocks, breaks unblock, survives restart), block reminders with the owner's timings: 5 to 8 days (needs 2 to 3 rounds of real-phone tests)
+2. "Did you do it?" at the end of a block, streak from blocks, stats folded into the month view: 2 to 3 days
+3. Declutter: Progress folds into the month, Focus page becomes a "Start now" button, fewer tabs: 2 to 3 days
+4. Emotion and motivation layer v1 (owner decides the feel; Claude wires it): 3 to 5 days
+5. Light usage counting (which screens and features get used) + a feature-request / feedback link: 2 days (privacy policy needs a line, text is locked: owner)
+6. Landing page + beta sign-up (email list the owner contacts by hand): 2 to 3 days
+7. Website / laptop version: schedule layout for wide screens, hosting, installable on iPhone from the browser: 5 to 8 days
+8. Real screenshots (real app, one demo account, clean frames, short captions): 1 to 2 days, after items 1 to 3 look final
+9. Play closed-testing release + store page: 2 to 3 days (+ Google's review time)
+Total: about 4 weeks to a launch-ready beta, if the owner can test within a day each round.
+iPhone: no native app for now (needs an Apple account, and blocking apps on iPhone needs Apple's approval). iPhone users get the website version: schedule, timer, motivation, no app blocking.
+
