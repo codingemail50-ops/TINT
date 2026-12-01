@@ -4,17 +4,21 @@
 //  - session over            (a focus timer reached its end)
 //  - Lock In over            (the 7 Day Lock In finished: start a session or another Lock In)
 //  - daily progress          (hours done today and how close the goal is)
-//  - study block reminders   (10 min before a block starts, 5 min before it ends, when it ends)
-//  - schedule reminders      (planScheduleAlerts: 10 min before a Work block, 5 min before a Break)
+//  - schedule heads-ups      (5 min before a Work block, 5 min before a Break)
+//  - morning / night         (a plan for today is ready / nothing planned for tomorrow)
+// The lines themselves are in alertCopy.ts.
 
-import { alertsBetween, DEFAULT_LEADS, type AlertKind, type AlertLeads, type DateRange, type ScheduleBlock } from './engine.ts';
+import { alertsBetween, DEFAULT_LEADS, occurrencesOverlapping, type AlertKind, type DateRange, type ScheduleBlock } from './engine.ts';
 import type { BlockKind } from './blockingPlan.ts';
+import { DEFAULT_SLEEP, nightOf, type SleepPlan } from './sleep.ts';
+import { breakSoonCard, lockInDoneCard, morningCard, nightCard, progressCard, sessionOverCard, workSoonCard } from './alertCopy.ts';
 
 /** Where tapping an alert takes the person. */
 export type AlertTarget = 'focus' | 'lockin' | 'today' | 'schedule';
 
 export interface AlertText {
   title: string;
+  /** Under the title: the line in TINT's voice. */
   body: string;
 }
 
@@ -22,17 +26,8 @@ export interface PlannedAlert extends AlertText {
   /** Stable id: scheduling it again replaces it instead of doubling it. */
   id: string;
   atMs: number;
-  kind: AlertKind;
+  kind: AlertKind | 'morning' | 'night';
   target: AlertTarget;
-}
-
-/** 0 -> "0 min", 40 -> "40 min", 60 -> "1h", 80 -> "1h 20m". */
-export function formatMinutes(minutes: number): string {
-  const m = Math.max(0, Math.round(Number.isFinite(minutes) ? minutes : 0));
-  if (m < 60) return `${m} min`;
-  const h = Math.floor(m / 60);
-  const rest = m % 60;
-  return rest === 0 ? `${h}h` : `${h}h ${rest}m`;
 }
 
 /** Local clock time as "9:00 AM". */
@@ -48,112 +43,26 @@ export interface Progress {
   goalMin: number;
 }
 
-/** "Today: 1h 20m of 2h. 40 min to go." for after a session and for the evening check-in. */
-export function progressText(p: Progress): AlertText | null {
-  if (!(p.goalMin > 0)) return null;
-  const done = Math.max(0, p.doneMin);
-  if (done >= p.goalMin) {
-    return { title: 'Daily goal reached', body: `${formatMinutes(done)} of focus today. Nice work.` };
-  }
-  if (done <= 0) {
-    return { title: `Today's goal: ${formatMinutes(p.goalMin)}`, body: "You haven't started yet. One focus session gets you going." };
-  }
-  return {
-    title: `${formatMinutes(done)} of ${formatMinutes(p.goalMin)} today`,
-    body: `${formatMinutes(p.goalMin - done)} to go. One more session?`,
-  };
-}
-
-/** A focus timer ended. With progress, the body also says how close the day's goal is. */
-export function sessionOverText(durationMins: number, progress?: Progress | null): AlertText {
-  const mins = Math.max(1, Math.round(durationMins));
-  const base = `${mins} minute${mins === 1 ? '' : 's'} of focus done.`;
-  const p = progress && progress.goalMin > 0 ? progress : null;
-  if (!p) return { title: 'Focus session over', body: `${base} Start another or take a break.` };
-  if (p.doneMin >= p.goalMin) {
-    return { title: 'Focus session over', body: `${base} Daily goal reached: ${formatMinutes(p.doneMin)} today.` };
-  }
-  return {
-    title: 'Focus session over',
-    body: `${base} Today: ${formatMinutes(p.doneMin)} of ${formatMinutes(p.goalMin)}, ${formatMinutes(p.goalMin - p.doneMin)} to go.`,
-  };
+/** A focus timer ended: "Focus session over" and one of several lines (see alertCopy.ts). */
+export function sessionOverText(durationMins: number, progress?: Progress | null, seed = String(Date.now())): AlertText {
+  const c = sessionOverCard(seed, durationMins, progress);
+  return { title: c.title, body: c.body };
 }
 
 /** The 7 Day Lock In ended: nudge them into what comes next. */
-export function lockInOverText(): AlertText {
-  return {
-    title: '7 Day Lock In complete',
-    body: 'You did it. Start a focus session, or begin another 7 Day Lock In.',
-  };
-}
-
-const blockName = (title: string) => title.trim() || 'Study';
-
-/** Text for a schedule alert. `leadMin` is how many minutes before the start/end it fires. */
-export function blockAlertText(kind: AlertKind, title: string, startMs: number, endMs: number, leadMin: number): AlertText {
-  const name = blockName(title);
-  switch (kind) {
-    case 'pre-start':
-      return { title: `${name} in ${leadMin} min`, body: `Starts at ${formatClock(startMs)}. Your apps get blocked then.` };
-    case 'start':
-      return { title: `${name} starting`, body: `Apps are blocked until ${formatClock(endMs)}.` };
-    case 'pre-end':
-      return { title: `${leadMin} min left`, body: `${name} ends at ${formatClock(endMs)}. Finish strong.` };
-    default:
-      return { title: `${name} is over`, body: 'Nice work. Take a break or start another session.' };
-  }
-}
-
-/** Which kinds are sent. "start" is left out by default: the person asked for the
- *  10-minute and 5-minute reminders, plus the end. */
-export const DEFAULT_ALERT_KINDS: AlertKind[] = ['pre-start', 'pre-end', 'end'];
-
-export interface PlanOptions {
-  leads?: AlertLeads;
-  kinds?: AlertKind[];
-  /** Cap on how many are returned (the phone limits scheduled alarms). */
-  max?: number;
-}
-
-/** Every study-block reminder due in (fromMs, toMs], ready to schedule. */
-export function planBlockAlerts(
-  blocks: ScheduleBlock[], holidays: DateRange[], fromMs: number, toMs: number, opts: PlanOptions = {},
-): PlannedAlert[] {
-  const leads = opts.leads ?? DEFAULT_LEADS;
-  const kinds = opts.kinds ?? DEFAULT_ALERT_KINDS;
-  const out: PlannedAlert[] = [];
-  for (const a of alertsBetween(blocks, fromMs, toMs, leads, holidays)) {
-    if (!kinds.includes(a.kind)) continue;
-    const lead = a.kind === 'pre-start' ? leads.preStartMs : leads.preEndMs;
-    const text = blockAlertText(a.kind, a.title, a.startMs, a.endMs, Math.round(lead / 60_000));
-    out.push({ id: `tint-sched-${a.blockId}-${a.startMs}-${a.kind}`, atMs: a.atMs, kind: a.kind, target: 'schedule', ...text });
-    if (opts.max !== undefined && out.length >= opts.max) break;
-  }
-  return out;
+export function lockInOverText(seed = String(Date.now())): AlertText {
+  const c = lockInDoneCard(seed);
+  return { title: c.title, body: c.body };
 }
 
 /** Work starts: warn this long before. Break starts: warn this long before. */
-export const WORK_LEAD_MS = 10 * 60_000;
+export const WORK_LEAD_MS = 5 * 60_000;
 export const BREAK_LEAD_MS = 5 * 60_000;
 
-/** Words for the heads-up before a block starts. */
-export function scheduleAlertText(kind: BlockKind, title: string, startMs: number, leadMin: number): AlertText {
-  if (kind === 'break') {
-    return {
-      title: `Your break is approaching in ${leadMin} minutes`,
-      body: `${title.trim() && title.trim().toLowerCase() !== 'break' ? `${title.trim()} starts` : 'It starts'} at ${formatClock(startMs)}. Your apps are unblocked then.`,
-    };
-  }
-  return {
-    title: `${blockName(title)} starts in ${leadMin} minutes`,
-    body: `At ${formatClock(startMs)} your chosen apps get blocked until it ends.`,
-  };
-}
-
 /**
- * The heads-ups for the schedule, ready to schedule: a Work block warns 10 minutes before it starts
- * (its chosen apps are about to be blocked) and a Break warns 5 minutes before it starts (it is time to
- * rest). Nothing is sent when a block ends: the next block's heads-up covers it.
+ * The heads-ups for the schedule, ready to schedule: 5 minutes before a Work block starts (its chosen apps are about
+ * to be blocked) and 5 minutes before a Break starts. Nothing is sent when a block ends: the next block's
+ * heads-up covers it. The words are in alertCopy.ts; the same occurrence always gets the same line.
  */
 export function planScheduleAlerts(
   blocks: (ScheduleBlock & { kind?: BlockKind })[], holidays: DateRange[], fromMs: number, toMs: number, opts: { max?: number } = {},
@@ -164,12 +73,58 @@ export function planScheduleAlerts(
     const mine = blocks.filter(b => (b.kind === 'break' ? 'break' : 'work') === kind);
     for (const a of alertsBetween(mine, fromMs, toMs, { preStartMs: lead, preEndMs: DEFAULT_LEADS.preEndMs }, holidays)) {
       if (a.kind !== 'pre-start') continue;
-      const text = scheduleAlertText(kind, a.title, a.startMs, Math.round(lead / 60_000));
-      out.push({ id: `tint-sched-${a.blockId}-${a.startMs}-${kind}`, atMs: a.atMs, kind: a.kind, target: 'schedule', ...text });
+      const id = `tint-sched-${a.blockId}-${a.startMs}-${kind}`;
+      const card = kind === 'break' ? breakSoonCard(id, a.title, a.startMs) : workSoonCard(id, a.title, a.startMs);
+      out.push({ id, atMs: a.atMs, kind: a.kind, target: 'schedule', title: card.title, body: card.body });
     }
   }
   out.sort((x, y) => x.atMs - y.atMs || (x.id < y.id ? -1 : 1));
   return opts.max !== undefined ? out.slice(0, opts.max) : out;
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const dayKeyOf = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+/** Minutes before bedtime that the "plan tomorrow" nudge comes. */
+export const NIGHT_LEAD_MIN = 45;
+
+/**
+ * Good morning and good night, only when they mean something:
+ *  - morning, at wake-up time, on days that have at least one Work block ("Your plan is ready")
+ *  - night, 45 minutes before bedtime, when the NEXT day has no Work block yet ("Got a plan for tomorrow?")
+ * `sleep` gives the wake-up and bed times (7 AM and 11 PM when there is no sleep plan).
+ */
+export function planDailyNudges(
+  blocks: (ScheduleBlock & { kind?: BlockKind })[], holidays: DateRange[], sleep: SleepPlan | null, fromMs: number, toMs: number,
+): PlannedAlert[] {
+  const work = blocks.filter(b => b.kind !== 'break');
+  const plan = sleep ?? DEFAULT_SLEEP;
+  const out: PlannedAlert[] = [];
+  const workOn = (day: Date) => {
+    const start = new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
+    const end = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime();
+    return occurrencesOverlapping(work, start, end, holidays).filter(o => o.startMs >= start && o.startMs < end);
+  };
+  const first = new Date(fromMs);
+  for (let i = 0; i <= Math.ceil((toMs - fromMs) / 86_400_000) + 1; i++) {
+    const day = new Date(first.getFullYear(), first.getMonth(), first.getDate() + i);
+    const key = dayKeyOf(day);
+    const today = workOn(day);
+    const wakeAt = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, nightOf(plan, key).wake).getTime();
+    if (today.length > 0 && wakeAt > fromMs && wakeAt <= toMs) {
+      const id = `tint-sched-day-${key}-morning`;
+      const c = morningCard(id, today.length, { title: today[0].title, startMs: today[0].startMs });
+      out.push({ id, atMs: wakeAt, kind: 'morning', target: 'today', title: c.title, body: c.body });
+    }
+    const next = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+    const nextKey = dayKeyOf(next);
+    const bedAt = new Date(next.getFullYear(), next.getMonth(), next.getDate(), 0, nightOf(plan, nextKey).bed - NIGHT_LEAD_MIN).getTime();
+    if (workOn(next).length === 0 && bedAt > fromMs && bedAt <= toMs) {
+      const id = `tint-sched-day-${key}-night`;
+      const c = nightCard(id);
+      out.push({ id, atMs: bedAt, kind: 'night', target: 'schedule', title: c.title, body: c.body });
+    }
+  }
+  return out.sort((x, y) => x.atMs - y.atMs || (x.id < y.id ? -1 : 1));
 }
 
 /** Local time `hour`:00 on the day of `ms` (e.g. the 8 pm progress check-in). */
@@ -199,11 +154,13 @@ export function planEveningCheckIns(nowMs: number, doneTodayMin: number, goalMin
   const out: EveningCheckIn[] = [];
   const today = atLocalHour(nowMs, hour, 0);
   if (today > nowMs && doneTodayMin < goalMin) {
-    const t = progressText({ doneMin: doneTodayMin, goalMin });
-    if (t) out.push({ id: `tint-progress-${dateKey(today)}`, atMs: today, target: 'focus', ...t });
+    const id = `tint-progress-${dateKey(today)}`;
+    const c = progressCard(id, doneTodayMin, goalMin);
+    if (c) out.push({ id, atMs: today, target: 'focus', title: c.title, body: c.body });
   }
   const tomorrow = atLocalHour(nowMs, hour, 1);
-  const t2 = progressText({ doneMin: 0, goalMin });
-  if (t2) out.push({ id: `tint-progress-${dateKey(tomorrow)}`, atMs: tomorrow, target: 'focus', ...t2 });
+  const id2 = `tint-progress-${dateKey(tomorrow)}`;
+  const c2 = progressCard(id2, 0, goalMin);
+  if (c2) out.push({ id: id2, atMs: tomorrow, target: 'focus', title: c2.title, body: c2.body });
   return out;
 }

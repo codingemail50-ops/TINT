@@ -44,21 +44,21 @@ async function disk(): Promise<KeyValueStorage> {
   return storage;
 }
 let adapter: CloudAdapter | null = null;
-let reminders: ((blocks: ScheduleData['blocks'], holidays: ScheduleData['holidays']) => Promise<unknown>) | null = null;
+let reminders: ((blocks: ScheduleData['blocks'], holidays: ScheduleData['holidays'], sleep: ScheduleData['sleep']) => Promise<unknown>) | null = null;
 
 export const setCloudAdapter = (a: CloudAdapter | null) => { adapter = a; };
 
-/** Keeps the phone's heads-ups (10 min before Work, 5 before a Break) and the blocking service (Work blocks apps, Break unblocks) in step with the schedule. */
-async function remindersFor(blocks: ScheduleData['blocks'], holidays: ScheduleData['holidays']) {
+/** Keeps the phone's heads-ups (5 min before Work and before a Break, good morning, plan tomorrow) and the blocking service (Work blocks apps, Break unblocks) in step with the schedule. */
+async function remindersFor(blocks: ScheduleData['blocks'], holidays: ScheduleData['holidays'], sleep: ScheduleData['sleep'] = null) {
   try {
-    if (reminders) { await reminders(blocks, holidays); return; }
+    if (reminders) { await reminders(blocks, holidays, sleep); return; }
     const { syncBlockAlerts } = await import('../utils/alerts');
-    await syncBlockAlerts(blocks, holidays);
+    await syncBlockAlerts(blocks, holidays, Date.now(), 14, sleep);
     const { syncScheduleBlocking } = await import('../utils/scheduleBlocking');
     await syncScheduleBlocking(blocks, holidays);
   } catch {}
 }
-const remindersAfterChange = () => remindersFor(data.blocks, data.holidays);
+const remindersAfterChange = () => remindersFor(data.blocks, data.holidays, data.sleep);
 /** Sends the heads-ups and the blocking plan again from what is saved (once the schedule has loaded). Called when the
  *  app opens or comes back to the front: it restarts the blocking service if the phone stopped it, and pushes the
  *  heads-ups another stretch into the future, so nothing runs out when TINT is not opened for days. */
@@ -158,7 +158,7 @@ export async function setBlocks(next: UiBlock[] | ((current: UiBlock[]) => UiBlo
 /** Change the sleep block (null = no sleep block). Also marks the sleep question as answered. */
 export async function setSleep(next: SleepPlan | null): Promise<void> {
   if (mode === 'none') return;
-  await commit({ ...data, sleep: next, sleepAsked: true, stamps: { ...data.stamps, sleep: Date.now() } }, false);
+  await commit({ ...data, sleep: next, sleepAsked: true, stamps: { ...data.stamps, sleep: Date.now() } }, true);
 }
 
 /** The first-time guide is finished or skipped. */

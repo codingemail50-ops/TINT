@@ -81,6 +81,7 @@ internal object Watchdog {
           NotificationChannel(ALERT_CHANNEL_ID, "Lock In alerts", NotificationManager.IMPORTANCE_HIGH)
         )
       }
+      val stopped = AlertLines.stopped(java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date()))
       val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
       launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
       val open = PendingIntent.getActivity(
@@ -94,8 +95,8 @@ internal object Watchdog {
       }
       builder
         .setSmallIcon(R.drawable.ic_stat_tint)
-        .setContentTitle("Lock In blocking is off")
-        .setContentText("Your phone stopped TINT. Tap to turn blocking back on.")
+        .setContentTitle(stopped.first)
+        .setContentText(stopped.second)
         .setContentIntent(open)
         .setAutoCancel(true)
       manager.notify(ALERT_ID, builder.build())

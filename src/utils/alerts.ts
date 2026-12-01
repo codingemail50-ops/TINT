@@ -7,20 +7,23 @@
 //  - "Study alerts"   loud: timer over, Lock In over, study block reminders
 //  - "Daily progress" normal: how far today's goal is
 //  - "7 Day Lock In"  normal: the Lock In's morning and evening messages
+//  - "Daily plan"     normal: good morning (your plan is ready) and good night (plan tomorrow)
 //
 // Alerts are shown (and play their sound) even while the app is open.
 
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import {
-  planScheduleAlerts, planEveningCheckIns, type AlertTarget, type AlertText, type Progress,
+  planScheduleAlerts, planDailyNudges, planEveningCheckIns, type AlertTarget, type AlertText, type Progress,
 } from '../schedule/alertPlan';
+import type { SleepPlan } from '../schedule/sleep';
 import type { BlockKind } from '../schedule/blockingPlan';
 import type { DateRange, ScheduleBlock } from '../schedule/engine';
 
 export const CHANNEL_ALERTS = 'tint-alerts';
 export const CHANNEL_PROGRESS = 'tint-progress';
 export const CHANNEL_LOCKIN = 'tint-lockin';
+export const CHANNEL_PLAN = 'tint-plan';
 
 export const SCHEDULE_ID_PREFIX = 'tint-sched-';
 export const PROGRESS_ID_PREFIX = 'tint-progress-';
@@ -64,6 +67,15 @@ export function ensureAlertChannels(): Promise<void> {
         await Notifications.setNotificationChannelAsync(CHANNEL_LOCKIN, {
           name: '7 Day Lock In',
           description: 'Morning and evening messages during a 7 Day Lock In',
+          importance: Notifications.AndroidImportance.DEFAULT,
+          sound: 'default',
+          lightColor: ORANGE,
+          lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+          showBadge: false,
+        });
+        await Notifications.setNotificationChannelAsync(CHANNEL_PLAN, {
+          name: 'Daily plan',
+          description: 'Good morning with your plan for the day, and a nudge to plan tomorrow',
           importance: Notifications.AndroidImportance.DEFAULT,
           sound: 'default',
           lightColor: ORANGE,
@@ -169,19 +181,26 @@ const DAY_MS = 86_400_000;
 const MAX_BLOCK_ALERTS = 300;
 
 /**
- * Replace every scheduled block heads-up with the ones due in the next `daysAhead` days:
- * 10 minutes before a Work block starts, 5 minutes before a Break starts. Call whenever the
- * schedule changes and whenever the app opens. Returns how many were scheduled.
+ * Replace every scheduled schedule alert with the ones due in the next `daysAhead` days: 5 minutes before a Work
+ * block and before a Break, good morning (on days with a plan) and the "plan tomorrow" nudge (when tomorrow has
+ * none). Call whenever the schedule changes and whenever the app opens. Returns how many were scheduled.
  */
 export async function syncBlockAlerts(
   blocks: (ScheduleBlock & { kind?: BlockKind })[], holidays: DateRange[], nowMs = Date.now(), daysAhead = 14,
+  sleep: SleepPlan | null = null,
 ): Promise<number> {
   if (isWeb) return 0;
   await cancelAlertsWithPrefix(SCHEDULE_ID_PREFIX);
-  const planned = planScheduleAlerts(blocks, holidays, nowMs, nowMs + daysAhead * DAY_MS, { max: MAX_BLOCK_ALERTS });
+  const to = nowMs + daysAhead * DAY_MS;
+  const headsUps = planScheduleAlerts(blocks, holidays, nowMs, to, { max: MAX_BLOCK_ALERTS });
+  // Nothing to plan around (no blocks at all): no good-morning / good-night nudges either.
+  const nudges = blocks.some(b => b.enabled) ? planDailyNudges(blocks, holidays, sleep, nowMs, to) : [];
   let n = 0;
-  for (const p of planned) {
+  for (const p of headsUps) {
     if (await scheduleAlertAt(p.id, p.atMs, p, { channelId: CHANNEL_ALERTS, target: p.target })) n++;
+  }
+  for (const p of nudges) {
+    if (await scheduleAlertAt(p.id, p.atMs, p, { channelId: CHANNEL_PLAN, target: p.target, quiet: true })) n++;
   }
   return n;
 }

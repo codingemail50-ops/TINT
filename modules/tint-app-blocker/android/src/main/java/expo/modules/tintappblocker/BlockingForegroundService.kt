@@ -570,10 +570,12 @@ class BlockingForegroundService : Service() {
       val stage = ScheduleSessionStore.leftStage(this)
       if (stage < 1 && away >= LEAVE_REMIND_FIRST_MS) {
         ScheduleSessionStore.setLeftStage(this, 1)
-        postLeaveNotice("You left your session", "You're losing focus time. Tap to go back.")
+        val (t, b) = AlertLines.leftSession(st.key + "|1", 1, ScheduleMode.leftText(st.untilMs - now))
+        postLeaveNotice(t, b)
       } else if (stage < 2 && away >= LEAVE_REMIND_SECOND_MS) {
         ScheduleSessionStore.setLeftStage(this, 2)
-        postLeaveNotice("Still out of your session", "${st.title.ifBlank { "Your Work block" }} is still on. Tap to go back.")
+        val (t, b) = AlertLines.leftSession(st.key + "|2", 2, ScheduleMode.leftText(st.untilMs - now))
+        postLeaveNotice(t, b)
       }
     }
   }
