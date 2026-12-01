@@ -24,12 +24,16 @@ Plain words. "Fixed" = changed in code and covered by a test where a test is pos
 9. Same-millisecond delete vs edit in the merge kept the block. The delete wins.
 10. Counted time of one account could land in the next account's log after sign-out. Cleared at sign-out.
 
-## Not fixed: needs your decision or a phone
-- Leaderboard honesty: any Work block with apps picked and permissions on counts as focus, even if the person is asleep. You said only blocked time counts, so I kept it. A "Did you do it?" tick, or counting only while the screen is on, would close it.
-- "Left your session" reminders and the notification squares only update while the phone is awake (the service's timer sleeps with the phone). They catch up the moment the screen turns on. The countdown itself is drawn by Android and is exact.
-- Heads-ups reach 14 days ahead. After 14 days without opening TINT they stop (blocking carries on).
-- Some phones force-stop apps swiped from recents. Only the "Keep TINT running" battery step helps. Needs the 3-day phone test.
+## Decisions from the owner (1 Dec) and what was done
+- Leaderboard honesty: a "Did you do it?" tick. It unlocks when the block ends; only a ticked block's blocked time counts (Today, flame, leaderboard). "No" drops it. Blocks older than 48 hours can no longer be ticked. Sleeping through a block and ticking it later cannot be stopped, same as with a timer. Counting only while the screen is on was NOT done: people work on a laptop with the phone off.
+- Phone asleep: the "you left your session" reminder is now a banner on the home screen (a high-importance channel; where banners are off Android shows a normal notification). It is also checked by the 5-minute watchdog alarm that already existed, so a phone put down still gets it (a few minutes late at worst in deep sleep). No new alarm, no new permission.
+- Alerts reach 14 days ahead: left as is (the phone can only hold a limited number of scheduled alerts, so they are topped up every time TINT opens).
+- Phone force-stops TINT when swiped away: when TINT is opened again and the blocking service had to be started again after a long gap, and a Work block fell in that gap, TINT says once: "Blocking was off. Your phone stopped TINT at 8:30 AM, so your apps were not blocked during Physics. It is back on now." with a button to the battery settings. Nothing can run between the force-stop and the next time TINT is opened; that is how Android works.
+- Two packages differ from Expo's list: small risk, left as is. Worth one check on the next build: sign-in / sign-up and the daily recap picture.
+- versionCode is 2: a one-line change, done when uploading to Play.
+- Kotlin: all the Android Kotlin now type-checks against the real Android API (jvm-tests/typecheck-android.sh). Only the GitHub build can still show problems that come from the real Expo / AndroidX libraries or the layout files' resource compile.
+
+## Still open
 - Alerts sent by TINT's own notification code open the app (the old tap-to-a-tab still works for the ones the app sends).
-- Two packages differ from Expo's list: react-native-get-random-values 2.0.0 (Expo wants ~1.11) and react-native-view-shot 5.1.1 (Expo wants 4.0.3). Earlier builds worked with them. I did not change them; changing them is a risk of its own.
-- versionCode is 2 in app.json. Play Console needs a higher number for each upload.
-- Kotlin service compiles only in the GitHub build. First build may show small errors.
+- The notification squares update when the screen is on (the countdown itself is exact).
+- Needs a real phone: the bar, the Now screen, the tick bar, the notification card, the 3-day test.

@@ -120,11 +120,6 @@ class BlockingForegroundService : Service() {
     // end are always honoured to the millisecond, see scheduleState()).
     private const val SCHEDULE_REEVALUATE_MS = 5_000L
     private const val SCHEDULE_NOTIFICATION_TICK_MS = 1_000L
-    // After the person leaves a Work block: one reminder after 2 minutes, one more after 10, then quiet.
-    private const val LEAVE_REMIND_FIRST_MS = 2 * 60_000L
-    private const val LEAVE_REMIND_SECOND_MS = 10 * 60_000L
-    private const val LEAVE_CHANNEL_ID = "tint_schedule_leave"
-    private const val LEAVE_NOTIFICATION_ID = 8425
     // The schedule card's bar: this many small squares (collapsed / opened).
     private const val COMPACT_SEGMENTS = 12
     private const val BIG_SEGMENTS = 16
@@ -431,6 +426,8 @@ class BlockingForegroundService : Service() {
   private var schedEmergencyKey = ""
   private var focusPendingMs = 0L
   private var focusPendingKey = ""
+  private var focusPendingEndMs = 0L
+  private var focusPendingTitle = ""
   private var lastFocusTickMs = 0L
   private var lastBeatMs = 0L
   // True from the moment a focus session starts until it ends. The notification is the
@@ -491,6 +488,8 @@ class BlockingForegroundService : Service() {
   override fun onCreate() {
     super.onCreate()
     ownPackageName = packageName
+    // Started again after the phone had stopped it? Remember it, so the app can tell the person.
+    try { ScheduleSessionStore.noteServiceStart(this, System.currentTimeMillis()) } catch (e: Exception) { }
     windowManager = getSystemService(Context.WINDOW_SERVICE) as? WindowManager
     audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     transitPackages = transitPackages + resolveLauncherPackages()
@@ -546,7 +545,7 @@ class BlockingForegroundService : Service() {
 
   private fun flushFocus(now: Long) {
     if (focusPendingMs > 0L) {
-      ScheduleSessionStore.addFocus(this, focusPendingMs, now, focusPendingKey)
+      ScheduleSessionStore.addFocus(this, focusPendingMs, now, focusPendingKey, focusPendingEndMs, focusPendingTitle)
       focusPendingMs = 0L
     }
   }
@@ -569,55 +568,14 @@ class BlockingForegroundService : Service() {
     val blocking = scheduleIsBlocking(now, st) && blockingPermitted(this)
     // Time counts towards the block it was earned in: save what is pending before the block changes.
     if (blocking && focusPendingKey != st.key) { flushFocus(now); focusPendingKey = st.key }
+    if (blocking) { focusPendingEndMs = st.untilMs; focusPendingTitle = st.title }
     if (blocking && lastFocusTickMs > 0L) focusPendingMs += (now - lastFocusTickMs).coerceIn(0L, 3_000L)
     lastFocusTickMs = now
     if (focusPendingMs >= 15_000L || (!blocking && focusPendingMs > 0L)) flushFocus(now)
-    if (st.phase == SchedulePhase.WORK && schedLeftKey.isNotEmpty() && schedLeftKey == st.key) {
-      val away = now - ScheduleSessionStore.leftAt(this)
-      val stage = ScheduleSessionStore.leftStage(this)
-      if (stage < 1 && away >= LEAVE_REMIND_FIRST_MS) {
-        ScheduleSessionStore.setLeftStage(this, 1)
-        val (t, b) = AlertLines.leftSession(st.key + "|1", 1, ScheduleMode.leftText(st.untilMs - now))
-        postLeaveNotice(t, b)
-      } else if (stage < 2 && away >= LEAVE_REMIND_SECOND_MS) {
-        ScheduleSessionStore.setLeftStage(this, 2)
-        val (t, b) = AlertLines.leftSession(st.key + "|2", 2, ScheduleMode.leftText(st.untilMs - now))
-        postLeaveNotice(t, b)
-      }
-    }
+    LeaveReminders.check(this, now)
   }
 
-  private fun postLeaveNotice(title: String, text: String) {
-    try {
-      val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(LEAVE_CHANNEL_ID) == null) {
-        val channel = NotificationChannel(LEAVE_CHANNEL_ID, "Session reminders", NotificationManager.IMPORTANCE_DEFAULT)
-        channel.description = "A reminder when you leave a Work block in the middle."
-        channel.setShowBadge(false)
-        manager.createNotificationChannel(channel)
-      }
-      val launchIntent = packageManager.getLaunchIntentForPackage(ownPackageName)
-      val contentIntent = launchIntent?.let {
-        PendingIntent.getActivity(this, 3, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-      }
-      manager.notify(
-        LEAVE_NOTIFICATION_ID,
-        NotificationCompat.Builder(this, LEAVE_CHANNEL_ID)
-          .setContentTitle(title)
-          .setContentText(text)
-          .setSmallIcon(R.drawable.ic_stat_tint)
-          .setColor(0xFFF45F01.toInt())
-          .setAutoCancel(true)
-          .setOnlyAlertOnce(true)
-          .setContentIntent(contentIntent)
-          .build()
-      )
-    } catch (e: Exception) { }
-  }
-
-  private fun cancelLeaveNotice() {
-    try { (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(LEAVE_NOTIFICATION_ID) } catch (e: Exception) { }
-  }
+  private fun cancelLeaveNotice() = LeaveReminders.cancel(this)
 
   // Service starts with nothing but the schedule: no session, no challenge.
   private fun startScheduleOnly(): Int {

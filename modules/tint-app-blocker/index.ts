@@ -152,8 +152,9 @@ export function getScheduleFocusStats(): Record<string, number> {
   try { return JSON.parse(NativeModule?.getScheduleFocusStats?.() ?? '{}'); } catch { return {}; }
 }
 
-/** {"id@startMs": ms} - the same time per block; each becomes one focus session in the focus log. */
-export function getScheduleFocusBlocks(): Record<string, number> {
+/** {"id@startMs": {ms, endMs, title}} - blocked time per Work block. After the block ends the person ticks "did you
+ *  do it?" and only then does it become a focus session in the focus log (see src/schedule/ticks.ts). */
+export function getScheduleFocusBlocks(): Record<string, { ms: number; endMs: number; title: string }> {
   try { return JSON.parse(NativeModule?.getScheduleFocusBlocks?.() ?? '{}'); } catch { return {}; }
 }
 

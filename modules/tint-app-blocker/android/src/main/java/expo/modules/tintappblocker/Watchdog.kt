@@ -116,6 +116,8 @@ class WatchdogReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     // The Lock In ended or was left: nothing to watch, and the alarm chain stops.
     if (!BlockingForegroundService.hasActiveChallenge(context) && !BlockingForegroundService.hasSchedulePlan(context)) return
+    // A phone put down and left asleep still gets its "you left your session" reminder: this alarm wakes every few minutes.
+    LeaveReminders.check(context, System.currentTimeMillis())
     // Arm the next check first, so a failure below can never break the chain.
     Watchdog.schedule(context)
     if (Watchdog.isServiceRunning(context)) return

@@ -14,6 +14,8 @@ class BootReceiver : BroadcastReceiver() {
     val action = intent.action
     if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
     if (!BlockingForegroundService.hasActiveChallenge(context) && !BlockingForegroundService.hasSchedulePlan(context)) return
+    // A phone that was switched off is not "TINT was stopped": start counting from now.
+    try { ScheduleSessionStore.beat(context, System.currentTimeMillis()) } catch (e: Exception) { }
     val serviceIntent = Intent(context, BlockingForegroundService::class.java).apply {
       this.action = BlockingForegroundService.ACTION_RESTORE
     }

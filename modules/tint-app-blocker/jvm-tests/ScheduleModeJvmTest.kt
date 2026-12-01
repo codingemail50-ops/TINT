@@ -69,6 +69,14 @@ fun main() {
   s = ScheduleMode.evaluate(one, at(26, 10, 5), tz)
   check("one-off break inside an all-day work block", s.phase == SchedulePhase.BREAK, "$s")
 
+  // Left-session reminders: 2 minutes, then 10, then quiet; never the same one twice.
+  check("no reminder at 1 min", ScheduleMode.dueLeaveReminder(60_000L, 0) == 0)
+  check("first at 2 min", ScheduleMode.dueLeaveReminder(120_000L, 0) == 1)
+  check("not again", ScheduleMode.dueLeaveReminder(5 * 60_000L, 1) == 0)
+  check("second at 10 min", ScheduleMode.dueLeaveReminder(10 * 60_000L, 1) == 2)
+  check("a late check skips straight to the second", ScheduleMode.dueLeaveReminder(30 * 60_000L, 0) == 1 && ScheduleMode.dueLeaveReminder(30 * 60_000L, 1) == 2)
+  check("quiet after both", ScheduleMode.dueLeaveReminder(60 * 60_000L, 2) == 0)
+
   // Text.
   check("left: minutes", ScheduleMode.leftText(42 * 60_000L) == "42 min left", ScheduleMode.leftText(42 * 60_000L))
   check("left: rounds up", ScheduleMode.leftText(41 * 60_000L + 1L) == "42 min left", ScheduleMode.leftText(41 * 60_000L + 1L))

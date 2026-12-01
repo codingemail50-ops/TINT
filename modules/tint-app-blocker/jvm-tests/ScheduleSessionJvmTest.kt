@@ -71,11 +71,13 @@ fun main() {
   ScheduleSessionStore.addFocus(ctx, 5_000L, at(27, 9))
   ScheduleSessionStore.addFocus(ctx, 0L, at(27, 9))
   // Per block: kept apart by block and summed within it.
-  ScheduleSessionStore.addFocus(ctx, 120_000L, at(27, 10), "w@${at(27, 9)}")
-  ScheduleSessionStore.addFocus(ctx, 30_000L, at(27, 10, 30), "w@${at(27, 9)}")
-  ScheduleSessionStore.addFocus(ctx, 45_000L, at(27, 14), "w@${at(27, 13)}")
+  ScheduleSessionStore.addFocus(ctx, 120_000L, at(27, 10), "w@${at(27, 9)}", at(27, 11), "Deep work")
+  ScheduleSessionStore.addFocus(ctx, 30_000L, at(27, 10, 30), "w@${at(27, 9)}", at(27, 11), "Deep work")
+  ScheduleSessionStore.addFocus(ctx, 45_000L, at(27, 14), "w@${at(27, 13)}", at(27, 15), "")
   val blocks = JSONObject(ScheduleSessionStore.focusBlocksJson(ctx))
-  check("focus per block", blocks.getLong("w@${at(27, 9)}") == 150_000L && blocks.getLong("w@${at(27, 13)}") == 45_000L && blocks.length() == 2, "$blocks")
+  val b1 = blocks.getJSONObject("w@${at(27, 9)}")
+  check("focus per block", b1.getLong("ms") == 150_000L && blocks.getJSONObject("w@${at(27, 13)}").getLong("ms") == 45_000L && blocks.length() == 2, "$blocks")
+  check("block end and title are kept for the tick", b1.getLong("endMs") == at(27, 11) && b1.getString("title") == "Deep work", "$b1")
   check("start of a block key", ScheduleSessionStore.startOf("w@${at(27, 9)}") == at(27, 9) && ScheduleSessionStore.startOf("junk") == null)
   val stats = JSONObject(ScheduleSessionStore.focusStatsJson(ctx))
   check("focus per day", stats.getLong("20261126") == 150_000L && stats.getLong("20261127") == 5_000L + 120_000L + 30_000L + 45_000L && stats.length() == 2, "$stats")
@@ -86,6 +88,20 @@ fun main() {
   check("a block is kept", JSONObject(ScheduleSessionStore.focusBlocksJson(ctx)).length() == 1)
   ScheduleSessionStore.clearFocus(ctx)
   check("signing out forgets counted time", JSONObject(ScheduleSessionStore.focusBlocksJson(ctx)).length() == 0 && JSONObject(ScheduleSessionStore.focusStatsJson(ctx)).length() == 0)
+
+  // The phone stopped the service: a restart long after the last beat is remembered; a restart soon after is not; no schedule resets it.
+  ScheduleSessionStore.resetBeat(ctx)
+  ScheduleSessionStore.noteServiceStart(ctx, at(28, 9))
+  check("first start ever: no gap", ScheduleSessionStore.gapFrom(ctx) == 0L)
+  ScheduleSessionStore.beat(ctx, at(28, 9))
+  ScheduleSessionStore.noteServiceStart(ctx, at(28, 9, 3))
+  check("restart 3 minutes after the last beat: no gap", ScheduleSessionStore.gapFrom(ctx) == 0L)
+  ScheduleSessionStore.noteServiceStart(ctx, at(28, 15))
+  check("restart 6 hours after the last beat: a gap", ScheduleSessionStore.gapFrom(ctx) == at(28, 9) && ScheduleSessionStore.gapTo(ctx) == at(28, 15))
+  o = JSONObject(ScheduleSessionStore.snapshotJson(ctx, at(28, 15, 1)))
+  check("the snapshot carries the gap", o.getLong("gapFromMs") == at(28, 9) && o.getLong("gapToMs") == at(28, 15), "$o")
+  ScheduleSessionStore.resetBeat(ctx)
+  check("no schedule: the gap is forgotten", ScheduleSessionStore.gapFrom(ctx) == 0L)
 
   // No apps picked: the block shows but nothing is blocked (so nothing counts).
   SchedulePlanPrefs.save(ctx, """{"apps":[],"blocks":[{"id":"w","title":"X","days":[4],"startMin":540,"endMin":660,"enabled":true}]}""")

@@ -29,12 +29,15 @@ export interface ScheduleSession {
   focusMsToday: number;
   /** Last time the blocking service said it was alive (0 = never). */
   beatMs: number;
+  /** The phone stopped the blocking service from here to here (0 = never): it had to be started again. */
+  gapFromMs: number;
+  gapToMs: number;
   next: { title: string; startMs: number; isBreak: boolean } | null;
 }
 
 export const NO_SESSION: ScheduleSession = {
   on: false, phase: 'off', title: '', startMs: 0, endMs: 0, key: '', left: false, leftAtMs: 0, emergencyUntilMs: 0,
-  emergencyUsed: 0, emergencyLimit: 2, emergencyMs: 300_000, hasApps: false, blocking: false, focusMsToday: 0, beatMs: 0, next: null,
+  emergencyUsed: 0, emergencyLimit: 2, emergencyMs: 300_000, hasApps: false, blocking: false, focusMsToday: 0, beatMs: 0, gapFromMs: 0, gapToMs: 0, next: null,
 };
 
 const num = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -71,6 +74,8 @@ export function parseSession(json: string | null | undefined): ScheduleSession {
     blocking: o.blocking === true,
     focusMsToday: Math.max(0, num(o.focusMsToday)),
     beatMs: num(o.beatMs),
+    gapFromMs: num(o.gapFromMs),
+    gapToMs: num(o.gapToMs),
     next: hasNext ? { title: str(o.nextTitle), startMs: num(o.nextStartMs), isBreak: o.nextIsBreak === true } : null,
   };
 }

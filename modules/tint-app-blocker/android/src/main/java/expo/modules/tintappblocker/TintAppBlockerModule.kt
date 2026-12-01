@@ -125,6 +125,7 @@ class TintAppBlockerModule : Module() {
     Function("setSchedulePlan") { json: String ->
       val context = appContext.reactContext ?: return@Function Unit
       val usable = SchedulePlanPrefs.save(context, json)
+      if (!usable) ScheduleSessionStore.resetBeat(context)   // no schedule any more: a later one starts fresh
       tellScheduleService(context, usable)
       Unit
     }

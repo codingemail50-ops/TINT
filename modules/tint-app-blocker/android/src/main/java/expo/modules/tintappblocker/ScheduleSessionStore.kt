@@ -15,6 +15,8 @@ import java.util.Locale
 //               ("blockId@startMs", one entry per occurrence, which the app turns into one focus session each) and
 //               per day (for the Now screen).
 //   beat        the last time the blocking service said it was alive (for the health line in Settings).
+//   gap         the last time the service had to be started again after the phone had stopped it (from the last
+//               beat to the restart), so the app can tell the person "blocking was off, open TINT once".
 internal object ScheduleSessionStore {
   const val EMERGENCY_LIMIT = 2
   const val EMERGENCY_MS = 5 * 60_000L
@@ -28,6 +30,12 @@ internal object ScheduleSessionStore {
   private const val K_BEAT = "beat_ms"
   private const val FOCUS_PREFIX = "focus_"
   private const val BLOCK_PREFIX = "fb_"
+  private const val BLOCK_END_PREFIX = "fe_"
+  private const val BLOCK_TITLE_PREFIX = "ft_"
+  private const val K_GAP_FROM = "gap_from"
+  private const val K_GAP_TO = "gap_to"
+  /** A restart this long after the last beat counts as "the phone stopped TINT". */
+  const val GAP_MIN_MS = 5 * 60_000L
   private const val FOCUS_KEEP_DAYS = 45
 
   private fun prefs(ctx: Context) = ctx.getSharedPreferences(SchedulePlanPrefs.PREFS_NAME, Context.MODE_PRIVATE)
@@ -67,17 +75,23 @@ internal object ScheduleSessionStore {
   }
 
   /** Adds [ms] of really-blocked time to today and to the block ([blockKey], "id@startMs", "" if unknown). */
-  fun addFocus(ctx: Context, ms: Long, now: Long, blockKey: String = "") {
+  fun addFocus(ctx: Context, ms: Long, now: Long, blockKey: String = "", blockEndMs: Long = 0L, blockTitle: String = "") {
     if (ms <= 0L) return
     val p = prefs(ctx)
     val key = FOCUS_PREFIX + dayKey(now)
     val edit = p.edit().putLong(key, p.getLong(key, 0L) + ms)
-    if (blockKey.isNotEmpty()) edit.putLong(BLOCK_PREFIX + blockKey, p.getLong(BLOCK_PREFIX + blockKey, 0L) + ms)
+    if (blockKey.isNotEmpty()) {
+      edit.putLong(BLOCK_PREFIX + blockKey, p.getLong(BLOCK_PREFIX + blockKey, 0L) + ms)
+      if (blockEndMs > 0L) edit.putLong(BLOCK_END_PREFIX + blockKey, blockEndMs)
+      edit.putString(BLOCK_TITLE_PREFIX + blockKey, blockTitle)
+    }
     val oldest = FOCUS_PREFIX + dayKey(now - FOCUS_KEEP_DAYS * 86_400_000L)
     val oldestStart = now - FOCUS_KEEP_DAYS * 86_400_000L
     for (k in p.all.keys) {
       if (k.startsWith(FOCUS_PREFIX) && k < oldest) edit.remove(k)
-      if (k.startsWith(BLOCK_PREFIX) && (startOf(k.substring(BLOCK_PREFIX.length)) ?: 0L) < oldestStart) edit.remove(k)
+      for (pre in listOf(BLOCK_PREFIX, BLOCK_END_PREFIX, BLOCK_TITLE_PREFIX)) {
+        if (k.startsWith(pre) && (startOf(k.substring(pre.length)) ?: 0L) < oldestStart) edit.remove(k)
+      }
     }
     edit.apply()
   }
@@ -96,11 +110,20 @@ internal object ScheduleSessionStore {
     return out.toString()
   }
 
-  /** {"id@startMs": ms} for every block with really-blocked time (the app adds each to the focus log). */
+  /** {"id@startMs": {"ms": really-blocked time, "endMs": when the block ends, "title": its name}} for every block with
+   *  blocked time. The app asks the person "did you do it?" after the block ends and only then adds it to the focus log. */
   fun focusBlocksJson(ctx: Context): String {
     val out = JSONObject()
     try {
-      for ((k, v) in prefs(ctx).all) if (k.startsWith(BLOCK_PREFIX) && v is Long) out.put(k.substring(BLOCK_PREFIX.length), v)
+      val all = prefs(ctx).all
+      for ((k, v) in all) {
+        if (!k.startsWith(BLOCK_PREFIX) || v !is Long) continue
+        val key = k.substring(BLOCK_PREFIX.length)
+        out.put(key, JSONObject()
+          .put("ms", v)
+          .put("endMs", (all[BLOCK_END_PREFIX + key] as? Long) ?: 0L)
+          .put("title", (all[BLOCK_TITLE_PREFIX + key] as? String) ?: ""))
+      }
     } catch (e: Exception) { }
     return out.toString()
   }
@@ -109,11 +132,24 @@ internal object ScheduleSessionStore {
   fun clearFocus(ctx: Context) {
     val p = prefs(ctx)
     val edit = p.edit()
-    for (k in p.all.keys) if (k.startsWith(FOCUS_PREFIX) || k.startsWith(BLOCK_PREFIX)) edit.remove(k)
+    for (k in p.all.keys) {
+      if (k.startsWith(FOCUS_PREFIX) || k.startsWith(BLOCK_PREFIX) || k.startsWith(BLOCK_END_PREFIX) || k.startsWith(BLOCK_TITLE_PREFIX)) edit.remove(k)
+    }
     edit.apply()
   }
 
   fun beat(ctx: Context, now: Long) { prefs(ctx).edit().putLong(K_BEAT, now).apply() }
+  fun resetBeat(ctx: Context) { prefs(ctx).edit().putLong(K_BEAT, 0L).remove(K_GAP_FROM).remove(K_GAP_TO).apply() }
+
+  /** The blocking service has just been started. If the last beat is long ago, the phone had stopped it: remember from when to when.
+   *  (A phone that is only asleep does not start the service again, so it never shows up here.) */
+  fun noteServiceStart(ctx: Context, now: Long) {
+    val p = prefs(ctx)
+    val last = p.getLong(K_BEAT, 0L)
+    if (last > 0L && now - last > GAP_MIN_MS) p.edit().putLong(K_GAP_FROM, last).putLong(K_GAP_TO, now).apply()
+  }
+  fun gapFrom(ctx: Context): Long = prefs(ctx).getLong(K_GAP_FROM, 0L)
+  fun gapTo(ctx: Context): Long = prefs(ctx).getLong(K_GAP_TO, 0L)
 
   /** Everything the app's screen needs, as JSON. */
   fun snapshotJson(ctx: Context, now: Long, permitted: Boolean = true): String {
@@ -121,6 +157,8 @@ internal object ScheduleSessionStore {
     val o = JSONObject()
     o.put("on", plan != null)
     o.put("beatMs", prefs(ctx).getLong(K_BEAT, 0L))
+    o.put("gapFromMs", gapFrom(ctx))
+    o.put("gapToMs", gapTo(ctx))
     o.put("emergencyLimit", EMERGENCY_LIMIT)
     o.put("emergencyMs", EMERGENCY_MS)
     o.put("emergencyUsed", emergencyUsedToday(ctx, now))
