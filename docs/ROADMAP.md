@@ -138,9 +138,9 @@ Order and rough size (focused working days for Claude, not counting waiting for 
 4. Emotion and motivation layer v1 (owner decides the feel; Claude wires it): 3 to 5 days
 5. Light usage counting (which screens and features get used) + a feature-request / feedback link: 2 days (privacy policy needs a line, text is locked: owner)
 6. Landing page + beta sign-up (email list the owner contacts by hand): 2 to 3 days
-7. Website / laptop version: schedule layout for wide screens, hosting, installable on iPhone from the browser: 5 to 8 days
+7. Website / laptop version (lower priority): schedule layout for wide screens, hosting: 3 to 5 days
 8. Real screenshots (real app, one demo account, clean frames, short captions): 1 to 2 days, after items 1 to 3 look final
 9. Play closed-testing release + store page: 2 to 3 days (+ Google's review time)
 Total: about 4 weeks to a launch-ready beta, if the owner can test within a day each round.
-iPhone: no native app for now (needs an Apple account, and blocking apps on iPhone needs Apple's approval). iPhone users get the website version: schedule, timer, motivation, no app blocking.
+iPhone: no iPhone web app (decision 1 Dec: a website cannot block apps on iPhone). Native App Store app later, once the Android brand is good and there is funding (needs an Apple account and Apple's approval for blocking).
 

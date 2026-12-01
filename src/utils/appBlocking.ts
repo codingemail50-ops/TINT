@@ -192,3 +192,10 @@ export function subscribeFocusNotificationAction(
   if (!isNativeBlockingAvailable()) return () => {};
   return TintAppBlocker.subscribeFocusNotificationAction((event) => callback(event.action));
 }
+
+/** Sends the schedule plan (see src/schedule/blockingPlan.ts) to the blocking service. "" clears it.
+ *  Returns false when this build cannot (so the caller can fall back to alerts only). */
+export function setSchedulePlanBlocking(json: string): boolean {
+  if (!isNativeBlockingAvailable()) return false;
+  try { return TintAppBlocker.setSchedulePlan(json); } catch { return false; }
+}

@@ -31,7 +31,7 @@
             android:stopWithTask="false">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Blocks a small set of user-selected distracting apps while a focus session or a 7 Day Lock In challenge that the user explicitly started in TINT is active. A focus session runs for its timer. A challenge runs continuously for its 7 days, so the blocks hold even when TINT is not open on screen. While running it shows a persistent notification, and for a challenge it restarts after a phone reboot or if Android stops it. It stops automatically when the timer or challenge ends, or when the user ends it." />
+                android:value="Blocks a small set of user-selected distracting apps while a focus session, a 7 Day Lock In challenge, or a Work block in the study schedule that the user explicitly created in TINT is active. A focus session runs for its timer. A challenge runs continuously for its 7 days. A schedule blocks apps only during the Work blocks the user planned and unblocks everything during Break blocks, so the blocks hold even when TINT is not open on screen. While running it shows a persistent notification with the current block and the time left, and for a challenge or a saved schedule it restarts after a phone reboot or if Android stops it. It stops when the timer or challenge ends, or when the user ends it or deletes their schedule." />
         </service>
         <!-- Wakes every few minutes while a 7 Day Lock In is running and starts the
              blocking service again if the phone ended it. An ordinary inexact

@@ -65,6 +65,8 @@ class BlockingForegroundService : Service() {
   companion object {
     const val ACTION_START = "expo.modules.tintappblocker.action.START"
     const val ACTION_STOP = "expo.modules.tintappblocker.action.STOP"
+    // The saved schedule plan changed (or was cleared): read it again. See SchedulePlan.kt.
+    const val ACTION_SCHEDULE_SYNC = "expo.modules.tintappblocker.action.SCHEDULE_SYNC"
     // A focus session ended (finished, ended early, left). Unlike ACTION_STOP
     // this never ends a running 7 Day Lock In: it only drops the session's own
     // apps. See ChallengeGuard.
@@ -109,6 +111,20 @@ class BlockingForegroundService : Service() {
     // say "UCEED in 83 days". Its own file, so ending a challenge never wipes it.
     const val EXAM_PREFS_NAME = "tint_exam_countdowns"
     const val STATS_KEY_PREFIX = "opens_"
+
+    /** True if a schedule with at least one block is saved: the service then stays on all day. */
+    fun hasSchedulePlan(context: Context): Boolean = SchedulePlanPrefs.exists(context)
+
+    // Schedule mode: the notification asks for a fresh evaluation at least this often,
+    // and the blocked-app check reuses one evaluation for this long (a block's start and
+    // end are always honoured to the millisecond, see scheduleState()).
+    private const val SCHEDULE_REEVALUATE_MS = 5_000L
+    private const val SCHEDULE_NOTIFICATION_TICK_MS = 1_000L
+    // Notification text colours: Work card is black (white text), Break / free time card is white (black text).
+    private const val WORK_TEXT = 0xFFFFFFFF.toInt()
+    private const val WORK_SUB = 0xFFBDBDBD.toInt()
+    private const val BREAK_TEXT = 0xFF000000.toInt()
+    private const val BREAK_SUB = 0xFF595959.toInt()
 
     /** True if a 7-day challenge is saved and hasn't ended yet. */
     fun hasActiveChallenge(context: Context): Boolean {
@@ -396,6 +412,19 @@ class BlockingForegroundService : Service() {
 
   private val handler = Handler(Looper.getMainLooper())
   private var blockedPackages: Set<String> = emptySet()
+  // Schedule mode: the saved plan (see SchedulePlan.kt). Work blocks block
+  // scheduleApps, Break blocks and free time block nothing. Runs next to a focus
+  // session or a 7 Day Lock In (their apps are added on top) and alone otherwise.
+  private var schedulePlan: SchedulePlan? = null
+  private val scheduleOn: Boolean get() = schedulePlan != null
+  private var scheduleStateCache: ScheduleState? = null
+  private var scheduleStateAtMs = 0L
+  private var scheduleChangeAtMs = 0L
+  private var lastScheduleNotificationKey = ""
+  private var lastScheduleTickMs = 0L
+  // True from the moment a focus session starts until it ends. The notification is the
+  // session's while this (or a challenge) is true, and the schedule's otherwise.
+  private var sessionRunning = false
   // Drives the notification's chronometer — 0 means "unknown," in which
   // case the notification falls back to a plain (non-counting) message.
   private var endAtMs: Long = 0L
@@ -454,6 +483,68 @@ class BlockingForegroundService : Service() {
     windowManager = getSystemService(Context.WINDOW_SERVICE) as? WindowManager
     audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     transitPackages = transitPackages + resolveLauncherPackages()
+    loadSchedulePlan()
+  }
+
+  private fun loadSchedulePlan() {
+    schedulePlan = SchedulePlanPrefs.load(this)
+    scheduleStateCache = null
+    scheduleStateAtMs = 0L
+    lastScheduleNotificationKey = ""
+  }
+
+  /** What the schedule says right now. One evaluation is reused until a block starts or ends
+   *  (to the millisecond) or SCHEDULE_REEVALUATE_MS passed. Null when there is no schedule. */
+  private fun scheduleState(now: Long): ScheduleState? {
+    val plan = schedulePlan ?: return null
+    val cached = scheduleStateCache
+    if (cached != null && now < scheduleChangeAtMs && now >= scheduleStateAtMs && now - scheduleStateAtMs < SCHEDULE_REEVALUATE_MS) return cached
+    val st = try {
+      ScheduleMode.evaluate(plan.blocks, now, java.util.TimeZone.getDefault(), plan.holidays)
+    } catch (e: Exception) {
+      return cached
+    }
+    scheduleStateCache = st
+    scheduleStateAtMs = now
+    var change = Long.MAX_VALUE
+    if (st.untilMs > now) change = minOf(change, st.untilMs)
+    val nextStart = st.next?.startMs ?: 0L
+    if (nextStart > now) change = minOf(change, nextStart)
+    scheduleChangeAtMs = change
+    return st
+  }
+
+  /** The apps the schedule blocks right now: the chosen apps during Work, none otherwise. */
+  private fun scheduleBlockedNow(now: Long): Set<String> {
+    val plan = schedulePlan ?: return emptySet()
+    return if (scheduleState(now)?.phase == SchedulePhase.WORK) plan.apps else emptySet()
+  }
+
+  // Service starts with nothing but the schedule: no session, no challenge.
+  private fun startScheduleOnly(): Int {
+    blockedPackages = emptySet()
+    sessionExtraPackages = emptySet()
+    sessionEndAtMs = 0L
+    endAtMs = 0L
+    isPaused = false
+    challengeMode = false
+    sessionRunning = false
+    startAtMs = 0L
+    emergencyUntilMs = 0L
+    scheduleStateCache = null
+    try {
+      startForeground(NOTIFICATION_ID, buildNotification())
+    } catch (e: Exception) {
+      // The phone refused the foreground start (battery rules). The watchdog tries again in a minute.
+      Watchdog.schedule(this, 60_000L)
+      Watchdog.showStoppedNotice(this)
+      stopSelf()
+      return START_NOT_STICKY
+    }
+    Watchdog.clearStoppedNotice(this)
+    Watchdog.schedule(this)
+    startPolling()
+    return START_STICKY
   }
 
   // Every installed home-screen app (needs the HOME-intent <queries> entry
@@ -475,8 +566,23 @@ class BlockingForegroundService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     when (intent?.action) {
       ACTION_STOP -> {
-        stopBlockingAndSelf()
-        return START_NOT_STICKY
+        // Ends a focus session or a challenge. With a schedule saved the service goes on
+        // with just the schedule (stopBlockingAndSelf says whether it really stopped).
+        return if (stopBlockingAndSelf()) START_NOT_STICKY else START_STICKY
+      }
+      // The app saved a new schedule plan (or cleared it).
+      ACTION_SCHEDULE_SYNC -> {
+        loadSchedulePlan()
+        if (pollRunnable != null) {
+          if (!scheduleOn && !challengeMode && !sessionRunning) {
+            stopBlockingAndSelf()
+            return START_NOT_STICKY
+          }
+          removeOverlay()   // the new plan may allow what the old one blocked; the next check covers again if not
+          try { startForeground(NOTIFICATION_ID, buildNotification()) } catch (e: Exception) { }
+          return START_STICKY
+        }
+        // Not running: fall through to the restore logic below (a saved challenge comes back too).
       }
       // A focus session ended. A running 7 Day Lock In carries on untouched:
       // only the session's own extra apps are dropped. With no challenge this
@@ -486,8 +592,7 @@ class BlockingForegroundService : Service() {
         sessionEndAtMs = 0L
         if (challengeMode && endAtMs > System.currentTimeMillis()) return START_STICKY
         if (!hasActiveChallenge(this)) {
-          stopBlockingAndSelf()
-          return START_NOT_STICKY
+          return if (stopBlockingAndSelf()) START_NOT_STICKY else START_STICKY
         }
         // A challenge is saved but this service instance is not running it
         // (Android restarted the service): fall through and bring it back
@@ -498,7 +603,7 @@ class BlockingForegroundService : Service() {
       ACTION_SET_PAUSED -> {
         // A focus session pausing or resuming must never rewrite a running
         // challenge's end time (that used to stop the challenge early).
-        if (challengeMode) return START_STICKY
+        if (challengeMode || !sessionRunning) return START_STICKY
         isPaused = intent?.getBooleanExtra(EXTRA_PAUSED, false) ?: false
         endAtMs = intent?.getLongExtra(EXTRA_END_AT_MS, endAtMs) ?: endAtMs
         if (isPaused) pausedRemainingMs = (endAtMs - System.currentTimeMillis()).coerceAtLeast(0L)
@@ -510,8 +615,8 @@ class BlockingForegroundService : Service() {
       // lag) and forward the tap to JS, which drives the actual session
       // pause logic and will confirm back via ACTION_SET_PAUSED.
       ACTION_NOTIF_TOGGLE_PAUSE -> {
-        // The challenge notification has no pause button; ignore a stale tap.
-        if (challengeMode) return START_STICKY
+        // The challenge and schedule notifications have no pause button; ignore a stale tap.
+        if (challengeMode || !sessionRunning) return START_STICKY
         isPaused = !isPaused
         val nowMs = System.currentTimeMillis()
         if (isPaused) {
@@ -534,7 +639,7 @@ class BlockingForegroundService : Service() {
       // Already running a challenge: nothing to do. Otherwise fall through and
       // bring the saved challenge back, exactly like a restart after a reboot.
       ACTION_WATCHDOG -> {
-        if (challengeMode && pollRunnable != null) return START_STICKY
+        if ((challengeMode || scheduleOn) && pollRunnable != null) return START_STICKY
       }
       ACTION_EMERGENCY_PAUSE -> {
         val ms = intent?.getLongExtra(EXTRA_PAUSE_MS, 0L) ?: 0L
@@ -547,17 +652,18 @@ class BlockingForegroundService : Service() {
       ACTION_NOTIF_END -> {
         // Only a focus session's notification has an End button. A running
         // challenge is never ended from here.
-        if (challengeMode) return START_STICKY
+        if (challengeMode || !sessionRunning) return START_STICKY
         actionListener?.invoke("end")
-        stopBlockingAndSelf()
-        return START_NOT_STICKY
+        return if (stopBlockingAndSelf()) START_NOT_STICKY else START_STICKY
       }
       // The user swiped the notification away. Only a running 7 Day Lock In
       // brings it back, and never more than once a second. If this arrived at
       // a service that is not running a challenge (a stale notification),
       // there is nothing to show: stop again right away.
       ACTION_NOTIF_DISMISSED -> {
-        if (!challengeMode) {
+        // A running challenge and the schedule's always-on notification come back;
+        // anything else is a stale notification with nothing to show.
+        if (!challengeMode && !scheduleOn) {
           stopSelf()
           return START_NOT_STICKY
         }
@@ -609,9 +715,13 @@ class BlockingForegroundService : Service() {
     // ACTION_STOP_SESSION reaches here only when a challenge is saved but this
     // service instance is not running it.
     val restoring = intent == null || intent.action == ACTION_RESTORE || intent.action == ACTION_STOP_SESSION ||
-      intent.action == ACTION_WATCHDOG
+      intent.action == ACTION_WATCHDOG || intent.action == ACTION_SCHEDULE_SYNC
     val restored = restoring && loadPersistedChallenge()
-    if ((intent?.action == ACTION_RESTORE || intent?.action == ACTION_STOP_SESSION || intent?.action == ACTION_WATCHDOG) && !restored) {
+    // No challenge to bring back, but a schedule is saved: run with just the schedule.
+    if (!restored && restoring && scheduleOn) return startScheduleOnly()
+    if ((intent?.action == ACTION_RESTORE || intent?.action == ACTION_STOP_SESSION || intent?.action == ACTION_WATCHDOG ||
+        intent?.action == ACTION_SCHEDULE_SYNC) && !restored
+    ) {
       // Started with startForegroundService (BootReceiver), so Android
       // requires startForeground before stopping, or it crashes the app.
       try {
@@ -631,6 +741,7 @@ class BlockingForegroundService : Service() {
       durationMins = intent?.getIntExtra(EXTRA_DURATION_MINS, 0) ?: 0
       isPaused = false
       challengeMode = intent?.getBooleanExtra(EXTRA_CHALLENGE, false) ?: false
+      sessionRunning = !challengeMode
       startAtMs = if (challengeMode) (intent?.getLongExtra(EXTRA_START_AT_MS, 0L) ?: 0L) else 0L
       // Re-arming the same challenge (TINT calls this on every open) must
       // not cancel an emergency window that's still running.
@@ -649,14 +760,14 @@ class BlockingForegroundService : Service() {
       // restrictions — fail safe rather than crash the host app. A running
       // Lock In must not stay dead for good because of one refusal: the
       // watchdog tries again in a minute and the person is told meanwhile.
-      if (hasActiveChallenge(this)) {
+      if (hasActiveChallenge(this) || scheduleOn) {
         Watchdog.schedule(this, 60_000L)
         Watchdog.showStoppedNotice(this)
       }
       stopSelf()
       return START_NOT_STICKY
     }
-    if (challengeMode) {
+    if (challengeMode || scheduleOn) {
       // Running again: the "blocking is off" notice no longer applies, and the
       // watchdog keeps checking in case the phone ends the service again.
       Watchdog.clearStoppedNotice(this)
@@ -674,7 +785,7 @@ class BlockingForegroundService : Service() {
     // Ended by Android or the phone's battery manager while a Lock In is still
     // running (an explicit stop clears the saved Lock In first, so this is
     // skipped then): ask the watchdog to bring it back in a few seconds.
-    if (hasActiveChallenge(this)) Watchdog.schedule(this, 5_000L)
+    if (hasActiveChallenge(this) || hasSchedulePlan(this)) Watchdog.schedule(this, 5_000L)
     super.onDestroy()
   }
 
@@ -682,7 +793,7 @@ class BlockingForegroundService : Service() {
   // away. This only asks the watchdog to restart it soon; it deliberately does
   // NOT touch the overlay (see the note below).
   override fun onTaskRemoved(rootIntent: Intent?) {
-    if (hasActiveChallenge(this)) Watchdog.schedule(this, 3_000L)
+    if (hasActiveChallenge(this) || hasSchedulePlan(this)) Watchdog.schedule(this, 3_000L)
     super.onTaskRemoved(rootIntent)
   }
 
@@ -698,6 +809,7 @@ class BlockingForegroundService : Service() {
   // actually ended).
 
   private fun buildNotification(): Notification {
+    if (!challengeMode && !sessionRunning && scheduleOn) return buildScheduleNotification()
     val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       if (manager.getNotificationChannel(CHANNEL_ID) == null) {
@@ -806,9 +918,104 @@ class BlockingForegroundService : Service() {
       .setCustomContentView(views)
       .setCustomBigContentView(bigViews)
       .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-    if (challengeMode) builder.setDeleteIntent(dismissedPendingIntent)
+    if (challengeMode || scheduleOn) builder.setDeleteIntent(dismissedPendingIntent)
 
     return builder.build()
+  }
+
+  // ── the schedule's always-on notification ──
+  // One quiet notification all day: "Work · 42 min left" on black while a Work block is on,
+  // "Break · 12 min left" on white during a Break, and "Free time" on white between blocks.
+  // Its words are redrawn only when they change (about once a minute).
+  private fun clockText(ms: Long): String = android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(ms))
+
+  private data class ScheduleWords(val label: String, val time: String, val body: String, val work: Boolean)
+
+  private fun scheduleWords(now: Long): ScheduleWords {
+    val st = scheduleState(now) ?: return ScheduleWords("TINT", "", "", false)
+    val next = st.next
+    val nextText = if (next != null) {
+      "Next: ${next.title.ifBlank { if (next.isBreak) "Break" else "Work" }} at ${clockText(next.startMs)}."
+    } else "No more blocks planned."
+    return when (st.phase) {
+      SchedulePhase.WORK -> ScheduleWords(
+        "Work", ScheduleMode.leftText(st.untilMs - now),
+        "${st.title.ifBlank { "Work block" }} until ${clockText(st.untilMs)}. Your chosen apps are blocked. $nextText", true,
+      )
+      SchedulePhase.BREAK -> ScheduleWords(
+        "Break", ScheduleMode.leftText(st.untilMs - now),
+        "${st.title.ifBlank { "Break" }} until ${clockText(st.untilMs)}. Nothing is blocked. $nextText", false,
+      )
+      SchedulePhase.FREE -> ScheduleWords(
+        "Free time", if (next != null) "Next: ${clockText(next.startMs)}" else "No blocks",
+        "Nothing is blocked right now. $nextText", false,
+      )
+    }
+  }
+
+  private fun refreshScheduleNotification() {
+    val w = scheduleWords(System.currentTimeMillis())
+    val key = "${w.label}|${w.time}|${w.body}"
+    if (key == lastScheduleNotificationKey) return
+    lastScheduleNotificationKey = key
+    updateNotification()
+  }
+
+  private fun buildScheduleNotification(): Notification {
+    val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(CHANNEL_ID) == null) {
+      val channel = NotificationChannel(CHANNEL_ID, "App blocking", NotificationManager.IMPORTANCE_LOW)
+      channel.description = "Shows whether you are in a Work block or a Break, and how long is left."
+      channel.setShowBadge(false)
+      manager.createNotificationChannel(channel)
+    }
+    val launchIntent = packageManager.getLaunchIntentForPackage(ownPackageName)
+    val contentIntent = launchIntent?.let {
+      PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+    val now = System.currentTimeMillis()
+    val w = scheduleWords(now)
+    lastScheduleNotificationKey = "${w.label}|${w.time}|${w.body}"
+    val text = if (w.work) WORK_TEXT else BREAK_TEXT
+    val sub = if (w.work) WORK_SUB else BREAK_SUB
+    val bgRes = if (w.work) R.drawable.tint_notification_work_bg else R.drawable.tint_notification_break_bg
+
+    fun buildViews(layoutRes: Int, withBody: Boolean): RemoteViews {
+      val views = RemoteViews(packageName, layoutRes)
+      views.setInt(R.id.notif_root, "setBackgroundResource", bgRes)
+      views.setImageViewBitmap(R.id.notif_flame_icon, logoBitmap ?: flameBitmap)
+      views.setTextViewText(R.id.notif_title, w.label)
+      views.setTextColor(R.id.notif_title, sub)
+      // The timer is a Chronometer; stop it ticking and use it as plain text.
+      views.setChronometer(R.id.notif_timer, SystemClock.elapsedRealtime(), null, false)
+      views.setTextViewText(R.id.notif_timer, w.time)
+      views.setTextColor(R.id.notif_timer, text)
+      views.setViewVisibility(R.id.notif_toggle, View.GONE)
+      if (withBody) {
+        views.setTextViewText(R.id.notif_body, w.body)
+        views.setTextColor(R.id.notif_body, sub)
+      }
+      return views
+    }
+    val dismissedIntent = Intent(this, BlockingForegroundService::class.java).apply { action = ACTION_NOTIF_DISMISSED }
+    val dismissedPendingIntent = PendingIntent.getService(
+      this, 2, dismissedIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    return NotificationCompat.Builder(this, CHANNEL_ID)
+      .setContentTitle("${w.label} · ${w.time}")
+      .setContentText(w.body)
+      .setSmallIcon(R.drawable.ic_stat_tint)
+      .setColor(0xFFF45F01.toInt())
+      .setOngoing(true)
+      .setOnlyAlertOnce(true)
+      .setContentIntent(contentIntent)
+      .setDeleteIntent(dismissedPendingIntent)
+      .setPriority(NotificationCompat.PRIORITY_LOW)
+      .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+      .setCustomContentView(buildViews(R.layout.notification_focus, false))
+      .setCustomBigContentView(buildViews(R.layout.notification_focus_big, true))
+      .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+      .build()
   }
 
   // What the notification says is running. Plain words on purpose: this is the
@@ -906,8 +1113,8 @@ class BlockingForegroundService : Service() {
         // checkForegroundApp(), which skips its own work while the screen
         // is off) so it still fires on schedule even with the screen off.
         if (endAtMs > 0L && System.currentTimeMillis() >= endAtMs) {
-          stopBlockingAndSelf()
-          return
+          // Done, unless a schedule is saved: then it carries on with just the schedule.
+          if (stopBlockingAndSelf()) return
         }
         // A focus session's extra apps lapse at the session's end. The
         // challenge itself keeps running.
@@ -922,6 +1129,13 @@ class BlockingForegroundService : Service() {
         ) {
           lastNotificationRefreshMs = System.currentTimeMillis()
           try { updateNotification() } catch (e: Exception) { }
+        }
+        // The schedule's notification ("Work · 42 min left"): redrawn only when its words change.
+        if (scheduleOn && !challengeMode && !sessionRunning &&
+          System.currentTimeMillis() - lastScheduleTickMs >= SCHEDULE_NOTIFICATION_TICK_MS
+        ) {
+          lastScheduleTickMs = System.currentTimeMillis()
+          try { refreshScheduleNotification() } catch (e: Exception) { }
         }
         // A single bad poll must never kill the whole loop. checkForegroundApp()
         // reads a live UsageEvents cursor, and a burst of foreground-transition
@@ -999,17 +1213,35 @@ class BlockingForegroundService : Service() {
     return true
   }
 
-  private fun stopBlockingAndSelf() {
+  // Ends the focus session / challenge. With a schedule saved the service does NOT stop: it
+  // carries on with just the schedule (returns false). Otherwise it stops (returns true).
+  private fun stopBlockingAndSelf(): Boolean {
     clearPersistedChallenge()
-    Watchdog.cancel(this)
     sessionExtraPackages = emptySet()
     sessionEndAtMs = 0L
-    stopPolling()
     lastBlockedSeenAtMs = 0L
+    if (scheduleOn) {
+      // A fresh instance (the phone restarted the service) has nothing running yet: start it properly.
+      if (pollRunnable == null) { startScheduleOnly(); return false }
+      blockedPackages = emptySet()
+      endAtMs = 0L
+      isPaused = false
+      challengeMode = false
+      sessionRunning = false
+      startAtMs = 0L
+      emergencyUntilMs = 0L
+      removeOverlay()
+      lastScheduleNotificationKey = ""
+      try { updateNotification() } catch (e: Exception) { }
+      return false
+    }
+    Watchdog.cancel(this)
+    stopPolling()
     removeOverlay()
     @Suppress("DEPRECATION")
     stopForeground(true)
     stopSelf()
+    return true
   }
 
   private fun checkForegroundApp() {
@@ -1029,8 +1261,15 @@ class BlockingForegroundService : Service() {
     }
     screenWasOff = false
 
-    if (blockedPackages.isEmpty() && sessionExtraPackages.isEmpty()) {
+    val scheduleNow = scheduleBlockedNow(System.currentTimeMillis())
+    if (blockedPackages.isEmpty() && sessionExtraPackages.isEmpty() && scheduleNow.isEmpty()) {
       removeOverlay()
+      // Nothing to cover (a Break, free time): stop reading the usage log. When a Work block
+      // starts, the first read looks back far enough to see an app that is already open.
+      if (scheduleOn) {
+        tracker.clear()
+        lastQueryEndMs = 0L
+      }
       return
     }
 
@@ -1045,7 +1284,7 @@ class BlockingForegroundService : Service() {
     val blocked = ChallengeGuard.effectiveBlocked(
       blockedPackages, challengeMode, startAtMs, emergencyUntilMs,
       sessionExtraPackages, sessionEndAtMs, now
-    )
+    ) + scheduleNow
     if (blocked.isEmpty()) {
       removeOverlay()
       return
@@ -1102,7 +1341,7 @@ class BlockingForegroundService : Service() {
     // First read after (re)start: a challenge replays further back, so after
     // the phone kills and restarts the service it can rebuild which app is
     // open instead of waiting for that app's next event.
-    val firstLookback = if (challengeMode) CHALLENGE_REPLAY_MS else LOOKBACK_MS
+    val firstLookback = if (challengeMode || scheduleOn) CHALLENGE_REPLAY_MS else LOOKBACK_MS
     val begin = if (lastQueryEndMs > 0L) lastQueryEndMs - QUERY_OVERLAP_MS else end - firstLookback
     val events = try {
       usm.queryEvents(begin, end)
@@ -1319,6 +1558,9 @@ class BlockingForegroundService : Service() {
     layout.addView(TextView(this).apply {
       text = if (challengeMode) {
         "Blocked for your 7 Day Lock In. You've got this."
+      } else if (!sessionRunning && scheduleOn) {
+        val until = scheduleState(System.currentTimeMillis())?.untilMs ?: 0L
+        if (until > 0L) "This app is paused during your Work block, until ${clockText(until)}." else "This app is paused during your Work block."
       } else {
         "This app is paused until your session ends."
       }

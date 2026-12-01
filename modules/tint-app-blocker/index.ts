@@ -22,6 +22,8 @@ type TintAppBlockerNativeModule = {
   setPaused(paused: boolean, endAtMs: number): void;
   // Optional: not present in a native build made before it was added.
   setExamCountdowns?(json: string): void;
+  // Optional: not present in a native build made before it was added.
+  setSchedulePlan?(json: string): void;
   hasUsageAccess(): boolean;
   hasOverlayPermission(): boolean;
   addListener(eventName: 'onFocusNotificationAction', listener: (event: FocusNotificationActionEvent) => void): EventSubscription;
@@ -106,6 +108,16 @@ export function setPaused(paused: boolean, endAtMs: number): void {
  *  leaves the phone. An older native build without it just ignores the call. */
 export function setExamCountdowns(items: { name: string; atMs: number; note?: string }[]): void {
   NativeModule?.setExamCountdowns?.(JSON.stringify(items));
+}
+
+/** Saves the schedule on the phone so blocking follows it with TINT closed: during a Work block the apps in
+ *  the plan are blocked, during a Break (and between blocks) nothing is, and one quiet notification shows
+ *  "Work · 42 min left" (black) or "Break · 12 min left" (white). "" clears it. Returns false when the phone's
+ *  build does not have it (an older build, Expo Go, web, iOS). */
+export function setSchedulePlan(json: string): boolean {
+  if (!NativeModule?.setSchedulePlan) return false;
+  NativeModule.setSchedulePlan(json);
+  return true;
 }
 
 /** Fires when the user taps Pause/Resume/End on the persistent notification.

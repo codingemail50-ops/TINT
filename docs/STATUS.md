@@ -1,6 +1,6 @@
 # TINT: what you need to know (short version)
 
-Updated 27 Nov 2026. Plain words. Ask for details only when you want them.
+Updated 1 Dec 2026. Plain words. Ask for details only when you want them.
 
 ## Done
 - Sign-in loop fixed. Profile can no longer be wiped.
@@ -8,7 +8,7 @@ Updated 27 Nov 2026. Plain words. Ask for details only when you want them.
 - Shorter sign-up. Stopwatch inside the 7 Day Lock In.
 - Lock In on the leaderboard (your decision, 28 Nov): no more free Lock In hours. Anyone in a running 7 Day Lock In shows only in the Hall of Fame, in a "7 Day Lock In" group: flame, name in a black rounded box, orange LOCKED IN where the hours go. Hidden from Today / This Week. Tested; needs the SQL above + a new build.
 - Blocking fixes: restart watchdog, split screen, battery tip.
-- Alerts: timer over, 7 Day Lock In over, daily progress, schedule reminders (10 min before start, 5 min before end).
+- Alerts: timer over, 7 Day Lock In over, daily progress, schedule heads-ups (10 min before Work, 5 min before a Break).
 - Schedule brain built and tested: repeating blocks, days off, move/skip/copy, beginner/intermediate/advanced plans.
 - Laptop version updated with all the app fixes.
 - 4-second promo video made.
@@ -25,7 +25,7 @@ Updated 27 Nov 2026. Plain words. Ask for details only when you want them.
 - Round 2 sleep: asked once ("When do you sleep?", 11 PM–7 AM to start). Shown every night as a locked block. Hold it to change it. Shorter sleep asks "Reduce your sleep to X h?"; under 6 h asks again ("unhealthy, keep it?"). A block drawn or moved into sleep asks the same; "Keep sleep" shortens the block (or cancels the move).
 - Round 3 colours: the ⋯ button (top right of the Day view) opens Schedule settings: sleep, and what each colour is for (orange = Fitness ...). Edit mode shows it; a block with no name takes it.
 - Tested in a real browser: 67 checks pass (real mouse + two-finger touch). Unit tests pass. Android bundle builds. NOT tested on a real phone yet (needs a build).
-- Changes round 2 (30 Nov, not pushed): blank edit card fixed (card rebuilt so colour changes can't blank it; NOT confirmed on a phone), keyboard opens by itself, hold is 0.75 s, edit card and sleep picker grow out of the block, Work / Break switch (a break shows dashed; it does not block anything yet because blocking from blocks is not built).
+- Changes round 2 (30 Nov, not pushed): blank edit card fixed (card rebuilt so colour changes can't blank it; NOT confirmed on a phone), keyboard opens by itself, hold is 0.75 s, edit card and sleep picker grow out of the block, Work / Break switch (a break shows dashed).
 - Day view: 112 px per hour, smallest block 15 min, short blocks show title and time on one line (never cut). Week: no hour labels, swipe the date strip to change week. Month: exam days marked (JEE start/end, UCEED 17 Jan, your own exam). First-time guide (5 steps, animated, moves on by itself, replay under ⋯).
 - Browser tests: 87 (schedule) + 16 (guide) pass. NOT tested on a real phone.
 - Schedule now belongs to the ACCOUNT (1 Dec, not pushed): it used to be saved only on the phone under one shared name, never cleared at log out, never saved to your account (so it showed under the next login and was missing on a second device). Now: each account has its own copy on the phone, removed at log out once saved online; saved online in a new table (user_schedules); a new phone or laptop gets it on sign-in; two devices merge (nothing lost, deleted blocks stay deleted). Works offline, sends when back online. Tested: 14 + 10 unit tests, Postgres security checks (other accounts can't read/change it), real browser with two devices and two accounts (21 checks).
@@ -33,8 +33,16 @@ Updated 27 Nov 2026. Plain words. Ask for details only when you want them.
 - First account to open the app after this update takes the old on-phone schedule (once); other accounts on that phone start empty.
 - Changes round 3 (1 Dec, not pushed): month view now shows the tasks inside each day (tags, break dashed, "+N more", exam tags kept) so nothing looks like it vanished when you zoom out; swipe left/right changes month (and week) and the arrows are gone; edit mode, sleep picker and settings are now drawn over the whole app (no pop-up window), so the zoom out of the held block starts on the first frame (about half a second); settings card sits above the keyboard and scrolls; a new "Online backup" row in settings says whether the schedule is saved to the account; blocks are really 15 minutes (hold without dragging = 15 min; each step you drag adds 15); holding near the bottom edge no longer scrolls the day by itself.
 - Tests: browser 87 + 16 + 21 + 22, unit tests all pass, Android bundle builds. NOT tested on a real phone: the keyboard behaviour in settings and the transition on Android.
-- Next (owner's list): notifications for blocks (lead time, break wording), then go page by page: finish one page, declutter, next page.
-- Not done yet: streak counting from blocks, blocking apps from a block (and breaks unblocking), desktop layout design.
+- Blocking from the schedule BUILT (1 Dec, not pushed, not yet built or tested on a phone):
+  - Work block = the apps you picked (same list as a focus session and the 7 Day Lock In) are blocked. Break block = nothing blocked (a Break wins if it overlaps a Work block). Between blocks = nothing blocked.
+  - Works with TINT closed and after a phone restart (saved on the phone, same service and watchdog as the Lock In, no new permissions). A focus session or a 7 Day Lock In still blocks its apps on top, and ending them no longer switches the schedule off.
+  - One quiet notification all day: "Work · 42 min left" (black card), "Break · 12 min left" (white card), "Free time" (white). You can still design it later.
+  - Heads-ups: 10 min before a Work block ("Physics starts in 10 minutes"), 5 min before a Break ("Your break is approaching in 5 minutes"). The old "5 min left" and "is over" alerts are gone.
+  - Checked: the Work/Break rules and the saved-plan reader pass on a plain Java machine (19 + 12 checks, old engine checks 122 still pass), JS tests pass, Android bundle builds. NOT checked: the Kotlin service compiles (the GitHub build does that) and nothing on a real phone.
+  - Needs your OK on a phone: apps picked in the Focus screen are the ones blocked in Work blocks (no separate list yet); the usage-access and overlay permissions must be on, as for a focus session.
+- Decision (1 Dec): no iPhone / web app for blocking (iPhone does not let a website block apps). Android first; App Store app later once there is a brand and funding. The laptop version and the Chrome/Edge extension stay as lower priority.
+- Next (owner's list): go page by page: finish one page, declutter, next page.
+- Not done yet: streak counting from blocks ("Did you do it?"), desktop layout design.
 
 ## Needs you
 1. Install build #31 on a phone and test it (uninstall the Play version first). Run the Lock In SQL in Supabase first.

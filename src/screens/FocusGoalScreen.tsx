@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Colors, Spacing, BorderRadius, Fonts } from '../constants/theme';
 import { BlobDial } from '../components/BlobDial';
 import { BLOCKABLE_APPS, DEFAULT_BLOCKED_APPS, BLOCKED_APPS_STORAGE_KEY } from '../data/blockableApps';
+import { syncScheduleBlocking } from '../utils/scheduleBlocking';
 import { openPermissionSettings, checkPermission, isNativeBlockingAvailable, BlockingPermission } from '../utils/appBlocking';
 import { AppPicker } from '../components/ChallengeParts';
 import { useHaptics } from '../hooks/useHaptics';
@@ -109,7 +110,7 @@ export const FocusGoalScreen: React.FC<Props> = ({ initialMins = DEFAULT_MINS, o
 
   const changeBlockedApps = (ids: string[]) => {
     setBlockedApps(ids);
-    AsyncStorage.setItem(BLOCKED_APPS_STORAGE_KEY, JSON.stringify(ids)).catch(() => {});
+    AsyncStorage.setItem(BLOCKED_APPS_STORAGE_KEY, JSON.stringify(ids)).then(() => syncScheduleBlocking()).catch(() => {});
   };
 
   const handlePermissionPress = async (permission: BlockingPermission) => {

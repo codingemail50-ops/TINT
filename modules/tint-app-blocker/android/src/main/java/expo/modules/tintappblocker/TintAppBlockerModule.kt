@@ -119,6 +119,29 @@ class TintAppBlockerModule : Module() {
       computeUsageSummary(context, packageNames.toSet(), fromMs.toLong(), toMs.toLong())
     }
 
+    // The schedule plan (see SchedulePlan.kt): saved on the phone, and the blocking service is told.
+    // Work blocks block the chosen apps, Break blocks and free time block nothing. An empty or
+    // unusable plan clears it (the service stops unless a session or challenge is running).
+    Function("setSchedulePlan") { json: String ->
+      val context = appContext.reactContext ?: return@Function Unit
+      val usable = SchedulePlanPrefs.save(context, json)
+      val intent = Intent(context, BlockingForegroundService::class.java).apply {
+        action = BlockingForegroundService.ACTION_SCHEDULE_SYNC
+      }
+      try {
+        if (usable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+          context.startForegroundService(intent)
+        } else {
+          context.startService(intent)
+        }
+      } catch (e: Exception) {
+        // The phone would not start the service from here. The plan is saved; the watchdog and the
+        // next time TINT opens start it.
+        if (usable) Watchdog.schedule(context, 60_000L)
+      }
+      Unit
+    }
+
     Function("stopBlocking") {
       val context = appContext.reactContext ?: return@Function Unit
       val intent = Intent(context, BlockingForegroundService::class.java).apply {

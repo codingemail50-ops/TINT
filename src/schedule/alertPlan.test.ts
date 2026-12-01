@@ -88,3 +88,34 @@ test('evening progress check-ins', () => {
   assert.deepEqual(planEveningCheckIns(at(26, 15), 0, 0), []);
   assert.equal(atLocalHour(at(26, 15), 20, 1), at(27, 20));
 });
+
+// ── schedule heads-ups: Work 10 min before, Break 5 min before ──
+import { planScheduleAlerts, scheduleAlertText } from './alertPlan.ts';
+
+const thu = (id: string, s: number, e: number, kind?: 'work' | 'break'): ScheduleBlock & { kind?: 'work' | 'break' } =>
+  ({ id, title: kind === 'break' ? 'Break' : 'Physics', days: [4], startMin: s, endMin: e, apps: [], enabled: true, skipDates: [], ...(kind ? { kind } : {}) });
+
+test('schedule alerts: 10 minutes before a Work block, 5 minutes before a Break, nothing at the ends', () => {
+  const plan = planScheduleAlerts([thu('w', 540, 720), thu('b', 720, 780, 'break'), thu('w2', 780, 900, 'work')], [], at(26, 0), at(26, 23));
+  assert.deepEqual(plan.map(p => [p.atMs, p.id.split('-').pop()]), [
+    [at(26, 8, 50), 'work'], [at(26, 11, 55), 'break'], [at(26, 12, 50), 'work'],
+  ]);
+  assert.equal(plan[0].title, 'Physics starts in 10 minutes');
+  assert.equal(plan[0].body, 'At 9:00 AM your chosen apps get blocked until it ends.');
+  assert.equal(plan[1].title, 'Your break is approaching in 5 minutes');
+  assert.equal(plan[1].body, 'It starts at 12:00 PM. Your apps are unblocked then.');
+  assert.ok(plan.every(p => p.kind === 'pre-start' && p.target === 'schedule' && p.id.startsWith('tint-sched-')));
+  assert.equal(new Set(plan.map(p => p.id)).size, 3);
+});
+
+test('schedule alerts: a block with no kind is Work; days off and skipped days send nothing; max cuts the list', () => {
+  assert.equal(planScheduleAlerts([thu('w', 540, 720)], [], at(26, 0), at(26, 23))[0].title, 'Physics starts in 10 minutes');
+  assert.equal(planScheduleAlerts([{ ...thu('w', 540, 720), skipDates: ['2026-11-26'] }], [], at(26, 0), at(26, 23)).length, 0);
+  assert.equal(planScheduleAlerts([thu('w', 540, 720)], [{ id: 'h', title: 'Off', startDate: '2026-11-26', endDate: '2026-11-26' }], at(26, 0), at(26, 23)).length, 0);
+  assert.equal(planScheduleAlerts([thu('w', 540, 720), thu('w2', 780, 900)], [], at(26, 0), at(26, 23), { max: 1 }).length, 1);
+});
+
+test('schedule alert text: a named break says its name, an untitled Work block is "Study"', () => {
+  assert.equal(scheduleAlertText('break', 'Lunch', at(26, 13), 5).body, 'Lunch starts at 1:00 PM. Your apps are unblocked then.');
+  assert.equal(scheduleAlertText('work', '', at(26, 13), 10).title, 'Study starts in 10 minutes');
+});

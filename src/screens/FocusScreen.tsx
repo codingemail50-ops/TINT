@@ -27,6 +27,7 @@ import {
   subscribeFocusNotificationAction, BlockingPermission,
 } from '../utils/appBlocking';
 import { BLOCKABLE_APPS, DEFAULT_BLOCKED_APPS, BLOCKED_APPS_STORAGE_KEY, packageNamesFor } from '../data/blockableApps';
+import { syncScheduleBlocking } from '../utils/scheduleBlocking';
 import {
   ensureNotificationPermission, notifySessionComplete, scheduleSessionEndNotification, cancelSessionEndNotification,
 } from '../utils/sessionNotifications';
@@ -672,6 +673,7 @@ export const FocusScreen: React.FC<Props> = ({
       : [...blockedApps, id];
     setBlockedApps(updated);
     try { await AsyncStorage.setItem(KEYS.BLOCKED_APPS, JSON.stringify(updated)); } catch {}
+    void syncScheduleBlocking();   // the schedule blocks the same apps
   };
 
   const handleGrantPermission = async (permission: BlockingPermission) => {

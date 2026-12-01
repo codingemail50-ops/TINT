@@ -48,12 +48,14 @@ let reminders: ((blocks: ScheduleData['blocks'], holidays: ScheduleData['holiday
 
 export const setCloudAdapter = (a: CloudAdapter | null) => { adapter = a; };
 
-/** Keeps the phone's reminders (10 min before a block starts, 5 before it ends) in step with the schedule. */
+/** Keeps the phone's heads-ups (10 min before Work, 5 before a Break) and the blocking service (Work blocks apps, Break unblocks) in step with the schedule. */
 async function remindersFor(blocks: ScheduleData['blocks'], holidays: ScheduleData['holidays']) {
   try {
     if (reminders) { await reminders(blocks, holidays); return; }
     const { syncBlockAlerts } = await import('../utils/alerts');
     await syncBlockAlerts(blocks, holidays);
+    const { syncScheduleBlocking } = await import('../utils/scheduleBlocking');
+    await syncScheduleBlocking(blocks, holidays);
   } catch {}
 }
 const remindersAfterChange = () => remindersFor(data.blocks, data.holidays);

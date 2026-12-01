@@ -5,8 +5,10 @@
 //  - Lock In over            (the 7 Day Lock In finished: start a session or another Lock In)
 //  - daily progress          (hours done today and how close the goal is)
 //  - study block reminders   (10 min before a block starts, 5 min before it ends, when it ends)
+//  - schedule reminders      (planScheduleAlerts: 10 min before a Work block, 5 min before a Break)
 
 import { alertsBetween, DEFAULT_LEADS, type AlertKind, type AlertLeads, type DateRange, type ScheduleBlock } from './engine.ts';
+import type { BlockKind } from './blockingPlan.ts';
 
 /** Where tapping an alert takes the person. */
 export type AlertTarget = 'focus' | 'lockin' | 'today' | 'schedule';
@@ -128,6 +130,46 @@ export function planBlockAlerts(
     if (opts.max !== undefined && out.length >= opts.max) break;
   }
   return out;
+}
+
+/** Work starts: warn this long before. Break starts: warn this long before. */
+export const WORK_LEAD_MS = 10 * 60_000;
+export const BREAK_LEAD_MS = 5 * 60_000;
+
+/** Words for the heads-up before a block starts. */
+export function scheduleAlertText(kind: BlockKind, title: string, startMs: number, leadMin: number): AlertText {
+  if (kind === 'break') {
+    return {
+      title: `Your break is approaching in ${leadMin} minutes`,
+      body: `${title.trim() && title.trim().toLowerCase() !== 'break' ? `${title.trim()} starts` : 'It starts'} at ${formatClock(startMs)}. Your apps are unblocked then.`,
+    };
+  }
+  return {
+    title: `${blockName(title)} starts in ${leadMin} minutes`,
+    body: `At ${formatClock(startMs)} your chosen apps get blocked until it ends.`,
+  };
+}
+
+/**
+ * The heads-ups for the schedule, ready to schedule: a Work block warns 10 minutes before it starts
+ * (its chosen apps are about to be blocked) and a Break warns 5 minutes before it starts (it is time to
+ * rest). Nothing is sent when a block ends: the next block's heads-up covers it.
+ */
+export function planScheduleAlerts(
+  blocks: (ScheduleBlock & { kind?: BlockKind })[], holidays: DateRange[], fromMs: number, toMs: number, opts: { max?: number } = {},
+): PlannedAlert[] {
+  const out: PlannedAlert[] = [];
+  for (const kind of ['work', 'break'] as BlockKind[]) {
+    const lead = kind === 'break' ? BREAK_LEAD_MS : WORK_LEAD_MS;
+    const mine = blocks.filter(b => (b.kind === 'break' ? 'break' : 'work') === kind);
+    for (const a of alertsBetween(mine, fromMs, toMs, { preStartMs: lead, preEndMs: DEFAULT_LEADS.preEndMs }, holidays)) {
+      if (a.kind !== 'pre-start') continue;
+      const text = scheduleAlertText(kind, a.title, a.startMs, Math.round(lead / 60_000));
+      out.push({ id: `tint-sched-${a.blockId}-${a.startMs}-${kind}`, atMs: a.atMs, kind: a.kind, target: 'schedule', ...text });
+    }
+  }
+  out.sort((x, y) => x.atMs - y.atMs || (x.id < y.id ? -1 : 1));
+  return opts.max !== undefined ? out.slice(0, opts.max) : out;
 }
 
 /** Local time `hour`:00 on the day of `ms` (e.g. the 8 pm progress check-in). */

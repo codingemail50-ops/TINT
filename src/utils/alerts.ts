@@ -13,8 +13,9 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import {
-  planBlockAlerts, planEveningCheckIns, type AlertTarget, type AlertText, type Progress,
+  planScheduleAlerts, planEveningCheckIns, type AlertTarget, type AlertText, type Progress,
 } from '../schedule/alertPlan';
+import type { BlockKind } from '../schedule/blockingPlan';
 import type { DateRange, ScheduleBlock } from '../schedule/engine';
 
 export const CHANNEL_ALERTS = 'tint-alerts';
@@ -168,17 +169,16 @@ const DAY_MS = 86_400_000;
 const MAX_BLOCK_ALERTS = 60;
 
 /**
- * Replace every scheduled study-block reminder with the ones due in the next
- * `daysAhead` days: 10 minutes before a block starts, 5 before it ends, and when
- * it ends. Call whenever the schedule changes and whenever the app opens.
- * Returns how many were scheduled.
+ * Replace every scheduled block heads-up with the ones due in the next `daysAhead` days:
+ * 10 minutes before a Work block starts, 5 minutes before a Break starts. Call whenever the
+ * schedule changes and whenever the app opens. Returns how many were scheduled.
  */
 export async function syncBlockAlerts(
-  blocks: ScheduleBlock[], holidays: DateRange[], nowMs = Date.now(), daysAhead = 3,
+  blocks: (ScheduleBlock & { kind?: BlockKind })[], holidays: DateRange[], nowMs = Date.now(), daysAhead = 3,
 ): Promise<number> {
   if (isWeb) return 0;
   await cancelAlertsWithPrefix(SCHEDULE_ID_PREFIX);
-  const planned = planBlockAlerts(blocks, holidays, nowMs, nowMs + daysAhead * DAY_MS, { max: MAX_BLOCK_ALERTS });
+  const planned = planScheduleAlerts(blocks, holidays, nowMs, nowMs + daysAhead * DAY_MS, { max: MAX_BLOCK_ALERTS });
   let n = 0;
   for (const p of planned) {
     if (await scheduleAlertAt(p.id, p.atMs, p, { channelId: CHANNEL_ALERTS, target: p.target })) n++;

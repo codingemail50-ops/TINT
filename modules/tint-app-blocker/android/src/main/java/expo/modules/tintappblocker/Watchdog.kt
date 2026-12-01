@@ -12,6 +12,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
 
+// (Also keeps the schedule's blocking running all day.)
 // Keeps a running 7 Day Lock In blocking even when the phone ends the blocking
 // service. Phones do that: Android's own limits, "battery optimisation" and some
 // makers' task killers can stop a background service after hours or a day, and
@@ -113,7 +114,7 @@ internal object Watchdog {
 class WatchdogReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     // The Lock In ended or was left: nothing to watch, and the alarm chain stops.
-    if (!BlockingForegroundService.hasActiveChallenge(context)) return
+    if (!BlockingForegroundService.hasActiveChallenge(context) && !BlockingForegroundService.hasSchedulePlan(context)) return
     // Arm the next check first, so a failure below can never break the chain.
     Watchdog.schedule(context)
     if (Watchdog.isServiceRunning(context)) return
