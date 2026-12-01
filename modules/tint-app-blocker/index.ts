@@ -27,6 +27,7 @@ type TintAppBlockerNativeModule = {
   getScheduleSession?(): string;
   leaveScheduleSession?(): boolean;
   resumeScheduleSession?(): void;
+  skipBreak?(): boolean;
   scheduleEmergencyUnblock?(): boolean;
   getScheduleFocusStats?(): string;
   getScheduleFocusBlocks?(): string;
@@ -135,6 +136,11 @@ export function getScheduleSession(): string {
 /** "Leave session": the Work block that is on stops blocking until resumeScheduleSession(). Unlimited. */
 export function leaveScheduleSession(): boolean {
   try { return NativeModule?.leaveScheduleSession?.() ?? false; } catch { return false; }
+}
+
+/** "Get back to work" during a Break: the rest of that Break becomes a Work block called "Back to work". */
+export function skipBreak(): boolean {
+  try { return NativeModule?.skipBreak?.() ?? false; } catch { return false; }
 }
 
 /** Back into the session: blocking comes back (also ends an emergency unblock). */

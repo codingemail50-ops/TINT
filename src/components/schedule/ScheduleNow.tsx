@@ -15,8 +15,11 @@ import {
   countdownText, emergencyLeftText, focusText, progress, type ScheduleSession,
 } from '../../schedule/nowSession';
 import {
-  leaveScheduleSession, resumeScheduleSession, scheduleEmergencyUnblock, useNowMs, useScheduleSession,
+  leaveScheduleSession, resumeScheduleSession, scheduleEmergencyUnblock, skipBreakNow, useNowMs, useScheduleSession,
 } from '../../utils/scheduleNow';
+import { HoldButton } from '../HoldButton';
+import { VOICE } from '../../constants/voice';
+import { pickLine } from '../../schedule/alertCopy';
 
 // While the schedule is running: a bar above the tab bar (black in a Work block, white in a Break) and, when it is
 // tapped, the Now screen: the same big timer as a focus session, named after the block, with no pause button.
@@ -83,7 +86,7 @@ export const ScheduleNowBar: React.FC<{ bottomOffset: number; hidden?: boolean }
   if (!live) return tickBar;
   const work = session.phase === 'work';
   const p = palette(work);
-  const remaining = session.endMs - now;
+  const remaining = session.endMs - (session.left && work ? session.leftAtMs : now);   // stopped where it was when you left
   const unblocked = work && session.emergencyUntilMs > now;
   const label = session.left && work ? 'You left your session' : unblocked ? 'Unblocked' : work ? 'WORK' : 'BREAK';
   const sub = session.left && work ? 'Tap to resume' : blockName(session);
@@ -126,38 +129,45 @@ const TickBar: React.FC<{ tick: PendingTick; more: number; bottomOffset: number 
   return (
     <View testID="schedule-tick-bar" style={[styles.tick, { bottom: bottomOffset }]}>
       <View style={styles.textWrap}>
-        <Text style={styles.tickLabel}>DID YOU DO IT?{more > 0 ? `  ·  +${more} more` : ''}</Text>
+        <Text style={styles.tickLabel}>{VOICE.tick.title.toUpperCase()}{more > 0 ? `  ·  +${more} more` : ''}</Text>
         <Text style={styles.tickTitle} numberOfLines={1}>{name} · {focusText(tick.ms)} blocked</Text>
       </View>
       <Pressable testID="tick-no" onPress={() => void answer(false)} style={styles.tickNo} accessibilityRole="button" accessibilityLabel="No">
-        <Text style={styles.tickNoText}>No</Text>
+        <Text style={styles.tickNoText}>{VOICE.tick.no}</Text>
       </Pressable>
       <Pressable testID="tick-yes" onPress={() => void answer(true)} style={styles.tickYes} accessibilityRole="button" accessibilityLabel="Yes, I did it">
         <Ionicons name="checkmark" size={18} color="#000" />
-        <Text style={styles.tickYesText}>Yes</Text>
+        <Text style={styles.tickYesText}>{VOICE.tick.yes}</Text>
       </Pressable>
     </View>
   );
 };
 
 const NowScreen: React.FC<{ session: ScheduleSession; now: number; onClose: () => void; onChanged: () => void }> = ({ session, now, onClose, onChanged }) => {
-  useBackClose(onClose);
+  const [confirm, setConfirm] = useState<null | 'leave' | 'break'>(null);
+  useBackClose(() => { if (confirm) setConfirm(null); else onClose(); });
   const work = session.phase === 'work';
+  const isBreak = session.phase === 'break';
   const p = palette(work);
-  const remaining = session.endMs - now;
   const unblocked = work && session.emergencyUntilMs > now;
   const left = work && session.left;
   const noneLeft = session.emergencyUsed >= session.emergencyLimit;
   const clock = (ms: number) => formatClock(ms);
+  // Out of the session the timer STOPS where it was when the person left; it does not run down without them.
+  const shownEnd = left ? session.leftAtMs : now;
+  const remaining = session.endMs - shownEnd;
+  const away = left ? now - session.leftAtMs : 0;
+  const seed = session.key || 'x';
 
   const missing = isNativeBlockingAvailable() ? missingBlockingPermissions() : [];
-  const status = !work
-    ? (session.next ? `Next: ${session.next.title.trim() || (session.next.isBreak ? 'Break' : 'Work')} at ${clock(session.next.startMs)}` : 'Nothing is blocked')
-    : left ? "You're out of this session. Time away doesn't count."
+  const status = isBreak
+    ? pickLine(VOICE.breakLines, seed)
+    : left ? pickLine(VOICE.outLines, seed + Math.floor(away / 120_000))
     : unblocked ? `Unblocked for ${countdownText(session.emergencyUntilMs - now)}. This time doesn't count.`
     : missing.length > 0 ? 'Blocking needs permission. Open Schedule settings (the ⋯ button on the Today tab) and tap Allow.'
     : !session.hasApps ? 'No apps picked, so nothing is blocked. Choose them in Schedule settings (the ⋯ button).'
-    : 'Your chosen apps are blocked.';
+    : pickLine(VOICE.workLines, seed);
+  const nextLine = isBreak && session.next ? `Next: ${session.next.title.trim() || (session.next.isBreak ? 'Break' : 'Work')} at ${clock(session.next.startMs)}` : '';
 
   const emergency = () => {
     if (noneLeft) return;
@@ -166,13 +176,9 @@ const NowScreen: React.FC<{ session: ScheduleSession; now: number; onClose: () =
       { text: 'Unblock', onPress: () => { scheduleEmergencyUnblock(); onChanged(); } },
     ]);
   };
-  const leave = () => {
-    tintAlert('Leave this session?', "Your apps get unblocked and the time away doesn't count. You can come back any time.", [
-      { text: 'Stay', style: 'cancel' },
-      { text: 'Leave', style: 'destructive', onPress: () => { leaveScheduleSession(); onChanged(); } },
-    ]);
-  };
+  const leaveNow = () => { leaveScheduleSession(); setConfirm(null); onChanged(); };
   const resume = () => { resumeScheduleSession(); onChanged(); };
+  const backToWork = () => { skipBreakNow(); setConfirm(null); onChanged(); };
 
   return (
     <Portal id="schedule-now">
@@ -186,23 +192,25 @@ const NowScreen: React.FC<{ session: ScheduleSession; now: number; onClose: () =
             {left ? 'OUT OF SESSION' : unblocked ? 'UNBLOCKED' : work ? 'WORK' : 'BREAK'}
           </Text>
           <Text style={[styles.title, { color: p.text }]} numberOfLines={2}>{blockName(session)}</Text>
-          <Text testID="now-countdown" style={[styles.timer, { color: p.text }]}>{countdownText(remaining)}</Text>
+          <Text testID="now-countdown" style={[styles.timer, { color: p.text, opacity: left ? 0.35 : 1 }]}>{countdownText(remaining)}</Text>
+          {left && <Text testID="now-away" style={styles.away}>Away {countdownText(away)}</Text>}
           <View style={[styles.track, { backgroundColor: p.line }]}>
-            <View style={[styles.fill, { width: `${Math.round(progress(session.startMs, session.endMs, now) * 100)}%` }]} />
+            <View style={[styles.fill, { width: `${Math.round(progress(session.startMs, session.endMs, shownEnd) * 100)}%` }]} />
           </View>
           <View style={styles.ends}>
             <Text style={[styles.endText, { color: p.sub }]}>{clock(session.startMs)}</Text>
             <Text style={[styles.endText, { color: p.sub }]}>{clock(session.endMs)}</Text>
           </View>
-          <Text testID="now-status" style={[styles.status, { color: p.sub }]}>{status}</Text>
-          {work && <Text style={[styles.status, { color: p.sub }]}>Focus counted today: {focusText(session.focusMsToday)}</Text>}
+          <Text testID="now-status" style={[styles.status, { color: left ? ORANGE : p.sub }]}>{status}</Text>
+          {!!nextLine && <Text style={[styles.status, { color: p.sub, marginTop: 6 }]}>{nextLine}</Text>}
+          {work && <Text style={[styles.status, { color: p.sub, marginTop: 6 }]}>Focus counted today: {focusText(session.focusMsToday)}</Text>}
         </View>
 
         {work && (
           <View style={styles.actions}>
             {(left || unblocked) ? (
               <Pressable testID="now-resume" onPress={resume} style={[styles.primary, { backgroundColor: ORANGE }]}>
-                <Text style={styles.primaryText}>{left ? 'Resume session' : 'Block again'}</Text>
+                <Text style={styles.primaryText}>{left ? VOICE.resume : 'Block again'}</Text>
               </Pressable>
             ) : (
               <>
@@ -210,12 +218,46 @@ const NowScreen: React.FC<{ session: ScheduleSession; now: number; onClose: () =
                   <Text style={[styles.secondaryText, { color: p.text }]}>Emergency unblock</Text>
                   <Text style={[styles.secondarySub, { color: p.sub }]}>{emergencyLeftText(session)} · 5 min</Text>
                 </Pressable>
-                <Pressable testID="now-leave" onPress={leave} style={styles.linkBtn}>
-                  <Text style={[styles.linkText, { color: p.sub }]}>Leave session</Text>
+                <Pressable testID="now-leave" onPress={() => setConfirm('leave')} style={styles.linkBtn}>
+                  <Text style={[styles.linkText, { color: p.sub }]}>{VOICE.leave.button}</Text>
                 </Pressable>
               </>
             )}
           </View>
+        )}
+        {isBreak && (
+          <View style={styles.actions}>
+            <Pressable testID="now-back-to-work" onPress={() => setConfirm('break')} style={[styles.primary, { backgroundColor: ORANGE }]}>
+              <Text style={styles.primaryText}>{VOICE.getBackToWork}</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {/* Step 2 of 3 for leaving (Leave session, then this, then HOLD for 3 seconds), and the "give up your break?" question. */}
+        {confirm !== null && (
+          <Pressable testID="now-confirm" style={[StyleSheet.absoluteFill, styles.confirmWrap, { backgroundColor: work ? 'rgba(0,0,0,0.88)' : 'rgba(255,255,255,0.92)' }]} onPress={() => setConfirm(null)}>
+            <View style={[styles.confirmCard, { backgroundColor: p.btn, borderColor: p.line }]}>
+              {confirm === 'leave' ? (
+                <>
+                  <Text style={[styles.confirmTitle, { color: p.text }]}>{VOICE.leave.title}</Text>
+                  <Text style={[styles.confirmBody, { color: p.sub }]}>{VOICE.leave.body}</Text>
+                  <HoldButton testID="now-hold-leave" ms={3000} label={VOICE.leave.hold} doneLabel={VOICE.leave.held} onDone={leaveNow} />
+                  <Text style={[styles.confirmHint, { color: p.sub }]}>{VOICE.leave.keepGoing}</Text>
+                </>
+              ) : (
+                <>
+                  <Text style={[styles.confirmTitle, { color: p.text }]}>{VOICE.skipBreak.title}</Text>
+                  <Text style={[styles.confirmBody, { color: p.sub }]}>{VOICE.skipBreak.body}</Text>
+                  <Pressable testID="now-skip-yes" onPress={backToWork} style={[styles.primary, { backgroundColor: ORANGE }]}>
+                    <Text style={styles.primaryText}>{VOICE.skipBreak.yes}</Text>
+                  </Pressable>
+                  <Pressable testID="now-skip-no" onPress={() => setConfirm(null)} style={styles.linkBtn}>
+                    <Text style={[styles.linkText, { color: p.sub }]}>{VOICE.skipBreak.no}</Text>
+                  </Pressable>
+                </>
+              )}
+            </View>
+          </Pressable>
         )}
       </View>
     </Portal>
@@ -245,6 +287,12 @@ const styles = StyleSheet.create({
   barTitle: { fontSize: 13.5, fontFamily: Fonts.semibold, marginTop: 1 },
   barTime: { fontFamily: Fonts.pixel, fontSize: 20, marginRight: 2 },
   screen: { ...StyleSheet.absoluteFillObject, paddingTop: 54, paddingBottom: 36, paddingHorizontal: 24 },
+  away: { fontFamily: Fonts.pixel, fontSize: 26, color: ORANGE, textAlign: 'center', marginTop: 2 },
+  confirmWrap: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 22 },
+  confirmCard: { width: '100%', maxWidth: 420, borderRadius: 22, borderWidth: 1, padding: 20, gap: 12 },
+  confirmTitle: { fontSize: 22, fontFamily: Fonts.bold },
+  confirmBody: { fontSize: 14, lineHeight: 20, fontFamily: Fonts.regular, marginBottom: 6 },
+  confirmHint: { fontSize: 12.5, fontFamily: Fonts.regular, textAlign: 'center', marginTop: 2 },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -10 },
   center: { flex: 1, justifyContent: 'center' },
   kicker: { fontSize: 12, fontFamily: Fonts.bold, letterSpacing: 2.5, textAlign: 'center' },

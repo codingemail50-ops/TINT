@@ -141,9 +141,21 @@ class TintAppBlockerModule : Module() {
       val context = appContext.reactContext ?: return@Function false
       val plan = SchedulePlanPrefs.load(context) ?: return@Function false
       val now = System.currentTimeMillis()
-      val st = ScheduleMode.evaluate(plan.blocks, now, java.util.TimeZone.getDefault(), plan.holidays)
+      val st = ScheduleMode.evaluate(plan.blocks, now, java.util.TimeZone.getDefault(), plan.holidays, ScheduleSessionStore.skippedBreakKey(context))
       if (st.phase != SchedulePhase.WORK) return@Function false
       ScheduleSessionStore.leave(context, st.key, now)
+      tellScheduleService(context, true)
+      true
+    }
+
+    // "Get back to work" during a Break: the rest of that Break becomes a Work block called "Back to work".
+    Function("skipBreak") {
+      val context = appContext.reactContext ?: return@Function false
+      val plan = SchedulePlanPrefs.load(context) ?: return@Function false
+      val now = System.currentTimeMillis()
+      val st = ScheduleMode.evaluate(plan.blocks, now, java.util.TimeZone.getDefault(), plan.holidays)
+      if (st.phase != SchedulePhase.BREAK) return@Function false
+      ScheduleSessionStore.skipBreak(context, st.key)
       tellScheduleService(context, true)
       true
     }
@@ -160,7 +172,7 @@ class TintAppBlockerModule : Module() {
       val context = appContext.reactContext ?: return@Function false
       val plan = SchedulePlanPrefs.load(context) ?: return@Function false
       val now = System.currentTimeMillis()
-      val st = ScheduleMode.evaluate(plan.blocks, now, java.util.TimeZone.getDefault(), plan.holidays)
+      val st = ScheduleMode.evaluate(plan.blocks, now, java.util.TimeZone.getDefault(), plan.holidays, ScheduleSessionStore.skippedBreakKey(context))
       if (st.phase != SchedulePhase.WORK) return@Function false
       val ok = ScheduleSessionStore.emergency(context, now, st.key)
       if (ok) tellScheduleService(context, true)

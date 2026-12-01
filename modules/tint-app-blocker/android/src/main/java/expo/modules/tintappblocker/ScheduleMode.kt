@@ -7,7 +7,9 @@ import java.util.TimeZone
 // (jvm-tests/ScheduleModeJvmTest.kt) and mirrored in src/schedule/mode.ts.
 //
 //   WORK   a Work block is on and no Break is: the person's chosen apps are blocked.
-//   BREAK  a Break block is on (even if a Work block overlaps it): nothing is blocked.
+//   BREAK  a Break block is on (even if a Work block overlaps it): nothing is blocked. If the person pressed "Get back to
+//          work" the rest of that Break counts as a Work block called "Back to work" (same key, so it is counted and ticked
+//          like any other).
 //   FREE   no block is on: nothing is blocked.
 internal enum class SchedulePhase { WORK, BREAK, FREE }
 
@@ -26,8 +28,11 @@ internal data class ScheduleState(
 )
 
 internal object ScheduleMode {
+  const val BACK_TO_WORK = "Back to work"
+
   fun evaluate(
     blocks: List<ScheduleBlock>, nowMs: Long, tz: TimeZone = TimeZone.getDefault(), holidays: List<DateRange> = emptyList(),
+    skippedBreakKey: String = "",
   ): ScheduleState {
     val active = ScheduleEngine.activeOccurrences(blocks, nowMs, tz, holidays)
     val next = ScheduleEngine.nextOccurrence(blocks, nowMs, tz, holidays)
@@ -36,7 +41,9 @@ internal object ScheduleMode {
     if (breaks.isNotEmpty()) {
       val last = breaks.maxByOrNull { it.endMs }!!
       val first = breaks.first()
-      return ScheduleState(SchedulePhase.BREAK, first.title, first.startMs, last.endMs, next, "${first.blockId}@${first.startMs}")
+      val key = "${first.blockId}@${first.startMs}"
+      if (key == skippedBreakKey) return ScheduleState(SchedulePhase.WORK, BACK_TO_WORK, first.startMs, last.endMs, next, key)
+      return ScheduleState(SchedulePhase.BREAK, first.title, first.startMs, last.endMs, next, key)
     }
     val work = active.filter { !it.isBreak }
     if (work.isNotEmpty()) {
@@ -52,6 +59,13 @@ internal object ScheduleMode {
     stage < 1 && awayMs >= 2 * 60_000L -> 1
     stage < 2 && awayMs >= 10 * 60_000L -> 2
     else -> 0
+  }
+
+  /** The big countdown: "42:07", or "1:42:07" from an hour up. Rounds up. */
+  fun countdownText(remainingMs: Long): String {
+    val total = (remainingMs.coerceAtLeast(0L) + 999L) / 1000L
+    val h = total / 3600L; val m = (total % 3600L) / 60L; val s = total % 60L
+    return if (h > 0L) "$h:${"%02d".format(m)}:${"%02d".format(s)}" else "${"%02d".format(m)}:${"%02d".format(s)}"
   }
 
   /** "42 min left", "1h 05m left", "30 s left". Rounds up so it never says 0 while time remains. */

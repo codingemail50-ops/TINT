@@ -89,6 +89,26 @@ fun main() {
   ScheduleSessionStore.clearFocus(ctx)
   check("signing out forgets counted time", JSONObject(ScheduleSessionStore.focusBlocksJson(ctx)).length() == 0 && JSONObject(ScheduleSessionStore.focusStatsJson(ctx)).length() == 0)
 
+  // "Get back to work": the Break turns into Work for the rest of it, is counted and ticked, and the choice ends with the break.
+  SchedulePlanPrefs.save(ctx, """{"apps":["a"],"blocks":[
+    {"id":"w","title":"Study","days":[4],"startMin":540,"endMin":600,"enabled":true},
+    {"id":"b","title":"Break","days":[4],"startMin":600,"endMin":660,"kind":"break","enabled":true}]}""")
+  o = JSONObject(ScheduleSessionStore.snapshotJson(ctx, at(26, 10, 10)))
+  check("a break is not blocking", o.getString("phase") == "break" && !o.getBoolean("blocking"), "$o")
+  val breakKey = o.getString("key")
+  ScheduleSessionStore.skipBreak(ctx, breakKey)
+  o = JSONObject(ScheduleSessionStore.snapshotJson(ctx, at(26, 10, 11)))
+  check("after Get back to work it is blocking, called Back to work", o.getString("phase") == "work" && o.getString("title") == "Back to work" && o.getBoolean("blocking") && o.getString("key") == breakKey, "$o")
+  check("it ends when the break ends", o.getLong("endMs") == at(26, 11), "$o")
+  ScheduleSessionStore.leave(ctx, breakKey, at(26, 10, 20))
+  o = JSONObject(ScheduleSessionStore.snapshotJson(ctx, at(26, 10, 25)))
+  check("it can be left like any Work block", o.getBoolean("left") && !o.getBoolean("blocking") && o.getLong("leftAtMs") == at(26, 10, 20), "$o")
+  ScheduleSessionStore.resume(ctx)
+  ScheduleSessionStore.clearSkippedBreak(ctx)
+  o = JSONObject(ScheduleSessionStore.snapshotJson(ctx, at(26, 10, 30)))
+  check("cleared: it is a break again", o.getString("phase") == "break", "$o")
+  SchedulePlanPrefs.save(ctx, plan)
+
   // The phone stopped the service: a restart long after the last beat is remembered; a restart soon after is not; no schedule resets it.
   ScheduleSessionStore.resetBeat(ctx)
   ScheduleSessionStore.noteServiceStart(ctx, at(28, 9))

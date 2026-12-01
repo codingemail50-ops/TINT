@@ -69,6 +69,17 @@ fun main() {
   s = ScheduleMode.evaluate(one, at(26, 10, 5), tz)
   check("one-off break inside an all-day work block", s.phase == SchedulePhase.BREAK, "$s")
 
+  // "Get back to work" during a Break: the rest of the Break is a Work block called "Back to work" (same key, same end).
+  val brkKey = "break@${at(26, 12)}"
+  s = ScheduleMode.evaluate(all, at(26, 12, 20), tz, emptyList(), brkKey)
+  check("skipped break is work", s.phase == SchedulePhase.WORK && s.title == "Back to work" && s.key == brkKey && s.untilMs == at(26, 13) && s.startMs == at(26, 12), "$s")
+  s = ScheduleMode.evaluate(all, at(26, 12, 20), tz, emptyList(), "other@1")
+  check("another break key does not skip this one", s.phase == SchedulePhase.BREAK, "$s")
+  s = ScheduleMode.evaluate(all, at(26, 13, 5), tz, emptyList(), brkKey)
+  check("when the break is over the next block is normal", s.phase == SchedulePhase.WORK && s.title == "work2", "$s")
+
+  check("countdown", ScheduleMode.countdownText(42 * 60_000L + 7_000L) == "42:07" && ScheduleMode.countdownText(102 * 60_000L) == "1:42:00" && ScheduleMode.countdownText(1L) == "00:01" && ScheduleMode.countdownText(-5L) == "00:00")
+
   // Left-session reminders: 2 minutes, then 10, then quiet; never the same one twice.
   check("no reminder at 1 min", ScheduleMode.dueLeaveReminder(60_000L, 0) == 0)
   check("first at 2 min", ScheduleMode.dueLeaveReminder(120_000L, 0) == 1)

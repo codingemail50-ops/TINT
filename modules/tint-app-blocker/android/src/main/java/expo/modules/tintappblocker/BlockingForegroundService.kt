@@ -424,6 +424,8 @@ class BlockingForegroundService : Service() {
   private var schedLeftKey = ""
   private var schedEmergencyUntilMs = 0L
   private var schedEmergencyKey = ""
+  private var schedSkipBreakKey = ""
+  private var schedLeftAtMs = 0L
   private var focusPendingMs = 0L
   private var focusPendingKey = ""
   private var focusPendingEndMs = 0L
@@ -501,6 +503,8 @@ class BlockingForegroundService : Service() {
     schedLeftKey = ScheduleSessionStore.leftKey(this)
     schedEmergencyUntilMs = ScheduleSessionStore.emergencyUntil(this)
     schedEmergencyKey = ScheduleSessionStore.emergencyKey(this)
+    schedSkipBreakKey = ScheduleSessionStore.skippedBreakKey(this)
+    schedLeftAtMs = ScheduleSessionStore.leftAt(this)
     if (schedLeftKey.isEmpty()) cancelLeaveNotice()
     scheduleStateCache = null
     scheduleStateAtMs = 0L
@@ -514,7 +518,7 @@ class BlockingForegroundService : Service() {
     val cached = scheduleStateCache
     if (cached != null && now < scheduleChangeAtMs && now >= scheduleStateAtMs && now - scheduleStateAtMs < SCHEDULE_REEVALUATE_MS) return cached
     val st = try {
-      ScheduleMode.evaluate(plan.blocks, now, java.util.TimeZone.getDefault(), plan.holidays)
+      ScheduleMode.evaluate(plan.blocks, now, java.util.TimeZone.getDefault(), plan.holidays, schedSkipBreakKey)
     } catch (e: Exception) {
       return cached
     }
@@ -557,6 +561,11 @@ class BlockingForegroundService : Service() {
     if (now - lastBeatMs >= 60_000L) {
       lastBeatMs = now
       ScheduleSessionStore.beat(this, now)
+    }
+    if (schedSkipBreakKey.isNotEmpty() && st.key != schedSkipBreakKey) {
+      ScheduleSessionStore.clearSkippedBreak(this)
+      schedSkipBreakKey = ""
+      scheduleStateCache = null
     }
     if (schedLeftKey.isNotEmpty() && st.key != schedLeftKey) {
       ScheduleSessionStore.resume(this)
@@ -1018,8 +1027,9 @@ class BlockingForegroundService : Service() {
     val name = st.title.trim()
     return when (st.phase) {
       SchedulePhase.WORK -> when {
+        // Out of the session: the timer STOPS where it was when the person left (it does not run down without them).
         schedLeftKey.isNotEmpty() && schedLeftKey == st.key ->
-          ScheduleCard(CardLook.ALERT, "Out of session", st.untilMs, "", remainingFraction(st.startMs, st.untilMs, now))
+          ScheduleCard(CardLook.ALERT, "Out of session", 0L, ScheduleMode.countdownText(st.untilMs - schedLeftAtMs), remainingFraction(st.startMs, st.untilMs, schedLeftAtMs))
         now < schedEmergencyUntilMs && st.key == schedEmergencyKey ->
           ScheduleCard(CardLook.ALERT, "Unblocked", schedEmergencyUntilMs, "",
             ((schedEmergencyUntilMs - now).toFloat() / ScheduleSessionStore.EMERGENCY_MS.toFloat()).coerceIn(0f, 1f))

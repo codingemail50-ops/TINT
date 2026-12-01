@@ -12,6 +12,7 @@ export function readScheduleSession(): ScheduleSession {
   return parseSession(TintAppBlocker.getScheduleSession());
 }
 export const leaveScheduleSession = (): boolean => isNativeBlockingAvailable() && TintAppBlocker.leaveScheduleSession();
+export const skipBreakNow = (): boolean => isNativeBlockingAvailable() && TintAppBlocker.skipBreak();
 export const resumeScheduleSession = (): void => { if (isNativeBlockingAvailable()) TintAppBlocker.resumeScheduleSession(); };
 export const scheduleEmergencyUnblock = (): boolean => isNativeBlockingAvailable() && TintAppBlocker.scheduleEmergencyUnblock();
 export const getScheduleFocusStats = (): Record<string, number> => (isNativeBlockingAvailable() ? TintAppBlocker.getScheduleFocusStats() : {});

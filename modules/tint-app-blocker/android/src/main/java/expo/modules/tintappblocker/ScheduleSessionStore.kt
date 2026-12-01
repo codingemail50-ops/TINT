@@ -32,6 +32,7 @@ internal object ScheduleSessionStore {
   private const val BLOCK_PREFIX = "fb_"
   private const val BLOCK_END_PREFIX = "fe_"
   private const val BLOCK_TITLE_PREFIX = "ft_"
+  private const val K_SKIP_BREAK = "skip_break_key"
   private const val K_GAP_FROM = "gap_from"
   private const val K_GAP_TO = "gap_to"
   /** A restart this long after the last beat counts as "the phone stopped TINT". */
@@ -54,6 +55,11 @@ internal object ScheduleSessionStore {
   fun resume(ctx: Context) {
     prefs(ctx).edit().remove(K_LEFT_KEY).remove(K_LEFT_AT).remove(K_LEFT_STAGE).putLong(K_EMERG_UNTIL, 0L).apply()
   }
+
+  /** "Get back to work": the rest of this Break ("id@startMs") counts as a Work block. */
+  fun skippedBreakKey(ctx: Context): String = prefs(ctx).getString(K_SKIP_BREAK, "") ?: ""
+  fun skipBreak(ctx: Context, key: String) { prefs(ctx).edit().putString(K_SKIP_BREAK, key).apply() }
+  fun clearSkippedBreak(ctx: Context) { prefs(ctx).edit().remove(K_SKIP_BREAK).apply() }
 
   fun emergencyUntil(ctx: Context): Long = prefs(ctx).getLong(K_EMERG_UNTIL, 0L)
   /** The block ("id@startMs") the running emergency unblock was started in: it does not carry over into the next block. */
@@ -164,7 +170,7 @@ internal object ScheduleSessionStore {
     o.put("emergencyUsed", emergencyUsedToday(ctx, now))
     o.put("focusMsToday", focusMs(ctx, dayKey(now)))
     if (plan == null) { o.put("phase", "off"); return o.toString() }
-    val st = ScheduleMode.evaluate(plan.blocks, now, java.util.TimeZone.getDefault(), plan.holidays)
+    val st = ScheduleMode.evaluate(plan.blocks, now, java.util.TimeZone.getDefault(), plan.holidays, skippedBreakKey(ctx))
     val left = st.phase == SchedulePhase.WORK && st.key == leftKey(ctx)
     val emergencyUntil = emergencyUntil(ctx)
     val emergencyOn = st.phase == SchedulePhase.WORK && emergencyUntil > now && emergencyKey(ctx) == st.key

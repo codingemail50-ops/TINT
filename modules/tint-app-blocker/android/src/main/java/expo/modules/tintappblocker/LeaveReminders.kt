@@ -23,7 +23,7 @@ internal object LeaveReminders {
       val leftKey = ScheduleSessionStore.leftKey(ctx)
       if (leftKey.isEmpty()) return
       val plan = SchedulePlanPrefs.load(ctx) ?: return
-      val st = ScheduleMode.evaluate(plan.blocks, now, java.util.TimeZone.getDefault(), plan.holidays)
+      val st = ScheduleMode.evaluate(plan.blocks, now, java.util.TimeZone.getDefault(), plan.holidays, ScheduleSessionStore.skippedBreakKey(ctx))
       if (st.phase != SchedulePhase.WORK || st.key != leftKey) return
       val due = ScheduleMode.dueLeaveReminder(now - ScheduleSessionStore.leftAt(ctx), ScheduleSessionStore.leftStage(ctx))
       if (due == 0) return
