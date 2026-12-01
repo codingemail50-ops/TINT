@@ -132,7 +132,7 @@ class TintAppBlockerModule : Module() {
     // What the Now screen needs, as JSON (see ScheduleSessionStore.snapshotJson).
     Function("getScheduleSession") {
       val context = appContext.reactContext ?: return@Function "{\"on\":false,\"phase\":\"off\"}"
-      ScheduleSessionStore.snapshotJson(context, System.currentTimeMillis())
+      ScheduleSessionStore.snapshotJson(context, System.currentTimeMillis(), blockingPermitted(context))
     }
 
     // "Leave session": the Work block that is on stops blocking until the person resumes. Unlimited.
@@ -161,7 +161,7 @@ class TintAppBlockerModule : Module() {
       val now = System.currentTimeMillis()
       val st = ScheduleMode.evaluate(plan.blocks, now, java.util.TimeZone.getDefault(), plan.holidays)
       if (st.phase != SchedulePhase.WORK) return@Function false
-      val ok = ScheduleSessionStore.emergency(context, now)
+      val ok = ScheduleSessionStore.emergency(context, now, st.key)
       if (ok) tellScheduleService(context, true)
       ok
     }
@@ -170,6 +170,19 @@ class TintAppBlockerModule : Module() {
     Function("getScheduleFocusStats") {
       val context = appContext.reactContext ?: return@Function "{}"
       ScheduleSessionStore.focusStatsJson(context)
+    }
+
+    // The same time per block, {"id@startMs": ms}: the app turns each into one focus session in the focus log.
+    Function("getScheduleFocusBlocks") {
+      val context = appContext.reactContext ?: return@Function "{}"
+      ScheduleSessionStore.focusBlocksJson(context)
+    }
+
+    // Signing out: counted time belongs to the account that earned it.
+    Function("clearScheduleFocus") {
+      val context = appContext.reactContext ?: return@Function Unit
+      ScheduleSessionStore.clearFocus(context)
+      Unit
     }
 
     Function("stopBlocking") {
@@ -335,6 +348,12 @@ internal fun computeUsageSummary(
     result.put(pkg, JSONObject().put("opens", opens[pkg] ?: 0).put("foregroundMs", foreground[pkg] ?: 0L))
   }
   return result.toString()
+}
+
+/** Both permissions blocking needs are on: Usage access (to see the app in front) and display over other apps (to cover it). */
+internal fun blockingPermitted(context: Context): Boolean {
+  val overlay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) Settings.canDrawOverlays(context) else true
+  return overlay && hasUsageAccessPermission(context)
 }
 
 internal fun hasUsageAccessPermission(context: Context): Boolean {

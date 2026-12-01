@@ -52,6 +52,8 @@ Updated 1 Dec 2026. Plain words. Ask for details only when you want them.
   - My choices, tell me to change: good morning comes at your wake-up time only on days that have a Work block (7 AM if no sleep plan); the night one comes 45 minutes before bedtime only when tomorrow has no Work block; the progress check-in stays at 8 PM; "Work starts in 5" is 5 minutes (was 10).
   - The 2-minute and 10-minute "left session" alerts and "TINT stopped" are sent by the phone's own blocking service, so they carry copies of your lines (kept in step by a test).
   - Tapping these alerts opens TINT (the tap-to-a-tab part is the same as before for the ones the app sends).
+- Hours on the leaderboard (1 Dec, built, not pushed): the time a Work block really blocked your apps is added to your focus log, one session per block, so it counts on Today, the flame, Insights and the leaderboard (the log is what gets sent there). Only time with the apps really blocked counts (not emergency minutes, not after leaving, not without the two permissions).
+- Debug report (1 Dec): docs/DEBUG-REPORT.md. 10 problems found and fixed, 8 left for your decision or a phone test.
 - Decision (1 Dec): no iPhone / web app for blocking (iPhone does not let a website block apps). Android first; App Store app later once there is a brand and funding. The laptop version and the Chrome/Edge extension stay as lower priority.
 - Next (owner's list): go page by page: finish one page, declutter, next page.
 - Not done yet: streak counting from blocks ("Did you do it?"), desktop layout design.

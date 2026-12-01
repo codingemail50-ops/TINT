@@ -40,25 +40,52 @@ fun main() {
   check("resumed", !o.getBoolean("left") && o.getBoolean("blocking"), "$o")
 
   // Emergency: 5 minutes, 2 a day, then refused; a new day starts again.
-  check("emergency 1", ScheduleSessionStore.emergency(ctx, at(26, 9, 55)))
+  check("emergency 1", ScheduleSessionStore.emergency(ctx, at(26, 9, 55), key))
   o = JSONObject(ScheduleSessionStore.snapshotJson(ctx, at(26, 9, 57)))
   check("unblocked during emergency", !o.getBoolean("blocking") && o.getLong("emergencyUntilMs") == at(26, 10, 0) && o.getInt("emergencyUsed") == 1, "$o")
   o = JSONObject(ScheduleSessionStore.snapshotJson(ctx, at(26, 10, 1)))
   check("blocking again after 5 minutes", o.getBoolean("blocking") && o.getLong("emergencyUntilMs") == 0L, "$o")
-  check("emergency 2", ScheduleSessionStore.emergency(ctx, at(26, 10, 30)))
-  check("emergency 3 refused", !ScheduleSessionStore.emergency(ctx, at(26, 10, 40)))
+  check("emergency 2", ScheduleSessionStore.emergency(ctx, at(26, 10, 30), key))
+  check("emergency 3 refused", !ScheduleSessionStore.emergency(ctx, at(26, 10, 40), key))
   check("used today", ScheduleSessionStore.emergencyUsedToday(ctx, at(26, 10, 41)) == 2)
-  check("new day gives 2 again", ScheduleSessionStore.emergencyUsedToday(ctx, at(27, 9)) == 0 && ScheduleSessionStore.emergency(ctx, at(27, 9, 5)))
+  check("new day gives 2 again", ScheduleSessionStore.emergencyUsedToday(ctx, at(27, 9)) == 0 && ScheduleSessionStore.emergency(ctx, at(27, 9, 5), key))
+
+  // An emergency unblock does not carry over into the next block, and nothing counts without the permissions.
+  ScheduleSessionStore.resume(ctx)
+  SchedulePlanPrefs.save(ctx, """{"apps":["a"],"blocks":[
+    {"id":"w1","title":"One","days":[4],"startMin":540,"endMin":600,"enabled":true},
+    {"id":"w2","title":"Two","days":[4],"startMin":600,"endMin":660,"enabled":true}]}""")
+  val k1 = JSONObject(ScheduleSessionStore.snapshotJson(ctx, at(26, 9, 57))).getString("key")
+  ScheduleSessionStore.emergency(ctx, at(26, 9, 57), k1)
+  o = JSONObject(ScheduleSessionStore.snapshotJson(ctx, at(26, 9, 58)))
+  check("unblocked inside its block", !o.getBoolean("blocking") && o.getLong("emergencyUntilMs") > 0L, "$o")
+  o = JSONObject(ScheduleSessionStore.snapshotJson(ctx, at(26, 10, 1)))
+  check("the next block blocks even inside the 5 minutes", o.getString("title") == "Two" && o.getBoolean("blocking") && o.getLong("emergencyUntilMs") == 0L, "$o")
+  o = JSONObject(ScheduleSessionStore.snapshotJson(ctx, at(26, 10, 30), permitted = false))
+  check("without permission it is not blocking", !o.getBoolean("blocking") && !o.getBoolean("permitted"), "$o")
+  SchedulePlanPrefs.save(ctx, plan)
 
   // Focus minutes are summed per day; old days are dropped.
   ScheduleSessionStore.addFocus(ctx, 60_000L, at(26, 10))
   ScheduleSessionStore.addFocus(ctx, 90_000L, at(26, 12))
   ScheduleSessionStore.addFocus(ctx, 5_000L, at(27, 9))
   ScheduleSessionStore.addFocus(ctx, 0L, at(27, 9))
+  // Per block: kept apart by block and summed within it.
+  ScheduleSessionStore.addFocus(ctx, 120_000L, at(27, 10), "w@${at(27, 9)}")
+  ScheduleSessionStore.addFocus(ctx, 30_000L, at(27, 10, 30), "w@${at(27, 9)}")
+  ScheduleSessionStore.addFocus(ctx, 45_000L, at(27, 14), "w@${at(27, 13)}")
+  val blocks = JSONObject(ScheduleSessionStore.focusBlocksJson(ctx))
+  check("focus per block", blocks.getLong("w@${at(27, 9)}") == 150_000L && blocks.getLong("w@${at(27, 13)}") == 45_000L && blocks.length() == 2, "$blocks")
+  check("start of a block key", ScheduleSessionStore.startOf("w@${at(27, 9)}") == at(27, 9) && ScheduleSessionStore.startOf("junk") == null)
   val stats = JSONObject(ScheduleSessionStore.focusStatsJson(ctx))
-  check("focus per day", stats.getLong("20261126") == 150_000L && stats.getLong("20261127") == 5_000L && stats.length() == 2, "$stats")
+  check("focus per day", stats.getLong("20261126") == 150_000L && stats.getLong("20261127") == 5_000L + 120_000L + 30_000L + 45_000L && stats.length() == 2, "$stats")
   ScheduleSessionStore.addFocus(ctx, 1_000L, at(26, 10) + 60L * 86_400_000L)
   check("old days dropped", !JSONObject(ScheduleSessionStore.focusStatsJson(ctx)).has("20261126"))
+  check("old blocks dropped", JSONObject(ScheduleSessionStore.focusBlocksJson(ctx)).length() == 0)
+  ScheduleSessionStore.addFocus(ctx, 5_000L, at(27, 9), "x@${at(27, 9)}")
+  check("a block is kept", JSONObject(ScheduleSessionStore.focusBlocksJson(ctx)).length() == 1)
+  ScheduleSessionStore.clearFocus(ctx)
+  check("signing out forgets counted time", JSONObject(ScheduleSessionStore.focusBlocksJson(ctx)).length() == 0 && JSONObject(ScheduleSessionStore.focusStatsJson(ctx)).length() == 0)
 
   // No apps picked: the block shows but nothing is blocked (so nothing counts).
   SchedulePlanPrefs.save(ctx, """{"apps":[],"blocks":[{"id":"w","title":"X","days":[4],"startMin":540,"endMin":660,"enabled":true}]}""")

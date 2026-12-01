@@ -263,3 +263,25 @@ test('sync errors are told apart', () => {
   assert.equal(classifySyncError(new Error('Failed to fetch')), 'offline');
   assert.equal(classifySyncError({ code: '42501', message: 'permission denied' }), 'error');
 });
+
+test('reminders: one send at a time, and a quick run of edits ends with the latest schedule (no old alerts left behind)', async () => {
+  const p = phone(), c = cloud();
+  await __resetScheduleStore();
+  let running = 0, overlap = false;
+  const sent: string[][] = [];
+  const slow = async (blocks: UiBlock[]) => {
+    running++; if (running > 1) overlap = true;
+    await new Promise(r => setTimeout(r, 15));
+    sent.push(blocks.map(b => b.id).sort());
+    running--;
+  };
+  __configureScheduleStore({ storage: p, adapter: c.adapter, reminders: slow });
+  await bindScheduleAccount(A);
+  await setBlocks([blk('one')]);
+  await setBlocks([blk('one'), blk('two')]);
+  await setBlocks([blk('one'), blk('two'), blk('three')]);
+  await new Promise(r => setTimeout(r, 120));
+  assert.equal(overlap, false);
+  assert.deepEqual(sent[sent.length - 1], ['one', 'three', 'two']);
+  assert.ok(sent.length <= 4);
+});

@@ -48,15 +48,30 @@ let reminders: ((blocks: ScheduleData['blocks'], holidays: ScheduleData['holiday
 
 export const setCloudAdapter = (a: CloudAdapter | null) => { adapter = a; };
 
+/** One send at a time: a quick run of edits (dragging a block) must not leave an older, slower send finishing AFTER a
+ *  newer one and putting old alerts back. While one is running, only the latest request waits its turn. */
+let remindersRunning = false;
+let remindersNext: (() => Promise<void>) | null = null;
+
 /** Keeps the phone's heads-ups (5 min before Work and before a Break, good morning, plan tomorrow) and the blocking service (Work blocks apps, Break unblocks) in step with the schedule. */
 async function remindersFor(blocks: ScheduleData['blocks'], holidays: ScheduleData['holidays'], sleep: ScheduleData['sleep'] = null) {
+  const job = async () => {
+    try {
+      if (reminders) { await reminders(blocks, holidays, sleep); return; }
+      const { syncScheduleBlocking } = await import('../utils/scheduleBlocking');
+      await syncScheduleBlocking(blocks, holidays);          // blocking first: it matters most and is quick
+      const { syncBlockAlerts } = await import('../utils/alerts');
+      await syncBlockAlerts(blocks, holidays, Date.now(), 14, sleep);
+    } catch {}
+  };
+  if (remindersRunning) { remindersNext = job; return; }
+  remindersRunning = true;
   try {
-    if (reminders) { await reminders(blocks, holidays, sleep); return; }
-    const { syncBlockAlerts } = await import('../utils/alerts');
-    await syncBlockAlerts(blocks, holidays, Date.now(), 14, sleep);
-    const { syncScheduleBlocking } = await import('../utils/scheduleBlocking');
-    await syncScheduleBlocking(blocks, holidays);
-  } catch {}
+    await job();
+    while (remindersNext) { const next = remindersNext; remindersNext = null; await next(); }
+  } finally {
+    remindersRunning = false;
+  }
 }
 const remindersAfterChange = () => remindersFor(data.blocks, data.holidays, data.sleep);
 /** Sends the heads-ups and the blocking plan again from what is saved (once the schedule has loaded). Called when the
@@ -124,6 +139,8 @@ const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> =>
 
 // ── reading ──
 export const getSchedule = (): ScheduleData => data;
+/** The schedule has been loaded for the signed-in account (or this device). Before that, `getSchedule()` is empty. */
+export const isScheduleReady = (): boolean => ready;
 
 export function useSchedule(): ScheduleData & { ready: boolean; sync: { state: SyncState; at: number } } {
   const [, tick] = useState(0);
@@ -346,6 +363,7 @@ async function leave(removeLocal: boolean): Promise<void> {
   try { await writing; } catch {}
   if (key && wasAccount && !keep) { try { await (await disk()).removeItem(key); } catch {} }
   void remindersFor([], []);                            // the old account's reminders must not keep firing
+  void import('../utils/scheduleFocus').then(m => m.discardScheduleFocus()).catch(() => {});   // and its counted time stays with it
 }
 
 /** Signed out: nothing of the account stays in view (or on the phone, once it is all saved online). */

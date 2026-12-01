@@ -11,30 +11,16 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { sessionOverText, type Progress } from '../schedule/alertPlan';
-import { CHANNEL_ALERTS, setupAlerts, postAlertNow } from './alerts';
+import { CHANNEL_ALERTS, setupAlerts, postAlertNow, ensureAlertPermission } from './alerts';
 
 const END_ID = 'tint-session-end';
 let endScheduled = false;
-
-let permissionRequested = false;
 
 /** Requests notification permission once per app run — call on first
  *  focus-session start (not app launch), so the OS prompt appears with
  *  clear context for why TINT wants it. Also sets up the alert channels. */
 export async function ensureNotificationPermission(): Promise<void> {
-  if (Platform.OS === 'web') return;
-  await setupAlerts();
-  if (permissionRequested) return;
-  permissionRequested = true;
-  try {
-    const { status } = await Notifications.getPermissionsAsync();
-    if (status !== 'granted') {
-      await Notifications.requestPermissionsAsync();
-    }
-  } catch {
-    // Not available in this environment — fail quiet, the session itself
-    // doesn't depend on this.
-  }
+  await ensureAlertPermission();
 }
 
 /** Schedules "Focus session over" for the moment the timer ends. Replaces any earlier

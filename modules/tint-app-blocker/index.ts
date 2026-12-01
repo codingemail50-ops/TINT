@@ -29,6 +29,8 @@ type TintAppBlockerNativeModule = {
   resumeScheduleSession?(): void;
   scheduleEmergencyUnblock?(): boolean;
   getScheduleFocusStats?(): string;
+  getScheduleFocusBlocks?(): string;
+  clearScheduleFocus?(): void;
   hasUsageAccess(): boolean;
   hasOverlayPermission(): boolean;
   addListener(eventName: 'onFocusNotificationAction', listener: (event: FocusNotificationActionEvent) => void): EventSubscription;
@@ -148,6 +150,16 @@ export function scheduleEmergencyUnblock(): boolean {
 /** {"yyyyMMdd": ms} - time the schedule's apps were really being blocked, per day. */
 export function getScheduleFocusStats(): Record<string, number> {
   try { return JSON.parse(NativeModule?.getScheduleFocusStats?.() ?? '{}'); } catch { return {}; }
+}
+
+/** {"id@startMs": ms} - the same time per block; each becomes one focus session in the focus log. */
+export function getScheduleFocusBlocks(): Record<string, number> {
+  try { return JSON.parse(NativeModule?.getScheduleFocusBlocks?.() ?? '{}'); } catch { return {}; }
+}
+
+/** Forgets the counted time on the phone (signing out: it belongs to the account that earned it). */
+export function clearScheduleFocus(): void {
+  try { NativeModule?.clearScheduleFocus?.(); } catch {}
 }
 
 /** Fires when the user taps Pause/Resume/End on the persistent notification.

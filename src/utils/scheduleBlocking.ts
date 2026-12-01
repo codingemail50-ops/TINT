@@ -8,7 +8,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BLOCKED_APPS_STORAGE_KEY, packageNamesFor } from '../data/blockableApps';
 import { buildBlockingPlan, planToJson } from '../schedule/blockingPlan';
-import { getSchedule } from '../schedule/store';
+import { getSchedule, isScheduleReady } from '../schedule/store';
 import { isNativeBlockingAvailable, setSchedulePlanBlocking } from './appBlocking';
 import type { DateRange } from '../schedule/engine';
 import type { UiBlock } from '../schedule/doc';
@@ -26,6 +26,9 @@ async function pickedApps(): Promise<string[]> {
 /** Sends the plan for these blocks (or, with no arguments, the saved schedule). Never throws. */
 export async function syncScheduleBlocking(blocks?: UiBlock[], holidays?: DateRange[]): Promise<void> {
   if (!isNativeBlockingAvailable()) return;
+  // Asked for from a screen before the schedule has loaded: the store is empty then, and sending that would clear the
+  // plan the phone is running. The store sends the real one as soon as it has loaded.
+  if (!(blocks && holidays) && !isScheduleReady()) return;
   try {
     const cur = blocks && holidays ? { blocks, holidays } : getSchedule();
     const plan = buildBlockingPlan(cur.blocks, cur.holidays, await pickedApps());

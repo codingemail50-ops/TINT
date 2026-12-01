@@ -26,6 +26,7 @@ import { supabase } from '../lib/supabase';
 import { FocusSessionProvider, useFocusSessionStatus } from '../context/FocusSessionContext';
 import { FocusMiniPlayer } from '../components/FocusMiniPlayer';
 import { ScheduleNowBar } from '../components/schedule/ScheduleNow';
+import { importScheduleFocus } from '../utils/scheduleFocus';
 import { loadDevOffset, subscribeDevClock } from '../utils/devClock';
 import { saveFocusLog, loadFocusLog, saveBestFlameMins } from '../utils/focusLog';
 import { saveDistractionLog } from '../utils/distractionLog';
@@ -550,7 +551,9 @@ const AppNavigatorInner: React.FC = () => {
   useEffect(() => {
     if (!signedIn) return;
     const run = async () => {
-      const grew = await updateLockInCredit().catch(() => false);
+      // Time the schedule really blocked counts as focus time too (one session per Work block).
+      const scheduleGrew = await importScheduleFocus().catch(() => false);
+      const grew = (await updateLockInCredit().catch(() => false)) || scheduleGrew;
       if (!regularAccount) {
         if (grew) creditSyncPendingRef.current = true;
         return;

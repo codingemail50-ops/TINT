@@ -428,7 +428,9 @@ class BlockingForegroundService : Service() {
   // What the person did in the current Work block (see ScheduleSessionStore): left it, or a 5 minute unblock.
   private var schedLeftKey = ""
   private var schedEmergencyUntilMs = 0L
+  private var schedEmergencyKey = ""
   private var focusPendingMs = 0L
+  private var focusPendingKey = ""
   private var lastFocusTickMs = 0L
   private var lastBeatMs = 0L
   // True from the moment a focus session starts until it ends. The notification is the
@@ -499,6 +501,7 @@ class BlockingForegroundService : Service() {
     schedulePlan = SchedulePlanPrefs.load(this)
     schedLeftKey = ScheduleSessionStore.leftKey(this)
     schedEmergencyUntilMs = ScheduleSessionStore.emergencyUntil(this)
+    schedEmergencyKey = ScheduleSessionStore.emergencyKey(this)
     if (schedLeftKey.isEmpty()) cancelLeaveNotice()
     scheduleStateCache = null
     scheduleStateAtMs = 0L
@@ -531,7 +534,8 @@ class BlockingForegroundService : Service() {
   private fun scheduleIsBlocking(now: Long, st: ScheduleState?): Boolean {
     val plan = schedulePlan ?: return false
     val state = st ?: return false
-    return state.phase == SchedulePhase.WORK && plan.apps.isNotEmpty() && state.key != schedLeftKey && now >= schedEmergencyUntilMs
+    val emergencyOn = now < schedEmergencyUntilMs && state.key == schedEmergencyKey
+    return state.phase == SchedulePhase.WORK && plan.apps.isNotEmpty() && state.key != schedLeftKey && !emergencyOn
   }
 
   /** The apps the schedule blocks right now: the chosen apps while it is really blocking, none otherwise. */
@@ -542,7 +546,7 @@ class BlockingForegroundService : Service() {
 
   private fun flushFocus(now: Long) {
     if (focusPendingMs > 0L) {
-      ScheduleSessionStore.addFocus(this, focusPendingMs, now)
+      ScheduleSessionStore.addFocus(this, focusPendingMs, now, focusPendingKey)
       focusPendingMs = 0L
     }
   }
@@ -561,7 +565,10 @@ class BlockingForegroundService : Service() {
       schedEmergencyUntilMs = 0L
       cancelLeaveNotice()
     }
-    val blocking = scheduleIsBlocking(now, st)
+    // Time only counts while blocking can really happen: without Usage access and "display over other apps" nothing is covered.
+    val blocking = scheduleIsBlocking(now, st) && blockingPermitted(this)
+    // Time counts towards the block it was earned in: save what is pending before the block changes.
+    if (blocking && focusPendingKey != st.key) { flushFocus(now); focusPendingKey = st.key }
     if (blocking && lastFocusTickMs > 0L) focusPendingMs += (now - lastFocusTickMs).coerceIn(0L, 3_000L)
     lastFocusTickMs = now
     if (focusPendingMs >= 15_000L || (!blocking && focusPendingMs > 0L)) flushFocus(now)
@@ -670,7 +677,8 @@ class BlockingForegroundService : Service() {
             stopBlockingAndSelf()
             return START_NOT_STICKY
           }
-          removeOverlay()   // the new plan may allow what the old one blocked; the next check covers again if not
+          // The overlay is left alone: the next check (100 ms) decides whether it should still be up. Removing it here
+          // let a blocked app show for a moment whenever the app sent the plan again (every schedule edit and sync).
           try { startForeground(NOTIFICATION_ID, buildNotification()) } catch (e: Exception) { }
           return START_STICKY
         }
@@ -1054,7 +1062,7 @@ class BlockingForegroundService : Service() {
       SchedulePhase.WORK -> when {
         schedLeftKey.isNotEmpty() && schedLeftKey == st.key ->
           ScheduleCard(CardLook.ALERT, "Out of session", st.untilMs, "", remainingFraction(st.startMs, st.untilMs, now))
-        now < schedEmergencyUntilMs ->
+        now < schedEmergencyUntilMs && st.key == schedEmergencyKey ->
           ScheduleCard(CardLook.ALERT, "Unblocked", schedEmergencyUntilMs, "",
             ((schedEmergencyUntilMs - now).toFloat() / ScheduleSessionStore.EMERGENCY_MS.toFloat()).coerceIn(0f, 1f))
         else -> ScheduleCard(CardLook.WORK, name.ifBlank { "Work" }, st.untilMs, "", remainingFraction(st.startMs, st.untilMs, now))
@@ -1373,7 +1381,6 @@ class BlockingForegroundService : Service() {
       sessionRunning = false
       startAtMs = 0L
       emergencyUntilMs = 0L
-      removeOverlay()
       lastScheduleNotificationKey = ""
       try { updateNotification() } catch (e: Exception) { }
       return false

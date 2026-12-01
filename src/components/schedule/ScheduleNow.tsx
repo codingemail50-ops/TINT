@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '../../constants/theme';
 import { Portal, useBackClose } from '../../utils/overlayPortal';
 import { tintAlert } from '../../utils/dialog';
+import { isNativeBlockingAvailable, missingBlockingPermissions } from '../../utils/appBlocking';
 import { formatClock } from '../../schedule/alertPlan';
 import {
   countdownText, emergencyLeftText, focusText, progress, type ScheduleSession,
@@ -86,11 +87,13 @@ const NowScreen: React.FC<{ session: ScheduleSession; now: number; onClose: () =
   const noneLeft = session.emergencyUsed >= session.emergencyLimit;
   const clock = (ms: number) => formatClock(ms);
 
+  const missing = isNativeBlockingAvailable() ? missingBlockingPermissions() : [];
   const status = !work
     ? (session.next ? `Next: ${session.next.title.trim() || (session.next.isBreak ? 'Break' : 'Work')} at ${clock(session.next.startMs)}` : 'Nothing is blocked')
     : left ? "You're out of this session. Time away doesn't count."
     : unblocked ? `Unblocked for ${countdownText(session.emergencyUntilMs - now)}. This time doesn't count.`
-    : !session.hasApps ? 'No apps picked, so nothing is blocked. Choose them on the Focus tab.'
+    : missing.length > 0 ? 'Blocking needs permission. Open Schedule settings (the ⋯ button on the Today tab) and tap Allow.'
+    : !session.hasApps ? 'No apps picked, so nothing is blocked. Choose them in Schedule settings (the ⋯ button).'
     : 'Your chosen apps are blocked.';
 
   const emergency = () => {

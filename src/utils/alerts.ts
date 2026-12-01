@@ -110,6 +110,22 @@ export function ensureAlertHandler(): void {
   });
 }
 
+let permissionAsked = false;
+/** Asks for notification permission once per app run (the phone shows its own question only if it is still undecided).
+ *  Called when the first Work block is made and when a focus session starts, so the question has its reason with it. */
+export async function ensureAlertPermission(): Promise<void> {
+  if (isWeb) return;
+  await setupAlerts();
+  if (permissionAsked) return;
+  permissionAsked = true;
+  try {
+    const { status } = await Notifications.getPermissionsAsync();
+    if (status !== 'granted') await Notifications.requestPermissionsAsync();
+  } catch {
+    // Not available here: alerts just stay off.
+  }
+}
+
 /** Handler plus channels. Call once when the app starts, and before any alert is posted. */
 export async function setupAlerts(): Promise<void> {
   if (isWeb) return;
@@ -190,6 +206,7 @@ export async function syncBlockAlerts(
   sleep: SleepPlan | null = null,
 ): Promise<number> {
   if (isWeb) return 0;
+  if (blocks.some(b => b.enabled)) await ensureAlertPermission();
   await cancelAlertsWithPrefix(SCHEDULE_ID_PREFIX);
   const to = nowMs + daysAhead * DAY_MS;
   const headsUps = planScheduleAlerts(blocks, holidays, nowMs, to, { max: MAX_BLOCK_ALERTS });

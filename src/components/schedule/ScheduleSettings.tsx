@@ -3,7 +3,13 @@ import { View, Text, StyleSheet, Pressable, TextInput, Platform, ScrollView, Key
 import { Colors, Fonts } from '../../constants/theme';
 import { BLOCK_COLORS, MEANING_MAX } from '../../schedule/layout.ts';
 import { Portal, useBackClose } from '../../utils/overlayPortal';
-import { isNativeBlockingAvailable, openBatterySettings } from '../../utils/appBlocking';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  isNativeBlockingAvailable, missingBlockingPermissions, openBatterySettings, openPermissionSettings, type BlockingPermission,
+} from '../../utils/appBlocking';
+import { usePermissionConsentGate } from '../PermissionDisclosure';
+import { BLOCKABLE_APPS, BLOCKED_APPS_STORAGE_KEY, DEFAULT_BLOCKED_APPS } from '../../data/blockableApps';
+import { syncScheduleBlocking } from '../../utils/scheduleBlocking';
 import { readScheduleSession } from '../../utils/scheduleNow';
 import { healthText } from '../../schedule/nowSession';
 
@@ -17,29 +23,73 @@ import { healthText } from '../../schedule/nowSession';
 
 export type SyncInfo = { state: 'local' | 'saving' | 'saved' | 'offline' | 'missing' | 'error'; at: number };
 
-/** "Blocking: Running. Checked 2 min ago" and the one step that keeps phones from stopping TINT. */
+const PERMISSION_LABEL: Record<BlockingPermission, string> = { usageAccess: 'Usage access', overlay: 'Display over other apps' };
+
+/** The apps a Work block blocks: the same list the focus timer and the 7 Day Lock In use. */
+const AppPicker: React.FC = () => {
+  const [ids, setIds] = useState<string[]>(DEFAULT_BLOCKED_APPS);
+  useEffect(() => {
+    AsyncStorage.getItem(BLOCKED_APPS_STORAGE_KEY).then(raw => {
+      try { const v = raw ? JSON.parse(raw) : []; if (Array.isArray(v)) setIds(v.filter((x: unknown): x is string => typeof x === 'string')); } catch {}
+    }).catch(() => {});
+  }, []);
+  const toggle = (id: string) => {
+    const next = ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id];
+    setIds(next);
+    AsyncStorage.setItem(BLOCKED_APPS_STORAGE_KEY, JSON.stringify(next)).then(() => syncScheduleBlocking()).catch(() => {});
+  };
+  return (
+    <>
+      <Text style={styles.hint}>Apps a Work block blocks (the same list as the focus timer):</Text>
+      <View style={styles.chips} testID="settings-apps">
+        {BLOCKABLE_APPS.map(a => {
+          const on = ids.includes(a.id);
+          return (
+            <Pressable key={a.id} onPress={() => toggle(a.id)} style={[styles.chip, on && styles.chipOn]} testID={`settings-app-${a.id}`} accessibilityRole="button" accessibilityState={{ selected: on }}>
+              <Text style={[styles.chipText, on && styles.chipTextOn]}>{on ? '✓ ' : ''}{a.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </>
+  );
+};
+
+/** "Blocking: Running. Checked 2 min ago", the permissions it needs, the apps it blocks, and the one step that keeps phones from stopping TINT. */
 const BlockingHealth: React.FC = () => {
   const [now, setNow] = useState(Date.now());
   const [session, setSession] = useState(readScheduleSession);
+  const [missing, setMissing] = useState<BlockingPermission[]>(() => missingBlockingPermissions());
+  const { requestWithConsent, disclosureModal } = usePermissionConsentGate();
   useEffect(() => {
-    const id = setInterval(() => { setNow(Date.now()); setSession(readScheduleSession()); }, 5000);
+    const id = setInterval(() => { setNow(Date.now()); setSession(readScheduleSession()); setMissing(missingBlockingPermissions()); }, 2500);
     return () => clearInterval(id);
   }, []);
   const h = healthText(session, now);
+  const allow = (p: BlockingPermission) => { void requestWithConsent(p, () => openPermissionSettings(p).catch(() => {})); };
   return (
     <>
       <Text style={styles.section}>BLOCKING</Text>
       <View style={styles.syncRow} testID="settings-blocking">
-        <View style={[styles.syncDot, { backgroundColor: h.ok ? '#3ddc84' : Colors.pop }]} />
+        <View style={[styles.syncDot, { backgroundColor: h.ok && missing.length === 0 ? '#3ddc84' : Colors.pop }]} />
         <View style={{ flex: 1 }}>
-          <Text style={styles.syncTitle} testID="settings-blocking-title">{h.text}</Text>
-          <Text style={styles.syncDetail}>Blocks your chosen apps in Work blocks, even when TINT is closed.</Text>
+          <Text style={styles.syncTitle} testID="settings-blocking-title">{missing.length > 0 ? 'Needs permission to block' : h.text}</Text>
+          <Text style={styles.syncDetail}>{missing.length > 0 ? 'Without it a Work block cannot cover your apps.' : 'Blocks your chosen apps in Work blocks, even when TINT is closed.'}</Text>
         </View>
       </View>
-      <Pressable onPress={() => { void openBatterySettings(); }} style={styles.row} testID="settings-battery" accessibilityRole="button">
+      {missing.map(p => (
+        <Pressable key={p} onPress={() => allow(p)} style={[styles.row, { marginTop: 6 }]} testID={`settings-allow-${p}`} accessibilityRole="button">
+          <Text style={styles.rowLabel}>{PERMISSION_LABEL[p]}</Text>
+          <Text style={[styles.rowValue, { color: Colors.pop }]}>Allow  ›</Text>
+        </Pressable>
+      ))}
+      <View style={{ height: 8 }} />
+      <AppPicker />
+      <Pressable onPress={() => { void openBatterySettings(); }} style={[styles.row, { marginTop: 6 }]} testID="settings-battery" accessibilityRole="button">
         <Text style={styles.rowLabel}>Keep TINT running</Text>
         <Text style={styles.rowValue}>Set TINT to "Unrestricted"  ›</Text>
       </Pressable>
+      {disclosureModal}
     </>
   );
 };
@@ -196,6 +246,11 @@ const styles = StyleSheet.create({
   rowValue: { color: '#b4b4be', fontSize: 14, fontFamily: Fonts.semibold, flexShrink: 1, textAlign: 'right' },
   off: { color: '#8d8d99', fontSize: 13, fontFamily: Fonts.semibold, marginTop: 10, marginLeft: 2 },
   hint: { color: '#8d8d99', fontSize: 12, fontFamily: Fonts.regular, marginBottom: 8 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { borderRadius: 999, borderWidth: 1, borderColor: '#3a3a44', paddingVertical: 8, paddingHorizontal: 12, backgroundColor: '#202026' },
+  chipOn: { borderColor: Colors.pop, backgroundColor: 'rgba(255,106,0,0.16)' },
+  chipText: { color: '#b4b4be', fontSize: 13, fontFamily: Fonts.semibold },
+  chipTextOn: { color: Colors.textPrimary },
   colorRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#202026', borderRadius: 12, paddingHorizontal: 12, marginBottom: 6 },
   swatch: { width: 22, height: 22, borderRadius: 11 },
   swatchEdge: { borderWidth: 1, borderColor: '#55555f' },
