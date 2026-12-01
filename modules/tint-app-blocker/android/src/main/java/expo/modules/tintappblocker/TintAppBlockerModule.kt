@@ -125,21 +125,51 @@ class TintAppBlockerModule : Module() {
     Function("setSchedulePlan") { json: String ->
       val context = appContext.reactContext ?: return@Function Unit
       val usable = SchedulePlanPrefs.save(context, json)
-      val intent = Intent(context, BlockingForegroundService::class.java).apply {
-        action = BlockingForegroundService.ACTION_SCHEDULE_SYNC
-      }
-      try {
-        if (usable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-          context.startForegroundService(intent)
-        } else {
-          context.startService(intent)
-        }
-      } catch (e: Exception) {
-        // The phone would not start the service from here. The plan is saved; the watchdog and the
-        // next time TINT opens start it.
-        if (usable) Watchdog.schedule(context, 60_000L)
-      }
+      tellScheduleService(context, usable)
       Unit
+    }
+
+    // What the Now screen needs, as JSON (see ScheduleSessionStore.snapshotJson).
+    Function("getScheduleSession") {
+      val context = appContext.reactContext ?: return@Function "{\"on\":false,\"phase\":\"off\"}"
+      ScheduleSessionStore.snapshotJson(context, System.currentTimeMillis())
+    }
+
+    // "Leave session": the Work block that is on stops blocking until the person resumes. Unlimited.
+    Function("leaveScheduleSession") {
+      val context = appContext.reactContext ?: return@Function false
+      val plan = SchedulePlanPrefs.load(context) ?: return@Function false
+      val now = System.currentTimeMillis()
+      val st = ScheduleMode.evaluate(plan.blocks, now, java.util.TimeZone.getDefault(), plan.holidays)
+      if (st.phase != SchedulePhase.WORK) return@Function false
+      ScheduleSessionStore.leave(context, st.key, now)
+      tellScheduleService(context, true)
+      true
+    }
+
+    Function("resumeScheduleSession") {
+      val context = appContext.reactContext ?: return@Function Unit
+      ScheduleSessionStore.resume(context)
+      tellScheduleService(context, SchedulePlanPrefs.exists(context))
+      Unit
+    }
+
+    // A 5 minute unblock, 2 a day. False when none is left or no Work block is on.
+    Function("scheduleEmergencyUnblock") {
+      val context = appContext.reactContext ?: return@Function false
+      val plan = SchedulePlanPrefs.load(context) ?: return@Function false
+      val now = System.currentTimeMillis()
+      val st = ScheduleMode.evaluate(plan.blocks, now, java.util.TimeZone.getDefault(), plan.holidays)
+      if (st.phase != SchedulePhase.WORK) return@Function false
+      val ok = ScheduleSessionStore.emergency(context, now)
+      if (ok) tellScheduleService(context, true)
+      ok
+    }
+
+    // Minutes (as ms, per day) in which the schedule's apps were really being blocked: {"yyyyMMdd": ms}.
+    Function("getScheduleFocusStats") {
+      val context = appContext.reactContext ?: return@Function "{}"
+      ScheduleSessionStore.focusStatsJson(context)
     }
 
     Function("stopBlocking") {
@@ -210,6 +240,25 @@ class TintAppBlockerModule : Module() {
         true
       }
     }
+  }
+}
+
+// Tells the blocking service to read the saved schedule plan and what the person did (leave, unblock) again.
+// `start` is false when there is no plan any more: then the service is only asked to look and stop if idle.
+internal fun tellScheduleService(context: Context, start: Boolean) {
+  val intent = Intent(context, BlockingForegroundService::class.java).apply {
+    action = BlockingForegroundService.ACTION_SCHEDULE_SYNC
+  }
+  try {
+    if (start && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      context.startForegroundService(intent)
+    } else {
+      context.startService(intent)
+    }
+  } catch (e: Exception) {
+    // The phone would not start the service from here. The plan is saved; the watchdog and the
+    // next time TINT opens start it.
+    if (start) Watchdog.schedule(context, 60_000L)
   }
 }
 

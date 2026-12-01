@@ -20,6 +20,10 @@
 - [ ] [You] Privacy policy: add one line that the schedule is saved on the account (the text is locked, so your call)
 - [ ] [You] Check in Play Console if the app is already in production. If not, Google may need a closed test with 12 testers for 14 days first: start that clock now
 - [ ] [You] Choose a website host (Netlify, Cloudflare Pages or Vercel, all free) and a web address
+- [x] [Claude] Now screen: bar + timer, emergency unblock (2 a day), leave / resume with a reminder, blocked minutes counted (built 1 Dec)
+- [ ] [Claude] Connect blocked minutes to the leaderboard and the streak, "Did you do it?" prompt
+- [ ] [You] Send the notification design, then [Claude] build it in
+- [ ] [You] Leave a phone alone 3 days with a daily schedule, never opening TINT, to prove blocking keeps going
 - [ ] [Claude] Website / laptop version (lower priority): schedule on wide screens, put it online. No iPhone web app: iPhone cannot block from a website
 - [ ] [Claude] Submit the build to Google (closed test or production, whichever applies)
 

@@ -166,7 +166,7 @@ export async function cancelAlertsWithPrefix(prefix: string): Promise<void> {
 
 const DAY_MS = 86_400_000;
 /** Android keeps a limited number of alarms per app; this is far below it. */
-const MAX_BLOCK_ALERTS = 60;
+const MAX_BLOCK_ALERTS = 300;
 
 /**
  * Replace every scheduled block heads-up with the ones due in the next `daysAhead` days:
@@ -174,7 +174,7 @@ const MAX_BLOCK_ALERTS = 60;
  * schedule changes and whenever the app opens. Returns how many were scheduled.
  */
 export async function syncBlockAlerts(
-  blocks: (ScheduleBlock & { kind?: BlockKind })[], holidays: DateRange[], nowMs = Date.now(), daysAhead = 3,
+  blocks: (ScheduleBlock & { kind?: BlockKind })[], holidays: DateRange[], nowMs = Date.now(), daysAhead = 14,
 ): Promise<number> {
   if (isWeb) return 0;
   await cancelAlertsWithPrefix(SCHEDULE_ID_PREFIX);

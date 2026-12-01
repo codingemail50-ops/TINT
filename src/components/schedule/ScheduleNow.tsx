@@ -1,0 +1,189 @@
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Pressable } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Fonts } from '../../constants/theme';
+import { Portal, useBackClose } from '../../utils/overlayPortal';
+import { tintAlert } from '../../utils/dialog';
+import { formatClock } from '../../schedule/alertPlan';
+import {
+  countdownText, emergencyLeftText, focusText, progress, type ScheduleSession,
+} from '../../schedule/nowSession';
+import {
+  leaveScheduleSession, resumeScheduleSession, scheduleEmergencyUnblock, useNowMs, useScheduleSession,
+} from '../../utils/scheduleNow';
+
+// While the schedule is running: a bar above the tab bar (black in a Work block, white in a Break) and, when it is
+// tapped, the Now screen: the same big timer as a focus session, named after the block, with no pause button.
+// The only ways out of a Work block are the emergency unblock (5 minutes, 2 a day) and "Leave session"
+// (unlimited); time spent out of the session is not counted as focus.
+
+const ORANGE = '#FF6A00';
+const palette = (work: boolean) => (work
+  ? { bg: '#000000', text: '#FFFFFF', sub: '#BDBDBD', line: '#2A2A2A', btn: '#1A1A1A' }
+  : { bg: '#FFFFFF', text: '#000000', sub: '#595959', line: '#E0E0E0', btn: '#F2F2F2' });
+
+const blockName = (s: ScheduleSession) => s.title.trim() || (s.phase === 'break' ? 'Break' : 'Work');
+
+export const ScheduleNowBar: React.FC<{ bottomOffset: number; hidden?: boolean }> = ({ bottomOffset, hidden }) => {
+  const { session, refresh, justOpened, clearJustOpened } = useScheduleSession();
+  const [open, setOpen] = useState(false);
+  const live = session.phase === 'work' || session.phase === 'break';
+  const now = useNowMs(live);
+
+  // Coming back to TINT (for example from the "you left your session" notification) while out of a Work block
+  // puts the person straight on the Now screen, where Resume is one tap.
+  useEffect(() => {
+    if (!justOpened) return;
+    if (session.on) {
+      if (session.phase === 'work' && session.left) setOpen(true);
+      clearJustOpened();
+    }
+  }, [justOpened, session, clearJustOpened]);
+
+  // The block ended while the screen was open: nothing to show any more.
+  useEffect(() => { if (open && !live) setOpen(false); }, [open, live]);
+
+  if (!live) return null;
+  const work = session.phase === 'work';
+  const p = palette(work);
+  const remaining = session.endMs - now;
+  const unblocked = work && session.emergencyUntilMs > now;
+  const label = session.left && work ? 'You left your session' : unblocked ? 'Unblocked' : work ? 'WORK' : 'BREAK';
+  const sub = session.left && work ? 'Tap to resume' : blockName(session);
+  const time = unblocked ? countdownText(session.emergencyUntilMs - now) : countdownText(remaining);
+  const warn = work && (session.left || unblocked);
+
+  return (
+    <>
+      {!hidden && !open && (
+        <TouchableOpacity
+          testID="schedule-now-bar"
+          activeOpacity={0.85}
+          onPress={() => setOpen(true)}
+          style={[styles.bar, { bottom: bottomOffset, backgroundColor: p.bg, borderColor: warn ? ORANGE : p.line }]}
+        >
+          <View style={[styles.dot, { backgroundColor: warn ? ORANGE : p.text }]} />
+          <View style={styles.textWrap}>
+            <Text style={[styles.barLabel, { color: warn ? ORANGE : p.sub }]} numberOfLines={1}>{label}</Text>
+            <Text style={[styles.barTitle, { color: p.text }]} numberOfLines={1}>{sub}</Text>
+          </View>
+          <Text style={[styles.barTime, { color: p.text }]}>{time}</Text>
+          <Ionicons name="chevron-up" size={16} color={p.sub} />
+        </TouchableOpacity>
+      )}
+      {open && <NowScreen session={session} now={now} onClose={() => setOpen(false)} onChanged={refresh} />}
+    </>
+  );
+};
+
+const NowScreen: React.FC<{ session: ScheduleSession; now: number; onClose: () => void; onChanged: () => void }> = ({ session, now, onClose, onChanged }) => {
+  useBackClose(onClose);
+  const work = session.phase === 'work';
+  const p = palette(work);
+  const remaining = session.endMs - now;
+  const unblocked = work && session.emergencyUntilMs > now;
+  const left = work && session.left;
+  const noneLeft = session.emergencyUsed >= session.emergencyLimit;
+  const clock = (ms: number) => formatClock(ms);
+
+  const status = !work
+    ? (session.next ? `Next: ${session.next.title.trim() || (session.next.isBreak ? 'Break' : 'Work')} at ${clock(session.next.startMs)}` : 'Nothing is blocked')
+    : left ? "You're out of this session. Time away doesn't count."
+    : unblocked ? `Unblocked for ${countdownText(session.emergencyUntilMs - now)}. This time doesn't count.`
+    : !session.hasApps ? 'No apps picked, so nothing is blocked. Choose them on the Focus tab.'
+    : 'Your chosen apps are blocked.';
+
+  const emergency = () => {
+    if (noneLeft) return;
+    tintAlert('Unblock for 5 minutes?', `${emergencyLeftText(session)}. Blocking comes back by itself, and these 5 minutes don't count as focus.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Unblock', onPress: () => { scheduleEmergencyUnblock(); onChanged(); } },
+    ]);
+  };
+  const leave = () => {
+    tintAlert('Leave this session?', "Your apps get unblocked and the time away doesn't count. You can come back any time.", [
+      { text: 'Stay', style: 'cancel' },
+      { text: 'Leave', style: 'destructive', onPress: () => { leaveScheduleSession(); onChanged(); } },
+    ]);
+  };
+  const resume = () => { resumeScheduleSession(); onChanged(); };
+
+  return (
+    <Portal id="schedule-now">
+      <View testID="schedule-now-screen" style={[styles.screen, { backgroundColor: p.bg }]}>
+        <TouchableOpacity testID="now-close" onPress={onClose} style={styles.close} hitSlop={12}>
+          <Ionicons name="chevron-down" size={28} color={p.text} />
+        </TouchableOpacity>
+
+        <View style={styles.center}>
+          <Text style={[styles.kicker, { color: left || unblocked ? ORANGE : p.sub }]}>
+            {left ? 'OUT OF SESSION' : unblocked ? 'UNBLOCKED' : work ? 'WORK' : 'BREAK'}
+          </Text>
+          <Text style={[styles.title, { color: p.text }]} numberOfLines={2}>{blockName(session)}</Text>
+          <Text testID="now-countdown" style={[styles.timer, { color: p.text }]}>{countdownText(remaining)}</Text>
+          <View style={[styles.track, { backgroundColor: p.line }]}>
+            <View style={[styles.fill, { width: `${Math.round(progress(session.startMs, session.endMs, now) * 100)}%` }]} />
+          </View>
+          <View style={styles.ends}>
+            <Text style={[styles.endText, { color: p.sub }]}>{clock(session.startMs)}</Text>
+            <Text style={[styles.endText, { color: p.sub }]}>{clock(session.endMs)}</Text>
+          </View>
+          <Text testID="now-status" style={[styles.status, { color: p.sub }]}>{status}</Text>
+          {work && <Text style={[styles.status, { color: p.sub }]}>Focus counted today: {focusText(session.focusMsToday)}</Text>}
+        </View>
+
+        {work && (
+          <View style={styles.actions}>
+            {(left || unblocked) ? (
+              <Pressable testID="now-resume" onPress={resume} style={[styles.primary, { backgroundColor: ORANGE }]}>
+                <Text style={styles.primaryText}>{left ? 'Resume session' : 'Block again'}</Text>
+              </Pressable>
+            ) : (
+              <>
+                <Pressable testID="now-emergency" onPress={emergency} disabled={noneLeft} style={[styles.secondary, { backgroundColor: p.btn, borderColor: p.line, opacity: noneLeft ? 0.45 : 1 }]}>
+                  <Text style={[styles.secondaryText, { color: p.text }]}>Emergency unblock</Text>
+                  <Text style={[styles.secondarySub, { color: p.sub }]}>{emergencyLeftText(session)} · 5 min</Text>
+                </Pressable>
+                <Pressable testID="now-leave" onPress={leave} style={styles.linkBtn}>
+                  <Text style={[styles.linkText, { color: p.sub }]}>Leave session</Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+        )}
+      </View>
+    </Portal>
+  );
+};
+
+const styles = StyleSheet.create({
+  bar: {
+    position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 10,
+    borderRadius: 16, borderWidth: 1, paddingVertical: 10, paddingHorizontal: 14,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 12, elevation: 8,
+  },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  textWrap: { flex: 1 },
+  barLabel: { fontSize: 10.5, fontFamily: Fonts.bold, letterSpacing: 1 },
+  barTitle: { fontSize: 13.5, fontFamily: Fonts.semibold, marginTop: 1 },
+  barTime: { fontFamily: Fonts.pixel, fontSize: 20, marginRight: 2 },
+  screen: { ...StyleSheet.absoluteFillObject, paddingTop: 54, paddingBottom: 36, paddingHorizontal: 24 },
+  close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -10 },
+  center: { flex: 1, justifyContent: 'center' },
+  kicker: { fontSize: 12, fontFamily: Fonts.bold, letterSpacing: 2.5, textAlign: 'center' },
+  title: { fontSize: 26, fontFamily: Fonts.semibold, textAlign: 'center', marginTop: 10 },
+  timer: { fontFamily: Fonts.pixel, fontSize: 96, lineHeight: 104, textAlign: 'center', marginTop: 18 },
+  track: { height: 4, borderRadius: 2, overflow: 'hidden', marginTop: 22 },
+  fill: { height: '100%', backgroundColor: ORANGE },
+  ends: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
+  endText: { fontSize: 11.5, fontFamily: Fonts.regular },
+  status: { fontSize: 13.5, fontFamily: Fonts.regular, textAlign: 'center', marginTop: 16, lineHeight: 19 },
+  actions: { gap: 10 },
+  primary: { borderRadius: 16, paddingVertical: 16, alignItems: 'center' },
+  primaryText: { color: '#000', fontSize: 16, fontFamily: Fonts.bold },
+  secondary: { borderRadius: 16, borderWidth: 1, paddingVertical: 13, alignItems: 'center' },
+  secondaryText: { fontSize: 15, fontFamily: Fonts.semibold },
+  secondarySub: { fontSize: 11.5, fontFamily: Fonts.regular, marginTop: 2 },
+  linkBtn: { alignItems: 'center', paddingVertical: 10 },
+  linkText: { fontSize: 14, fontFamily: Fonts.semibold, textDecorationLine: 'underline' },
+});

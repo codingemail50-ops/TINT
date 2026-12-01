@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { StyleSheet, View } from 'react-native';
+import { AppState, StyleSheet, View } from 'react-native';
 import { useFonts } from 'expo-font';
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { VT323_400Regular } from '@expo-google-fonts/vt323';
@@ -11,6 +11,7 @@ import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { DialogHost } from './src/components/DialogHost';
 import { OverlayHost } from './src/utils/overlayPortal';
 import { startScheduleSync } from './src/schedule/sync';
+import { refreshScheduleReminders } from './src/schedule/store';
 
 // Font loading is a nice-to-have, not a hard requirement — if it fails or
 // hangs (seen on some devices), the app must still render with system
@@ -27,6 +28,14 @@ export default function App() {
 
   // The schedule follows the signed-in account (saved online, never shown under another account).
   useEffect(() => { startScheduleSync(); }, []);
+
+  // Every time TINT comes to the front: make sure the schedule's blocking service is running (the phone may have
+  // stopped it) and that the heads-ups reach far enough ahead. Also a few seconds after start, once the schedule loaded.
+  useEffect(() => {
+    const first = setTimeout(refreshScheduleReminders, 4000);
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') refreshScheduleReminders(); });
+    return () => { clearTimeout(first); sub.remove(); };
+  }, []);
 
   useEffect(() => {
     console.log('[App] font load state:', { fontsLoaded, fontError });

@@ -15,10 +15,14 @@ internal data class ScheduleState(
   val phase: SchedulePhase,
   /** Title of the block that is on (empty when FREE). */
   val title: String,
+  /** When the block that is on started (0 when FREE). */
+  val startMs: Long,
   /** When the current phase's block ends (0 when FREE). */
   val untilMs: Long,
   /** The next block that starts after now (null if none within a week). */
   val next: Occurrence?,
+  /** Names this one occurrence of a block ("id@startMs"), so "the person left THIS session" can be remembered. "" when FREE. */
+  val key: String = "",
 )
 
 internal object ScheduleMode {
@@ -31,13 +35,15 @@ internal object ScheduleMode {
     val breaks = active.filter { it.isBreak }
     if (breaks.isNotEmpty()) {
       val last = breaks.maxByOrNull { it.endMs }!!
-      return ScheduleState(SchedulePhase.BREAK, breaks.first().title, last.endMs, next)
+      val first = breaks.first()
+      return ScheduleState(SchedulePhase.BREAK, first.title, first.startMs, last.endMs, next, "${first.blockId}@${first.startMs}")
     }
     val work = active.filter { !it.isBreak }
     if (work.isNotEmpty()) {
-      return ScheduleState(SchedulePhase.WORK, work.first().title, work.maxOf { it.endMs }, next)
+      val first = work.first()
+      return ScheduleState(SchedulePhase.WORK, first.title, first.startMs, work.maxOf { it.endMs }, next, "${first.blockId}@${first.startMs}")
     }
-    return ScheduleState(SchedulePhase.FREE, "", 0L, next)
+    return ScheduleState(SchedulePhase.FREE, "", 0L, 0L, next)
   }
 
   /** "42 min left", "1h 05m left", "30 s left". Rounds up so it never says 0 while time remains. */

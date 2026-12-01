@@ -59,6 +59,10 @@ async function remindersFor(blocks: ScheduleData['blocks'], holidays: ScheduleDa
   } catch {}
 }
 const remindersAfterChange = () => remindersFor(data.blocks, data.holidays);
+/** Sends the heads-ups and the blocking plan again from what is saved (once the schedule has loaded). Called when the
+ *  app opens or comes back to the front: it restarts the blocking service if the phone stopped it, and pushes the
+ *  heads-ups another stretch into the future, so nothing runs out when TINT is not opened for days. */
+export const refreshScheduleReminders = (): void => { if (ready) void remindersAfterChange(); };
 
 // ── state ──
 type Mode = 'none' | 'device' | 'account';

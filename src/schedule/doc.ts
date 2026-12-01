@@ -141,9 +141,9 @@ export function mergeSchedules(local: ScheduleData, remote: ScheduleData, now = 
   }
   const blocks: UiBlock[] = [];
   for (const b of byId.values()) {
-    if ((gone[b.id] ?? 0) > (b.u ?? 0)) continue;        // deleted after its last change
+    if ((gone[b.id] ?? 0) >= (b.u ?? 0) && (gone[b.id] ?? 0) > 0) continue;   // deleted at or after its last change (a tie: the deletion wins)
     blocks.push(b);
-    if ((gone[b.id] ?? 0) > 0 && (b.u ?? 0) >= gone[b.id]) delete gone[b.id];   // it came back after the deletion
+    if ((gone[b.id] ?? 0) > 0 && (b.u ?? 0) > gone[b.id]) delete gone[b.id];   // it came back after the deletion
   }
   for (const [id, t] of Object.entries(gone)) if (t < now - GONE_KEEP_MS) delete gone[id];
 

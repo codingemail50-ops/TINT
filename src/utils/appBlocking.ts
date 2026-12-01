@@ -199,3 +199,14 @@ export function setSchedulePlanBlocking(json: string): boolean {
   if (!isNativeBlockingAvailable()) return false;
   try { return TintAppBlocker.setSchedulePlan(json); } catch { return false; }
 }
+
+/** Opens Android's battery list so the person can set TINT to "Don't optimise" / "Unrestricted". Phones that stop
+ *  background apps are the main reason blocking could ever stop, and this needs no permission. Never throws. */
+export async function openBatterySettings(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  try {
+    await IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+  } catch {
+    try { await IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.APPLICATION_DETAILS_SETTINGS, { data: `package:${ANDROID_PACKAGE_NAME}` }); } catch {}
+  }
+}

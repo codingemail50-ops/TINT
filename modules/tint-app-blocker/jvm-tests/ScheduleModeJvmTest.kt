@@ -28,7 +28,10 @@ fun main() {
   check("work on", s.phase == SchedulePhase.WORK && s.title == "work" && s.untilMs == at(26, 12), "$s")
   check("work: next is the break", s.next?.blockId == "break" && s.next?.isBreak == true, "${s.next}")
 
+  check("work key and start", s.key == "work@${at(26, 9)}" && s.startMs == at(26, 9), "$s")
+
   s = ScheduleMode.evaluate(all, at(26, 12), tz)
+  check("break key and start", s.key == "break@${at(26, 12)}" && s.startMs == at(26, 12), "$s")
   check("break starts exactly at its start", s.phase == SchedulePhase.BREAK && s.untilMs == at(26, 13), "$s")
 
   s = ScheduleMode.evaluate(all, at(26, 11, 59, 59), tz)
@@ -38,7 +41,7 @@ fun main() {
   check("work again at the break's end", s.phase == SchedulePhase.WORK && s.title == "work2", "$s")
 
   s = ScheduleMode.evaluate(all, at(26, 8), tz)
-  check("free before the first block", s.phase == SchedulePhase.FREE && s.next?.blockId == "work" && s.untilMs == 0L, "$s")
+  check("free before the first block", s.phase == SchedulePhase.FREE && s.next?.blockId == "work" && s.untilMs == 0L && s.key == "" && s.startMs == 0L, "$s")
 
   s = ScheduleMode.evaluate(all, at(26, 16), tz)
   check("free after the last block, next is tomorrow? (not a Friday block)", s.phase == SchedulePhase.FREE, "$s")

@@ -3,15 +3,46 @@ import { View, Text, StyleSheet, Pressable, TextInput, Platform, ScrollView, Key
 import { Colors, Fonts } from '../../constants/theme';
 import { BLOCK_COLORS, MEANING_MAX } from '../../schedule/layout.ts';
 import { Portal, useBackClose } from '../../utils/overlayPortal';
+import { isNativeBlockingAvailable, openBatterySettings } from '../../utils/appBlocking';
+import { readScheduleSession } from '../../utils/scheduleNow';
+import { healthText } from '../../schedule/nowSession';
 
 // Schedule settings: opened from the small round button at the top right of the Day view.
 //   Online backup: whether the schedule is saved on the account
+//   Blocking: whether the phone's blocking service is running, and the battery step that keeps it running
 //   Sleep: when you sleep (or turn the sleep block off)
 //   Colours: what each block colour is for (orange = Fitness, grey = Study ...), your choice
 // Drawn by the overlay host. The card sits in the space ABOVE the keyboard and scrolls, so the keyboard never
 // covers the colour you are typing next to.
 
 export type SyncInfo = { state: 'local' | 'saving' | 'saved' | 'offline' | 'missing' | 'error'; at: number };
+
+/** "Blocking: Running. Checked 2 min ago" and the one step that keeps phones from stopping TINT. */
+const BlockingHealth: React.FC = () => {
+  const [now, setNow] = useState(Date.now());
+  const [session, setSession] = useState(readScheduleSession);
+  useEffect(() => {
+    const id = setInterval(() => { setNow(Date.now()); setSession(readScheduleSession()); }, 5000);
+    return () => clearInterval(id);
+  }, []);
+  const h = healthText(session, now);
+  return (
+    <>
+      <Text style={styles.section}>BLOCKING</Text>
+      <View style={styles.syncRow} testID="settings-blocking">
+        <View style={[styles.syncDot, { backgroundColor: h.ok ? '#3ddc84' : Colors.pop }]} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.syncTitle} testID="settings-blocking-title">{h.text}</Text>
+          <Text style={styles.syncDetail}>Blocks your chosen apps in Work blocks, even when TINT is closed.</Text>
+        </View>
+      </View>
+      <Pressable onPress={() => { void openBatterySettings(); }} style={styles.row} testID="settings-battery" accessibilityRole="button">
+        <Text style={styles.rowLabel}>Keep TINT running</Text>
+        <Text style={styles.rowValue}>Set TINT to "Unrestricted"  ›</Text>
+      </Pressable>
+    </>
+  );
+};
 
 /** What the "Online backup" row says. */
 export function syncText(s: SyncInfo): { title: string; detail: string; ok: boolean } {
@@ -89,6 +120,8 @@ const SettingsCard: React.FC<Props> = ({ onClose, sleepText, onSleep, onSleepOff
                 <Text style={styles.syncDetail}>{st.detail}</Text>
               </View>
             </Pressable>
+
+            {isNativeBlockingAvailable() && <BlockingHealth />}
 
             <Text style={styles.section}>SLEEP</Text>
             <Pressable onPress={leave(onSleep)} style={styles.row} testID="settings-sleep" accessibilityRole="button">

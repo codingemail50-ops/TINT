@@ -120,6 +120,11 @@ class BlockingForegroundService : Service() {
     // end are always honoured to the millisecond, see scheduleState()).
     private const val SCHEDULE_REEVALUATE_MS = 5_000L
     private const val SCHEDULE_NOTIFICATION_TICK_MS = 1_000L
+    // After the person leaves a Work block: one reminder after 2 minutes, one more after 10, then quiet.
+    private const val LEAVE_REMIND_FIRST_MS = 2 * 60_000L
+    private const val LEAVE_REMIND_SECOND_MS = 10 * 60_000L
+    private const val LEAVE_CHANNEL_ID = "tint_schedule_leave"
+    private const val LEAVE_NOTIFICATION_ID = 8425
     // Notification text colours: Work card is black (white text), Break / free time card is white (black text).
     private const val WORK_TEXT = 0xFFFFFFFF.toInt()
     private const val WORK_SUB = 0xFFBDBDBD.toInt()
@@ -422,6 +427,12 @@ class BlockingForegroundService : Service() {
   private var scheduleChangeAtMs = 0L
   private var lastScheduleNotificationKey = ""
   private var lastScheduleTickMs = 0L
+  // What the person did in the current Work block (see ScheduleSessionStore): left it, or a 5 minute unblock.
+  private var schedLeftKey = ""
+  private var schedEmergencyUntilMs = 0L
+  private var focusPendingMs = 0L
+  private var lastFocusTickMs = 0L
+  private var lastBeatMs = 0L
   // True from the moment a focus session starts until it ends. The notification is the
   // session's while this (or a challenge) is true, and the schedule's otherwise.
   private var sessionRunning = false
@@ -488,6 +499,9 @@ class BlockingForegroundService : Service() {
 
   private fun loadSchedulePlan() {
     schedulePlan = SchedulePlanPrefs.load(this)
+    schedLeftKey = ScheduleSessionStore.leftKey(this)
+    schedEmergencyUntilMs = ScheduleSessionStore.emergencyUntil(this)
+    if (schedLeftKey.isEmpty()) cancelLeaveNotice()
     scheduleStateCache = null
     scheduleStateAtMs = 0L
     lastScheduleNotificationKey = ""
@@ -514,10 +528,88 @@ class BlockingForegroundService : Service() {
     return st
   }
 
-  /** The apps the schedule blocks right now: the chosen apps during Work, none otherwise. */
+  /** True while the chosen apps are really being blocked by the schedule: a Work block is on, apps were
+   *  picked, and the person has not left the session or used an emergency unblock. */
+  private fun scheduleIsBlocking(now: Long, st: ScheduleState?): Boolean {
+    val plan = schedulePlan ?: return false
+    val state = st ?: return false
+    return state.phase == SchedulePhase.WORK && plan.apps.isNotEmpty() && state.key != schedLeftKey && now >= schedEmergencyUntilMs
+  }
+
+  /** The apps the schedule blocks right now: the chosen apps while it is really blocking, none otherwise. */
   private fun scheduleBlockedNow(now: Long): Set<String> {
     val plan = schedulePlan ?: return emptySet()
-    return if (scheduleState(now)?.phase == SchedulePhase.WORK) plan.apps else emptySet()
+    return if (scheduleIsBlocking(now, scheduleState(now))) plan.apps else emptySet()
+  }
+
+  private fun flushFocus(now: Long) {
+    if (focusPendingMs > 0L) {
+      ScheduleSessionStore.addFocus(this, focusPendingMs, now)
+      focusPendingMs = 0L
+    }
+  }
+
+  // Once a second while a schedule is saved: heartbeat, forget a "left" that belongs to an earlier block,
+  // count the minutes that really were blocked, and remind the person who left a session.
+  private fun scheduleTick(now: Long) {
+    val st = scheduleState(now) ?: return
+    if (now - lastBeatMs >= 60_000L) {
+      lastBeatMs = now
+      ScheduleSessionStore.beat(this, now)
+    }
+    if (schedLeftKey.isNotEmpty() && st.key != schedLeftKey) {
+      ScheduleSessionStore.resume(this)
+      schedLeftKey = ""
+      schedEmergencyUntilMs = 0L
+      cancelLeaveNotice()
+    }
+    val blocking = scheduleIsBlocking(now, st)
+    if (blocking && lastFocusTickMs > 0L) focusPendingMs += (now - lastFocusTickMs).coerceIn(0L, 3_000L)
+    lastFocusTickMs = now
+    if (focusPendingMs >= 15_000L || (!blocking && focusPendingMs > 0L)) flushFocus(now)
+    if (st.phase == SchedulePhase.WORK && schedLeftKey.isNotEmpty() && schedLeftKey == st.key) {
+      val away = now - ScheduleSessionStore.leftAt(this)
+      val stage = ScheduleSessionStore.leftStage(this)
+      if (stage < 1 && away >= LEAVE_REMIND_FIRST_MS) {
+        ScheduleSessionStore.setLeftStage(this, 1)
+        postLeaveNotice("You left your session", "You're losing focus time. Tap to go back.")
+      } else if (stage < 2 && away >= LEAVE_REMIND_SECOND_MS) {
+        ScheduleSessionStore.setLeftStage(this, 2)
+        postLeaveNotice("Still out of your session", "${st.title.ifBlank { "Your Work block" }} is still on. Tap to go back.")
+      }
+    }
+  }
+
+  private fun postLeaveNotice(title: String, text: String) {
+    try {
+      val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(LEAVE_CHANNEL_ID) == null) {
+        val channel = NotificationChannel(LEAVE_CHANNEL_ID, "Session reminders", NotificationManager.IMPORTANCE_DEFAULT)
+        channel.description = "A reminder when you leave a Work block in the middle."
+        channel.setShowBadge(false)
+        manager.createNotificationChannel(channel)
+      }
+      val launchIntent = packageManager.getLaunchIntentForPackage(ownPackageName)
+      val contentIntent = launchIntent?.let {
+        PendingIntent.getActivity(this, 3, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+      }
+      manager.notify(
+        LEAVE_NOTIFICATION_ID,
+        NotificationCompat.Builder(this, LEAVE_CHANNEL_ID)
+          .setContentTitle(title)
+          .setContentText(text)
+          .setSmallIcon(R.drawable.ic_stat_tint)
+          .setColor(0xFFF45F01.toInt())
+          .setAutoCancel(true)
+          .setOnlyAlertOnce(true)
+          .setContentIntent(contentIntent)
+          .build()
+      )
+    } catch (e: Exception) { }
+  }
+
+  private fun cancelLeaveNotice() {
+    try { (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(LEAVE_NOTIFICATION_ID) } catch (e: Exception) { }
   }
 
   // Service starts with nothing but the schedule: no session, no challenge.
@@ -780,6 +872,7 @@ class BlockingForegroundService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onDestroy() {
+    flushFocus(System.currentTimeMillis())
     stopPolling()
     removeOverlay()
     // Ended by Android or the phone's battery manager while a Lock In is still
@@ -1130,12 +1223,14 @@ class BlockingForegroundService : Service() {
           lastNotificationRefreshMs = System.currentTimeMillis()
           try { updateNotification() } catch (e: Exception) { }
         }
-        // The schedule's notification ("Work · 42 min left"): redrawn only when its words change.
-        if (scheduleOn && !challengeMode && !sessionRunning &&
-          System.currentTimeMillis() - lastScheduleTickMs >= SCHEDULE_NOTIFICATION_TICK_MS
-        ) {
+        // Once a second with a schedule saved: bookkeeping (see scheduleTick) and the schedule's
+        // notification ("Work · 42 min left"), redrawn only when its words change.
+        if (scheduleOn && System.currentTimeMillis() - lastScheduleTickMs >= SCHEDULE_NOTIFICATION_TICK_MS) {
           lastScheduleTickMs = System.currentTimeMillis()
-          try { refreshScheduleNotification() } catch (e: Exception) { }
+          try { scheduleTick(lastScheduleTickMs) } catch (e: Exception) { }
+          if (!challengeMode && !sessionRunning) {
+            try { refreshScheduleNotification() } catch (e: Exception) { }
+          }
         }
         // A single bad poll must never kill the whole loop. checkForegroundApp()
         // reads a live UsageEvents cursor, and a burst of foreground-transition

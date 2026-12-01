@@ -24,6 +24,11 @@ type TintAppBlockerNativeModule = {
   setExamCountdowns?(json: string): void;
   // Optional: not present in a native build made before it was added.
   setSchedulePlan?(json: string): void;
+  getScheduleSession?(): string;
+  leaveScheduleSession?(): boolean;
+  resumeScheduleSession?(): void;
+  scheduleEmergencyUnblock?(): boolean;
+  getScheduleFocusStats?(): string;
   hasUsageAccess(): boolean;
   hasOverlayPermission(): boolean;
   addListener(eventName: 'onFocusNotificationAction', listener: (event: FocusNotificationActionEvent) => void): EventSubscription;
@@ -118,6 +123,31 @@ export function setSchedulePlan(json: string): boolean {
   if (!NativeModule?.setSchedulePlan) return false;
   NativeModule.setSchedulePlan(json);
   return true;
+}
+
+/** What the Now screen needs, as JSON (see src/schedule/nowSession.ts). "" when this build can't say. */
+export function getScheduleSession(): string {
+  try { return NativeModule?.getScheduleSession?.() ?? ''; } catch { return ''; }
+}
+
+/** "Leave session": the Work block that is on stops blocking until resumeScheduleSession(). Unlimited. */
+export function leaveScheduleSession(): boolean {
+  try { return NativeModule?.leaveScheduleSession?.() ?? false; } catch { return false; }
+}
+
+/** Back into the session: blocking comes back (also ends an emergency unblock). */
+export function resumeScheduleSession(): void {
+  try { NativeModule?.resumeScheduleSession?.(); } catch {}
+}
+
+/** 5 minutes of nothing blocked, 2 a day. False when none is left or no Work block is on. */
+export function scheduleEmergencyUnblock(): boolean {
+  try { return NativeModule?.scheduleEmergencyUnblock?.() ?? false; } catch { return false; }
+}
+
+/** {"yyyyMMdd": ms} - time the schedule's apps were really being blocked, per day. */
+export function getScheduleFocusStats(): Record<string, number> {
+  try { return JSON.parse(NativeModule?.getScheduleFocusStats?.() ?? '{}'); } catch { return {}; }
 }
 
 /** Fires when the user taps Pause/Resume/End on the persistent notification.

@@ -25,6 +25,7 @@ import { ExamType, CustomExam, ClassTwelveStream } from '../data/examPresets';
 import { supabase } from '../lib/supabase';
 import { FocusSessionProvider, useFocusSessionStatus } from '../context/FocusSessionContext';
 import { FocusMiniPlayer } from '../components/FocusMiniPlayer';
+import { ScheduleNowBar } from '../components/schedule/ScheduleNow';
 import { loadDevOffset, subscribeDevClock } from '../utils/devClock';
 import { saveFocusLog, loadFocusLog, saveBestFlameMins } from '../utils/focusLog';
 import { saveDistractionLog } from '../utils/distractionLog';
@@ -1110,6 +1111,12 @@ const AppNavigatorInner: React.FC = () => {
           onPress={handleMiniPlayerPress}
           bottomOffset={showTabs ? 100 : 24}
         />
+      )}
+
+      {/* The schedule's live bar (Work black, Break white). It gives way to a running focus session's bar, and
+          to the Focus tab, which has its own full-screen timer. */}
+      {!ONBOARDING_SCREENS.has(screen) && screen !== 'profile' && (
+        <ScheduleNowBar bottomOffset={showTabs ? 100 : 24} hidden={miniPlayerVisible || screen === 'focus'} />
       )}
 
       {showTabs && !ONBOARDING_SCREENS.has(screen) && (
