@@ -655,7 +655,7 @@ export const TodoScreen: React.FC<Props> = ({
       </ScrollView>
 
       {SCHEDULE_REPLACES_TASKS && (
-        <SchedulePanel containerHeight={containerH} bottomInset={TAB_BAR_CLEARANCE} exams={scheduleExams} />
+        <SchedulePanel containerHeight={containerH} bottomInset={TAB_BAR_CLEARANCE} exams={scheduleExams} visible={visible} />
       )}
 
       {/* ── Confetti (per task)─────────────────────────────────────────────── */}

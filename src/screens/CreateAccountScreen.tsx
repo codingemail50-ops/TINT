@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -82,6 +83,7 @@ function friendlyError(message: string): string {
 export const CreateAccountScreen: React.FC<Props> = ({
   onSignedUp, onLoggedIn, onBack, initialMode = 'signup', avatar,
 }) => {
+  const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<Mode>(initialMode);
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -229,7 +231,9 @@ export const CreateAccountScreen: React.FC<Props> = ({
   // nothing pushing it back into view.
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <View style={styles.container}>
+      {/* paddingBottom lifts the whole form: phones with the three on-screen buttons (not the line) covered the
+          "Already have an account? Log in" link and the Google button at the bottom */}
+      <View style={[styles.container, { paddingBottom: Math.max(insets.bottom + 40, 84) }]}>
         <StatusBar style="light" />
         {/* Tiled the whole screen height on purpose (not just a header band) —
             the wall stays faintly visible above AND below the form instead

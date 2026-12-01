@@ -5,16 +5,20 @@ import { Colors, Fonts } from '../../constants/theme';
 
 // The first-time guide, like a game's tutorial: a card at the bottom says what to do, a small looping
 // animation shows it, and it moves on by itself as soon as you do the thing.
-//   0 hold an empty time and drag   -> moves on when a block is created
-//   1 name it (the hint sits inside edit mode)  -> moves on at Done
-//   2 hold a block and slide it     -> moves on when a block is moved
-//   3 pinch to zoom out and back    -> moves on when you are back on the day
-//   4 the ⋯ button (sleep, colours) -> done when it opens
+//   0 swipe the orange Schedule bar up -> moves on when the schedule opens (this card sits over the home screen)
+//   1 hold an empty time and drag   -> moves on when a block is created
+//   2 name it (the hint sits inside edit mode)  -> moves on at Done
+//   3 hold a block and slide it     -> moves on when a block is moved
+//   4 pinch to zoom out and back    -> moves on when you are back on the day
+//   5 the ⋯ button (sleep, colours) -> done when it opens
+// While the guide is running no schedule session starts (no blocking, no timer, no alerts): too much would be
+// happening at once. It starts when the guide is finished or skipped.
 
-export const TUTORIAL_STEPS = 5;
+export const TUTORIAL_STEPS = 6;
 
 interface StepText { title: string; body: string }
 export const STEP_TEXT: StepText[] = [
+  { title: 'Open your schedule', body: 'This orange bar is your schedule. Swipe it up to open it (or tap it).' },
   { title: 'Hold to add a block', body: 'Press and hold an empty time for a second. A square appears: drag to size it, then lift your finger.' },
   { title: 'Name it', body: 'Type a name. Swipe the card sideways or tap a dot to pick a colour. Choose Work or Break, then tap Done.' },
   { title: 'Move it', body: 'Hold a block for a second, then slide it up or down. Lift your finger to drop it.' },
@@ -114,7 +118,27 @@ const PinchDemo: React.FC<{ cx: number }> = ({ cx }) => {
   );
 };
 
-// 4: a bouncing arrow under the ⋯ button
+// 0: a finger swipes up the bar at the bottom
+const SwipeUpDemo: React.FC<{ cx: number; y: number }> = ({ cx, y }) => {
+  const t = useLoop(1900, 'swipeup');
+  const finger = useAnimatedStyle(() => ({
+    opacity: interpolate(t.value, [0, 0.1, 0.8, 1], [0, 1, 1, 0]),
+    transform: [{ translateY: interpolate(t.value, [0.1, 0.75], [0, -86], 'clamp') }, { scale: interpolate(t.value, [0, 0.1], [1.15, 0.9], 'clamp') }],
+  }));
+  const trail = useAnimatedStyle(() => ({
+    opacity: interpolate(t.value, [0.1, 0.5, 0.9], [0, 0.55, 0]),
+    height: interpolate(t.value, [0.1, 0.75], [0, 86], 'clamp'),
+    transform: [{ translateY: interpolate(t.value, [0.1, 0.75], [0, -86], 'clamp') + 86 }],
+  }));
+  return (
+    <View style={{ position: 'absolute', left: 0, right: 0, top: y, height: 130 }} pointerEvents="none">
+      <Animated.View style={[styles.trail, { left: cx - 1.5, top: 34 }, trail]} />
+      <Finger style={[{ left: cx - FINGER / 2, top: 80 }, finger]} />
+    </View>
+  );
+};
+
+// 5: a bouncing arrow under the ⋯ button
 const GearArrow: React.FC = () => {
   const t = useLoop(1100, 'gear');
   const s = useAnimatedStyle(() => ({ transform: [{ translateY: interpolate(t.value, [0, 0.5, 1], [0, -9, 0]) }] }));
@@ -131,18 +155,21 @@ interface Props {
   bottom: number;
   onNext: () => void;
   onSkip: () => void;
+  /** Step 0 only: where the orange bar is on the screen (its top, in window coordinates), so the swipe is shown on it. */
+  anchorY?: number;
 }
 
-export const Tutorial: React.FC<Props> = ({ step, bottom, onNext, onSkip }) => {
+export const Tutorial: React.FC<Props> = ({ step, bottom, onNext, onSkip, anchorY }) => {
   const { width: W } = useWindowDimensions();
   const cx = Math.min(W, 520) / 2 + Math.max(0, (W - 520) / 2);
   const text = STEP_TEXT[step] ?? STEP_TEXT[0];
   return (
     <View style={[StyleSheet.absoluteFill, styles.root]} pointerEvents="box-none" testID="tutorial">
-      {step === 0 && <View style={styles.demoPos} pointerEvents="none"><HoldDemo cx={cx} /></View>}
-      {step === 2 && <View style={styles.demoPos} pointerEvents="none"><MoveDemo cx={cx} /></View>}
-      {step === 3 && <View style={styles.demoPos} pointerEvents="none"><PinchDemo cx={cx} /></View>}
-      {step === 4 && <GearArrow />}
+      {step === 0 && anchorY !== undefined && <SwipeUpDemo cx={cx} y={anchorY - 50} />}
+      {step === 1 && <View style={styles.demoPos} pointerEvents="none"><HoldDemo cx={cx} /></View>}
+      {step === 3 && <View style={styles.demoPos} pointerEvents="none"><MoveDemo cx={cx} /></View>}
+      {step === 4 && <View style={styles.demoPos} pointerEvents="none"><PinchDemo cx={cx} /></View>}
+      {step === 5 && <GearArrow />}
 
       <View style={[styles.card, { bottom }]} testID="tutorial-card">
         <View style={styles.cardHead}>
@@ -168,6 +195,7 @@ const styles = StyleSheet.create({
   root: { zIndex: 30, elevation: 30 },
   demoPos: { position: 'absolute', left: 0, right: 0, top: 250, height: DEMO_H },
   demo: { ...StyleSheet.absoluteFillObject },
+  trail: { position: 'absolute', width: 3, borderRadius: 2, backgroundColor: Colors.pop },
   finger: { position: 'absolute', width: FINGER, height: FINGER, borderRadius: FINGER / 2, backgroundColor: 'rgba(255,255,255,0.55)', borderWidth: 2, borderColor: '#fff' },
   ring: { position: 'absolute', width: 56, height: 56, borderRadius: 28, borderWidth: 3, borderColor: Colors.pop, backgroundColor: 'rgba(255,106,0,0.14)' },
   square: { position: 'absolute', borderRadius: 12, borderWidth: 2, borderColor: Colors.pop, backgroundColor: '#292929' },

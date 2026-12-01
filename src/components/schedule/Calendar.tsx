@@ -345,8 +345,12 @@ export const Calendar: React.FC<Props> = props => {
       fx.value = e.x; fy.value = e.y; fx0.value = e.x; fy0.value = e.y; scroll0.value = scrollY.value;
       const key = hitBlock(rects.value, e.x, e.y + scrollY.value);
       if (key >= SLEEP_KEY) {
+        // sleep can't be drawn over or carried: the hold opens the sleep picker right away (no need to lift the finger),
+        // so it is clear that holding does something
         liftKey.value = key;
         mode.value = MODE_SLEEP;
+        finished.value = 1;
+        runOnJS(openSleepKey)(key, scrollY.value);
       } else if (key >= 0) {
         liftKey.value = key;
         mode.value = MODE_HOLD;
@@ -500,13 +504,14 @@ export const Calendar: React.FC<Props> = props => {
 
           <Animated.View style={[StyleSheet.absoluteFill, contentStyle]} pointerEvents="none">
             {Array.from({ length: 24 }, (_, h) => <HourMark key={h} h={h} z={z} row={row} width={width} height={height} />)}
-            <Animated.View style={[styles.now, nowStyle]}><View style={styles.nowDot} /></Animated.View>
             {sleepItems.map(sl => <SleepBar key={`s${sl.date}:${sl.startMin}`} part={sl} z={z} sel={sel} row={row} width={width} height={height} />)}
             {items.map(it => (
               <Bar key={`${it.block.id}:${it.date}:${it.startMin}`} item={it} z={z} sel={sel} row={row} width={width} height={height}
                 hidden={hiddenBlockId === it.block.id} mode={mode} liftKey={liftKey} liftScale={liftScale}
                 fy={fy} fy0={fy0} scrollY={scrollY} scroll0={scroll0} />
             ))}
+            {/* the orange "now" line is drawn after the blocks and above them (a block that is on now never hides it) */}
+            <Animated.View style={[styles.now, nowStyle]} testID="now-line"><View style={styles.nowDot} /></Animated.View>
             {/* while a block is carried: its new start time, in orange, on the hour column */}
             <Animated.View style={[styles.movePill, moveStyle]} testID="move-time">
               {moveMin !== null && <Text numberOfLines={1} style={styles.movePillText}>{shortTime(moveMin)}</Text>}
@@ -688,7 +693,7 @@ const styles = StyleSheet.create({
   hourLine: { position: 'absolute', height: 1, backgroundColor: '#1c1c20' },
   hourLabel: { position: 'absolute', left: 14, width: 44, fontSize: 11, fontFamily: Fonts.regular, color: Colors.textMuted },
   hourLabelShort: { position: 'absolute', left: 10, width: 24, fontSize: 9, fontFamily: Fonts.regular, color: Colors.textMuted },
-  now: { position: 'absolute', height: 2, backgroundColor: Colors.pop },
+  now: { position: 'absolute', height: 2, backgroundColor: Colors.pop, zIndex: 20, elevation: 20 },
   nowDot: { position: 'absolute', left: -5, top: -4, width: 10, height: 10, borderRadius: 5, backgroundColor: Colors.pop },
   bar: { position: 'absolute', overflow: 'hidden' },
   barInner: { flex: 1, paddingVertical: 7, paddingHorizontal: 10 },

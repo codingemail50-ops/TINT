@@ -73,7 +73,10 @@ async function remindersFor(blocks: ScheduleData['blocks'], holidays: ScheduleDa
     remindersRunning = false;
   }
 }
-const remindersAfterChange = () => remindersFor(data.blocks, data.holidays, data.sleep);
+// While the first-time guide has not been finished (or skipped) nothing runs from the schedule: no blocking, no timer
+// bar, no alerts. A block drawn for practice at the time that is on right now must not start a session in the middle of
+// the guide: too much would be happening at once. Finishing the guide sends everything (see setTutorialDone).
+const remindersAfterChange = () => (data.tutorialDone ? remindersFor(data.blocks, data.holidays, data.sleep) : remindersFor([], [], null));
 /** Sends the heads-ups and the blocking plan again from what is saved (once the schedule has loaded). Called when the
  *  app opens or comes back to the front: it restarts the blocking service if the phone stopped it, and pushes the
  *  heads-ups another stretch into the future, so nothing runs out when TINT is not opened for days. */
@@ -181,7 +184,7 @@ export async function setSleep(next: SleepPlan | null): Promise<void> {
 /** The first-time guide is finished or skipped. */
 export async function setTutorialDone(done: boolean): Promise<void> {
   if (mode === 'none') return;
-  await commit({ ...data, tutorialDone: done }, false);
+  await commit({ ...data, tutorialDone: done }, true);
 }
 
 /** What each colour is for. */

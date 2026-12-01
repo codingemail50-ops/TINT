@@ -277,6 +277,7 @@ test('reminders: one send at a time, and a quick run of edits ends with the late
   };
   __configureScheduleStore({ storage: p, adapter: c.adapter, reminders: slow });
   await bindScheduleAccount(A);
+  await setTutorialDone(true);                              // nothing runs from the schedule until the guide is finished
   await setBlocks([blk('one')]);
   await setBlocks([blk('one'), blk('two')]);
   await setBlocks([blk('one'), blk('two'), blk('three')]);
@@ -284,4 +285,18 @@ test('reminders: one send at a time, and a quick run of edits ends with the late
   assert.equal(overlap, false);
   assert.deepEqual(sent[sent.length - 1], ['one', 'three', 'two']);
   assert.ok(sent.length <= 4);
+});
+
+test('nothing runs from the schedule until the first-time guide is done; finishing it sends everything', async () => {
+  const p = phone(), c = cloud();
+  await __resetScheduleStore();
+  const sent: string[][] = [];
+  __configureScheduleStore({ storage: p, adapter: c.adapter, reminders: async (blocks: UiBlock[]) => { sent.push(blocks.map(b => b.id).sort()); } });
+  await bindScheduleAccount(A);
+  await setBlocks([blk('practice')]);
+  await new Promise(r => setTimeout(r, 30));
+  assert.ok(sent.length > 0 && sent.every(s => s.length === 0), 'a block made during the guide starts nothing');
+  await setTutorialDone(true);
+  await new Promise(r => setTimeout(r, 30));
+  assert.deepEqual(sent[sent.length - 1], ['practice']);
 });

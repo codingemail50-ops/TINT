@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, Text, StyleSheet, Pressable, AppState, useWindowDimensions } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, runOnJS, interpolate, Extrapolation, Easing, type SharedValue } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Colors, Fonts } from '../../constants/theme';
@@ -18,15 +18,16 @@ import type { ExamMark } from '../../schedule/exams.ts';
 import { Ask, SleepEditor, type AskState, type SleepEdit } from './SleepDialogs';
 import { ScheduleSettings, SettingsButton } from './ScheduleSettings';
 import { Tutorial, EDIT_HINT, TUTORIAL_STEPS } from './Tutorial';
+import { Portal } from '../../utils/overlayPortal';
 
 // The schedule as a sheet on the home screen.
 //   peek : the top of today, above the tab bar, where the task list used to be (tap or swipe up to open)
 //   full : the date, the week strip and the calendar (Day / Week / Month, one smooth zoom)
 // Pull down at the top of the day, or drag the date area down, and the home screen comes back.
 
-export const PEEK_HEIGHT = 150;
+export const PEEK_HEIGHT = 214;
 const HEADER_H = 150;
-const PEEK_BODY_TOP = 56;
+const PEEK_BODY_TOP = 72;
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -36,6 +37,8 @@ interface Props {
   containerWidth?: number;
   bottomInset: number;
   startOpen?: boolean;
+  /** The Today tab is the one on screen. Coming back to it always shows today. */
+  visible?: boolean;
   /** Exam days to mark on the month (from the exams the person picked). */
   exams?: Record<string, ExamMark[]>;
   onModeChange?: (mode: 'peek' | 'full') => void;
@@ -43,7 +46,7 @@ interface Props {
 
 const dayTitle = (d: string) => { const x = fromYmd(d); return `${WEEKDAYS[x.getDay()]} ${x.getDate()}`; };
 
-export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth, bottomInset, startOpen, exams, onModeChange }) => {
+export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth, bottomInset, startOpen, visible = true, exams, onModeChange }) => {
   const { blocks, holidays, sleep, sleepAsked, ready, colorNames, tutorialDone, sync } = useSchedule();
   const today = ymd(new Date());
   const [date, setDate] = useState(today);
@@ -157,11 +160,24 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
     return () => { alive = false; off(); };
   }, []);
 
+  // The schedule always opens on today, on the day view: when it is opened, when you come back to the Today tab or to
+  // the app, and when midnight passes. (It used to stay on whatever day you last swiped to, even weeks away.)
+  const goToday = useCallback(() => { setDate(ymd(new Date())); setLevel(0); z.value = 0; }, [z]);
+  useEffect(() => { if (visible) goToday(); }, [visible, goToday]);
+  useEffect(() => { goToday(); }, [today, goToday]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', s => { if (s === 'active') goToday(); });
+    return () => sub.remove();
+  }, [goToday]);
+
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
   const applyMode = useCallback((m: 'peek' | 'full') => {
+    const changed = m !== modeRef.current;
     setMode(m);
     onModeChange?.(m);
-    if (m === 'peek') { setDate(ymd(new Date())); setLevel(0); z.value = 0; }
-  }, [onModeChange, z]);
+    if (changed) goToday();          // opening or closing the sheet: today. (A small drag that ends where it started keeps the day.)
+  }, [onModeChange, goToday]);
 
   const snapTo = useCallback((m: 'peek' | 'full') => {
     sheetY.value = withTiming(m === 'full' ? 0 : collapsedY, { duration: 260, easing: Easing.out(Easing.cubic) });
@@ -170,6 +186,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
 
   // drag the sheet by its top part (in the peek that is everything you can see)
   const dragStart = useSharedValue(0);
+  const stripX = useSharedValue(0);
   const drag = Gesture.Pan().activeOffsetY([-8, 8])
     .onStart(() => { dragStart.value = sheetY.value; })
     .onUpdate(e => { sheetY.value = Math.min(collapsedY, Math.max(0, dragStart.value + e.translationY)); })
@@ -188,6 +205,15 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
 
   // ── the first-time guide ──
   const tutorialOn = full && ready && sleepAsked && (!tutorialDone || replay);
+  // step 0 is shown over the home screen while the sheet is still closed: "swipe the orange bar up"
+  const openStepOn = !full && ready && (!tutorialDone || replay) && tStep === 0;
+  const { height: windowH } = useWindowDimensions();
+  const handleRef = useRef<View>(null);
+  const [handleY, setHandleY] = useState<number | null>(null);
+  const measureHandle = useCallback(() => { handleRef.current?.measureInWindow?.((_x, y) => { if (Number.isFinite(y) && y > 0) setHandleY(y); }); }, []);
+  useEffect(() => { if (!openStepOn) return; const t = setTimeout(measureHandle, 350); return () => clearTimeout(t); }, [openStepOn, measureHandle, containerHeight]);
+  // the schedule was opened: the first step is done
+  useEffect(() => { if (full && (!tutorialDone || replay) && tStep === 0) setTStep(1); }, [full]);   // eslint-disable-line react-hooks/exhaustive-deps
   const tutorialOnRef = useRef(false);
   tutorialOnRef.current = tutorialOn;
   const nextStep = useCallback((from?: number) => setTStep(cur => {
@@ -197,19 +223,20 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
     return cur + 1;
   }), []);
   const skipTutorial = useCallback(() => { void setTutorialDone(true); setReplay(false); setTStep(0); }, []);
-  const restartTutorial = useCallback(() => { setTStep(0); zoomedOut.current = false; setReplay(true); }, []);
+  // "Show the tutorial again": back to the closed schedule, and from the very first step
+  const restartTutorial = useCallback(() => { setTStep(0); zoomedOut.current = false; setReplay(true); snapTo('peek'); }, [snapTo]);
   // zoomed out and back to the day: the zoom step is done
   useEffect(() => {
-    if (!tutorialOn || tStep !== 3) return;
+    if (!tutorialOn || tStep !== 4) return;
     if (level > 0) zoomedOut.current = true;
-    else if (zoomedOut.current) { zoomedOut.current = false; nextStep(3); }
+    else if (zoomedOut.current) { zoomedOut.current = false; nextStep(4); }
   }, [level, tStep, tutorialOn, nextStep]);
   // opening the settings finishes the last step
-  useEffect(() => { if (tutorialOn && tStep === 4 && settingsOpen) { nextStep(4); showNotice("That's it. Hold a time to add your first block."); } }, [settingsOpen]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (tutorialOn && tStep === 5 && settingsOpen) { nextStep(5); showNotice("That's it. Hold a time to add your first block."); } }, [settingsOpen]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── edit mode ──
   const openNew = useCallback((r: { date: string; startMin: number; endMin: number; rect: WindowRect }) => {
-    nextStep(0);
+    nextStep(1);
     setEdit({ key: `n${Date.now()}`, blockId: null, date: r.date, startMin: r.startMin, endMin: r.endMin, title: '', color: DEFAULT_BLOCK_COLOR, repeat: false, kind: 'work', from: r.rect });
   }, [nextStep]);
   const openExisting = useCallback((r: { blockId: string; date: string; rect: WindowRect }) => {
@@ -219,7 +246,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
   }, []);
   const onDone = useCallback(async (raw: EditState) => {
     setEdit(null);
-    nextStep(1);
+    nextStep(2);
     // no name typed: the colour's meaning becomes the name (orange -> "Fitness")
     const meaning = meaningOf(getSchedule().colorNames, raw.color);
     const s = !raw.title.trim() && meaning ? { ...raw, title: meaning } : raw;
@@ -239,7 +266,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
   const onDelete = useCallback((s: EditState) => {
     const existing = s.blockId ? getSchedule().blocks.find(b => b.id === s.blockId) ?? null : null;
     if (existing) void setBlocks(cur => removeBlock(cur, existing.id) as UiBlock[]);
-    if (tutorialOnRef.current && tStep === 1) setTStep(0);     // nothing to move yet: back to adding one
+    if (tutorialOnRef.current && tStep === 2) setTStep(1);     // nothing to move yet: back to adding one
     setEdit(null);
     setUndo({ edit: s, block: existing });
     if (undoTimer.current) clearTimeout(undoTimer.current);
@@ -254,7 +281,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
     setEdit({ ...u.edit, key: `u${Date.now()}` });
   }, [undo]);
   const onMove = useCallback(async (id: string, d: string, s: number, e: number) => {
-    nextStep(2);
+    nextStep(3);
     const { sleep: sl, blocks: cur } = getSchedule();
     const b = cur.find(x => x.id === id);
     const fix = sl && b ? makeRoom(sl, d, s, e, isRepeating(b)) : null;
@@ -293,6 +320,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
     transform: [{ translateY: sheetY.value }],
     borderTopLeftRadius: interpolate(sheetY.value, [0, 80], [0, 26], Extrapolation.CLAMP),
     borderTopRightRadius: interpolate(sheetY.value, [0, 80], [0, 26], Extrapolation.CLAMP),
+    borderTopWidth: interpolate(sheetY.value, [0, 60], [0, 2.5], Extrapolation.CLAMP),
   }));
   const bodyStyle = useAnimatedStyle(() => ({ top: interpolate(sheetY.value, [0, collapsedY || 1], [HEADER_H, PEEK_BODY_TOP], Extrapolation.CLAMP) }));
   const fullHead = useAnimatedStyle(() => ({ opacity: interpolate(sheetY.value, [0, (collapsedY || 1) * 0.5], [1, 0], Extrapolation.CLAMP) }));
@@ -301,21 +329,33 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
   if (containerHeight <= 0) return null;
 
   const step = (dir: 1 | -1) => setDate(d => (level === 2 ? addMonths(d, dir) : addDays(d, 7 * dir)));
-  // swipe the date strip sideways to move a week (or a month, when zoomed out to the month)
-  const stripSwipe = Gesture.Pan().activeOffsetX([-12, 12]).failOffsetY([-12, 12]).runOnJS(true)
-    .onEnd(e => { if (e.translationX < -40 || e.velocityX < -700) step(1); else if (e.translationX > 40 || e.velocityX > 700) step(-1); });
+  // Swipe the date strip sideways to move a week (or a month, when zoomed out to the month). It follows the finger and the
+  // new week slides in from the side (it used to jump after the finger was lifted, which felt stuck).
+  const stripSwipe = Gesture.Pan().activeOffsetX([-8, 8]).failOffsetY([-40, 40])
+    .onUpdate(e => { stripX.value = e.translationX * 0.6; })
+    .onEnd(e => {
+      const dir = e.translationX < -40 || e.velocityX < -600 ? 1 : e.translationX > 40 || e.velocityX > 600 ? -1 : 0;
+      if (dir) {
+        stripX.value = dir * width * 0.35;
+        stripX.value = withTiming(0, { duration: 240, easing: Easing.out(Easing.cubic) });
+        runOnJS(step)(dir as 1 | -1);
+      } else stripX.value = withTiming(0, { duration: 160 });
+    });
+  const stripStyle = useAnimatedStyle(() => ({ transform: [{ translateX: stripX.value }], opacity: 1 - Math.min(0.5, Math.abs(stripX.value) / (width * 0.8)) }));
   const pickStrip = (d: string) => { setDate(d); if (level > 0) zoomTo(0); };
 
   return (
     <Animated.View testID="schedule-sheet" onLayout={e => setWidth(e.nativeEvent.layout.width)} style={[styles.sheet, { height: containerHeight }, sheetStyle]}>
       <GestureDetector gesture={topGesture}>
-        <View style={[styles.top, { height: full ? HEADER_H : PEEK_HEIGHT + bottomInset }]} testID="schedule-handle" accessibilityLabel={full ? 'Schedule' : 'Open the schedule'}>
-          <View style={styles.grab} pointerEvents="none" />
+        <View ref={handleRef} onLayout={measureHandle} style={[styles.top, { height: full ? HEADER_H : PEEK_HEIGHT + bottomInset }]} testID="schedule-handle" accessibilityLabel={full ? 'Schedule' : 'Open the schedule'}>
+          <Animated.View style={[styles.grab, peekHead]} pointerEvents="none" />
 
+          {/* The closed schedule is the orange bar of the home screen: orange title, a grey "swipe up", then today's blocks. */}
           <Animated.View style={[styles.peekRow, peekHead]} pointerEvents="none">
-            <Text style={styles.peekTitle}>TODAY'S SCHEDULE</Text>
-            <Text style={styles.peekSub}>{stats.todayCount} block{stats.todayCount === 1 ? '' : 's'} · {durationLabel(stats.todayMins)}</Text>
+            <Text style={styles.peekTitle} testID="peek-title">TODAY'S SCHEDULE</Text>
+            <Text style={styles.peekCue} testID="peek-cue">Swipe up  ⌃</Text>
           </Animated.View>
+          <Animated.Text style={[styles.peekSubRow, peekHead]} pointerEvents="none">{stats.todayCount} block{stats.todayCount === 1 ? '' : 's'} · {durationLabel(stats.todayMins)}</Animated.Text>
           {stats.todayCount === 0 && (
             <Animated.Text style={[styles.peekHint, peekHead]} pointerEvents="none">Nothing planned yet. Swipe up, then hold a time for a second to add a block.</Animated.Text>
           )}
@@ -332,9 +372,9 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
               </Animated.View>
             </View>
             <GestureDetector gesture={stripSwipe}>
-              <View style={styles.strip} testID="date-strip">
+              <Animated.View style={[styles.strip, stripStyle]} testID="date-strip">
                 {week.map((d, i) => <StripCell key={d} i={i} d={d} z={z} width={width} chosen={d === date} today={d === today} onPress={() => pickStrip(d)} />)}
-              </View>
+              </Animated.View>
             </GestureDetector>
           </Animated.View>
         </View>
@@ -356,12 +396,17 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
         />
       </Animated.View>
 
-      {tutorialOn && !edit && !ask && !sleepEdit && !settingsOpen && tStep !== 1 && (
+      {tutorialOn && !edit && !ask && !sleepEdit && !settingsOpen && (
         <Tutorial step={tStep} bottom={bottomInset + 10} onNext={() => nextStep()} onSkip={skipTutorial} />
+      )}
+      {openStepOn && handleY !== null && (
+        <Portal id="tutorial-open">
+          <Tutorial step={0} bottom={windowH - handleY + 70} anchorY={handleY} onNext={() => snapTo('full')} onSkip={skipTutorial} />
+        </Portal>
       )}
       {full && <UndoToast visible={!!undo} onUndo={onUndo} bottom={bottomInset + 8} />}
       {full && <UndoToast visible={!!notice && !undo} text={notice ?? ''} action={null} bottom={bottomInset + 8} />}
-      <EditBlock state={edit} colorNames={colorNames} hint={tutorialOn && tStep === 1 ? EDIT_HINT : null} onDone={s => { void onDone(s); }} onDelete={onDelete} />
+      <EditBlock state={edit} colorNames={colorNames} hint={tutorialOn && tStep === 2 ? EDIT_HINT : null} onDone={s => { void onDone(s); }} onDelete={onDelete} />
       <SleepEditor state={sleepEdit} onSave={(n, every) => { void onSleepSave(n, every); }} onCancel={onSleepCancel} />
       <ScheduleSettings open={settingsOpen} onClose={() => setSettingsOpen(false)}
         sleepText={sleep ? `${nightLabel(sleep)} · ${hoursLabel(sleepLength(sleep))}` : 'Off'}
@@ -388,8 +433,11 @@ const StripCell: React.FC<{ i: number; d: string; z: SharedValue<number>; width:
       <Pressable onPress={onPress} style={{ alignItems: 'center' }} testID={`strip-${d}`} accessibilityRole="button">
         <Text style={styles.stripLetter}>{LETTERS[i]}</Text>
         <Animated.View style={num}>
-          <View style={[styles.stripNum, chosen && styles.stripNumOn, !chosen && today && styles.stripToday]}>
-            <Text style={[styles.stripNumText, chosen && { color: '#000' }]}>{fromYmd(d).getDate()}</Text>
+          {/* The circle is its own layer UNDER the number, and the whole thing is rebuilt when the day is chosen or not
+              (key), so the number can never end up hidden behind the orange circle. */}
+          <View key={chosen ? 'on' : 'off'} collapsable={false} style={[styles.stripNum, !chosen && today && styles.stripToday]}>
+            {chosen && <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.stripCircle]} />}
+            <Text style={[styles.stripNumText, { color: chosen ? '#000000' : Colors.textPrimary, zIndex: 2 }]}>{fromYmd(d).getDate()}</Text>
           </View>
         </Animated.View>
       </Pressable>
@@ -398,14 +446,15 @@ const StripCell: React.FC<{ i: number; d: string; z: SharedValue<number>; width:
 };
 
 const styles = StyleSheet.create({
-  sheet: { position: 'absolute', left: 0, right: 0, top: 0, backgroundColor: '#0b0b0d', borderTopWidth: 1, borderTopColor: '#2f2f33', overflow: 'hidden', zIndex: 5, elevation: 16 },
+  sheet: { position: 'absolute', left: 0, right: 0, top: 0, backgroundColor: '#0b0b0d', borderTopColor: Colors.pop, overflow: 'hidden', zIndex: 5, elevation: 16 },
   top: { position: 'absolute', left: 0, right: 0, top: 0, zIndex: 6 },
-  grab: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: '#4a4a4a', marginTop: 9 },
+  grab: { alignSelf: 'center', width: 52, height: 5, borderRadius: 3, backgroundColor: Colors.pop, marginTop: 9 },
   peekRow: { position: 'absolute', top: 24, left: 20, right: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  peekTitle: { fontSize: 12, letterSpacing: 1, fontFamily: Fonts.semibold, color: '#cfcfcf' },
-  peekSub: { fontSize: 11, fontFamily: Fonts.semibold, color: Colors.pop },
+  peekTitle: { fontSize: 16, letterSpacing: 1.2, fontFamily: Fonts.bold, color: Colors.pop },
+  peekCue: { fontSize: 12, letterSpacing: 0.4, fontFamily: Fonts.semibold, color: '#8d8d99' },
+  peekSubRow: { position: 'absolute', top: 47, left: 20, fontSize: 12, fontFamily: Fonts.semibold, color: '#cfcfcf' },
   // solid ground, so the hour lines under the peek never show through the words
-  peekHint: { position: 'absolute', top: 48, left: 0, right: 0, paddingTop: 5, paddingBottom: 10, paddingHorizontal: 20, backgroundColor: '#0b0b0d', fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular, color: Colors.textMuted },
+  peekHint: { position: 'absolute', top: 68, left: 0, right: 0, paddingTop: 5, paddingBottom: 10, paddingHorizontal: 20, backgroundColor: '#0b0b0d', fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular, color: Colors.textMuted },
   header: { position: 'absolute', top: 18, left: 0, right: 0 },
   titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingHorizontal: 18, height: 70 },
   titles: { flex: 1, height: 70 },
@@ -416,8 +465,8 @@ const styles = StyleSheet.create({
   strip: { height: 60, marginTop: 2 },
   stripCell: { position: 'absolute', top: 0, alignItems: 'center' },
   stripLetter: { fontSize: 11, fontFamily: Fonts.regular, color: Colors.textMuted },
-  stripNum: { width: 32, height: 32, borderRadius: 999, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', marginTop: 3 },
-  stripNumOn: { backgroundColor: Colors.pop },
+  stripNum: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginTop: 3 },
+  stripCircle: { backgroundColor: Colors.pop, borderRadius: 16 },
   stripToday: { borderWidth: 1.5, borderColor: '#ffffff' },
   stripNumText: { fontSize: 15, fontFamily: Fonts.semibold, color: Colors.textPrimary },
   body: { position: 'absolute', left: 0, right: 0, zIndex: 1 },

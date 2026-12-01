@@ -105,6 +105,10 @@ const EditCard: React.FC<Props & { state: EditState }> = ({ state, onDone, onDel
     width: interpolate(p.value, [0, 1], [Math.max(40, from.w), cardW]),
     height: interpolate(p.value, [0, 1], [Math.max(24, from.h), CARD_H]),
     borderRadius: interpolate(p.value, [0, 1], [14, 20]),
+    // the outline of a black card is the card's own border, so it follows the rounded corners (on a square layer inside
+    // the card, the corners were cut off)
+    borderWidth: color === '#000000' ? 1 : 0,
+    borderColor: '#434343',
   }));
   // what is written on the card appears once it has mostly grown (and goes first when it shrinks back)
   const contentStyle = useAnimatedStyle(() => ({ opacity: interpolate(p.value, [0, 0.55, 1], [0, 0, 1]) }));
@@ -129,13 +133,22 @@ const EditCard: React.FC<Props & { state: EditState }> = ({ state, onDone, onDel
     const i = COLOR_ORDER.indexOf(color);
     setColor(COLOR_ORDER[(i + dir + COLOR_ORDER.length) % COLOR_ORDER.length]);
   };
-  const swipeGesture = Gesture.Pan().activeOffsetX([-14, 14]).failOffsetY([-14, 14])
-    .onStart(() => { runOnJS(markSwipe)(); })
-    .onUpdate(e => { swipe.value = e.translationX; })
+  // Swipe sideways to scrub through the colours: one colour for every 48 px the finger travels, so a long swipe goes
+  // through several and a short flick goes to the next. It starts after a small sideways move and is not cancelled by a
+  // slightly diagonal swipe (it used to need a nearly straight line).
+  const stepped = useSharedValue(0);      // how far the finger had gone at the last colour change
+  const swipeGesture = Gesture.Pan().activeOffsetX([-8, 8]).failOffsetY([-48, 48])
+    .onStart(() => { stepped.value = 0; runOnJS(markSwipe)(); })
+    .onUpdate(e => {
+      let dx = e.translationX - stepped.value;
+      while (dx <= -48) { runOnJS(step)(1); stepped.value -= 48; dx += 48; }
+      while (dx >= 48) { runOnJS(step)(-1); stepped.value += 48; dx -= 48; }
+      swipe.value = dx;
+    })
     .onEnd(e => {
       runOnJS(markSwipe)();
-      if (e.translationX < -40) runOnJS(step)(1);
-      else if (e.translationX > 40) runOnJS(step)(-1);
+      // a quick flick that did not travel far enough still goes to the next colour
+      if (stepped.value === 0 && Math.abs(e.velocityX) > 600 && Math.abs(e.translationX) > 16) runOnJS(step)(e.velocityX < 0 ? 1 : -1);
       swipe.value = withTiming(0, { duration: 160, easing: Easing.out(Easing.cubic) });
     });
 
@@ -163,7 +176,7 @@ const EditCard: React.FC<Props & { state: EditState }> = ({ state, onDone, onDel
         {/* The card itself never changes while you pick colours (only the layer inside it does), and none of its
             views may be merged away: both keep phones from drawing a blank card. */}
         <Animated.View collapsable={false} style={[styles.card, cardStyle]} testID="edit-card">
-          <View collapsable={false} pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: color }, color === '#000000' && styles.cardEdge]} testID="edit-card-fill" />
+          <View collapsable={false} pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: color }]} testID="edit-card-fill" />
           <Animated.View collapsable={false} style={[styles.cardBody, contentStyle]}>
             <View collapsable={false} style={styles.cardTop}>
               <View style={styles.timeRow}>
@@ -199,13 +212,15 @@ const EditCard: React.FC<Props & { state: EditState }> = ({ state, onDone, onDel
                 </View>
                 <Text style={[styles.repeatText, { color: fg }]}>Repeat daily</Text>
               </Pressable>
-              <View style={[styles.kindWrap, { borderColor: fg }]} testID="edit-kind">
+              <View style={styles.kindWrap} testID="edit-kind">
                 {(['work', 'break'] as const).map(k => (
                   <Pressable key={k} onPress={notSwiping(() => setKind(k))} hitSlop={4} accessibilityRole="button" accessibilityState={{ selected: kind === k }} testID={`kind-${k}`}
                     style={[styles.kindBtn, kind === k && { backgroundColor: fg }]}>
                     <Text style={[styles.kindText, { color: kind === k ? color : fg }]}>{k === 'work' ? 'Work' : 'Break'}</Text>
                   </Pressable>
                 ))}
+                {/* the outline is drawn LAST, over the buttons, with its own rounded corners: the filled button under it can no longer cut the corners */}
+                <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.kindOutline, { borderColor: fg }]} />
               </View>
             </View>
           </Animated.View>
@@ -238,7 +253,6 @@ const styles = StyleSheet.create({
   hintText: { backgroundColor: Colors.pop, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 12, overflow: 'hidden', fontSize: 12.5, lineHeight: 17, fontFamily: Fonts.bold, textAlign: 'center', color: '#000' },
   hintArrow: { color: Colors.pop, fontSize: 16, lineHeight: 16, marginTop: 2 },
   cardBody: { flex: 1, padding: 14 },
-  cardEdge: { borderWidth: 1, borderColor: '#434343' },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   time: { fontSize: 11, fontFamily: Fonts.semibold, opacity: 0.8 },
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
@@ -248,7 +262,8 @@ const styles = StyleSheet.create({
   name: { fontSize: 22, fontFamily: Fonts.semibold, marginTop: 14, paddingVertical: 4, paddingHorizontal: 0 },
   bottomRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' },
   repeatRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  kindWrap: { flexDirection: 'row', borderWidth: 1.5, borderRadius: 14, overflow: 'hidden' },
+  kindWrap: { flexDirection: 'row', borderRadius: 14, overflow: 'hidden' },
+  kindOutline: { borderWidth: 1.5, borderRadius: 14 },
   kindBtn: { paddingVertical: 4, paddingHorizontal: 11 },
   kindText: { fontSize: 12, fontFamily: Fonts.bold },
   switch: { width: 34, height: 20, borderRadius: 10, borderWidth: 1.5, padding: 2, justifyContent: 'center' },
