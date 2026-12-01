@@ -94,3 +94,16 @@ test('the lines the phone posts by itself (AlertLines.kt) are the same as here',
   // and the same hash numbers the Kotlin test checks
   assert.deepEqual(['a', 'abc|1', 'work@1790000000000|2', '20261201', 'Z'].map(C.hashSeed), [177604, 169733704, 3947792373, 4087317537, 177663]);
 });
+
+test('every alert has a card colour from the palette, and the colours mean what the comment says', () => {
+  const ok = ['black', 'white', 'orange', 'grey'];
+  const cards = [
+    C.workSoonCard('s', 'x', at(9)), C.breakSoonCard('s', 'Break', at(12)), C.leftSessionCard('s', 1, '1 min left'), C.sessionOverCard('s', 25),
+    C.lockInDoneCard('s'), C.morningCard('s', 1, null), C.nightCard('s'), C.progressCard('s', 80, 120)!, C.progressCard('s', 0, 120)!, C.progressCard('s', 130, 120)!, C.stoppedCard('s'),
+  ];
+  for (const c of cards) assert.ok(ok.includes(c.look), `${c.title} -> ${c.look}`);
+  assert.equal(C.workSoonCard('s', 'x', at(9)).look, 'black');
+  assert.equal(C.breakSoonCard('s', 'Break', at(12)).look, 'white');
+  assert.equal(C.leftSessionCard('s', 2, 'x').look, 'orange');
+  assert.equal(C.nightCard('s').look, 'grey');
+});

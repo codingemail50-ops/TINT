@@ -28,6 +28,10 @@ type TintAppBlockerNativeModule = {
   leaveScheduleSession?(): boolean;
   resumeScheduleSession?(): void;
   skipBreak?(): boolean;
+  scheduleAlertCard?(id: string, atMs: number, title: string, body: string, look: string, channelId: string): boolean;
+  postAlertCard?(id: string, title: string, body: string, look: string, channelId: string): void;
+  isAlertCardPending?(id: string): boolean;
+  cancelAlertCards?(idPrefix: string): void;
   scheduleEmergencyUnblock?(): boolean;
   getScheduleFocusStats?(): string;
   getScheduleFocusBlocks?(): string;
@@ -136,6 +140,26 @@ export function getScheduleSession(): string {
 /** "Leave session": the Work block that is on stops blocking until resumeScheduleSession(). Unlimited. */
 export function leaveScheduleSession(): boolean {
   try { return NativeModule?.leaveScheduleSession?.() ?? false; } catch { return false; }
+}
+
+/** Pop-up alerts as cards in the schedule's style (a coloured block, a bold heading, a line under it), scheduled and shown by
+ *  TINT itself. `look` is "black", "white", "orange" or "grey". Each returns null / false when this build cannot (an older
+ *  build, Expo Go, web, iOS), so the caller can fall back to an ordinary notification. */
+export function canScheduleAlertCards(): boolean {
+  return !!NativeModule?.scheduleAlertCard;
+}
+export function scheduleAlertCard(id: string, atMs: number, title: string, body: string, look: string, channelId: string): boolean {
+  try { return NativeModule?.scheduleAlertCard?.(id, atMs, title, body, look, channelId) ?? false; } catch { return false; }
+}
+export function postAlertCard(id: string, title: string, body: string, look: string, channelId: string): boolean {
+  if (!NativeModule?.postAlertCard) return false;
+  try { NativeModule.postAlertCard(id, title, body, look, channelId); return true; } catch { return false; }
+}
+export function isAlertCardPending(id: string): boolean {
+  try { return NativeModule?.isAlertCardPending?.(id) ?? false; } catch { return false; }
+}
+export function cancelAlertCards(idPrefix: string): void {
+  try { NativeModule?.cancelAlertCards?.(idPrefix); } catch {}
 }
 
 /** "Get back to work" during a Break: the rest of that Break becomes a Work block called "Back to work". */

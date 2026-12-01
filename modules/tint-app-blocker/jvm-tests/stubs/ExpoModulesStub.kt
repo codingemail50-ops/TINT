@@ -14,6 +14,8 @@ class ModuleDefinition {
   fun <A, B> Function(name: String, body: (A, B) -> Any?) {}
   fun <A, B, C> Function(name: String, body: (A, B, C) -> Any?) {}
   fun <A, B, C, D> Function(name: String, body: (A, B, C, D) -> Any?) {}
+  fun <A, B, C, D, E> Function(name: String, body: (A, B, C, D, E) -> Any?) {}
+  fun <A, B, C, D, E, F> Function(name: String, body: (A, B, C, D, E, F) -> Any?) {}
 }
 
 abstract class Module {

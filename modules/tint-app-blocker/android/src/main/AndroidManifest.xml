@@ -40,6 +40,10 @@
         <receiver
             android:name="expo.modules.tintappblocker.WatchdogReceiver"
             android:exported="false" />
+        <!-- Shows a saved pop-up alert when its alarm goes off (see AlertCards.kt). Not exported. -->
+        <receiver
+            android:name="expo.modules.tintappblocker.AlertCardReceiver"
+            android:exported="false" />
         <receiver
             android:name="expo.modules.tintappblocker.BootReceiver"
             android:exported="true">

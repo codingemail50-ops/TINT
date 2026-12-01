@@ -3,11 +3,16 @@
 // (what, when, how long) and under it the BODY, one of several lines picked so the same alert always gets the same line.
 // No timers, colours or pictures: only the always-on schedule card has those.
 
+/** The colour of the card: the app's palette. black = work and progress, white = a break, grey = night, orange = something
+ *  to come back to or to celebrate. (The phone's notification code, AlertCards.kt, knows what each looks like.) */
+export type AlertLook = 'black' | 'white' | 'orange' | 'grey';
+
 export interface AlertCard {
   /** Bold: what this is, with the facts ("Deep work starts at 9:00 AM"). */
   title: string;
   /** Under it: the line in TINT's voice. */
   body: string;
+  look: AlertLook;
 }
 
 /** A small stable number from text (so the same alert id always picks the same line). */
@@ -143,17 +148,17 @@ const isGenericBreak = (title: string) => !title.trim() || title.trim().toLowerC
 
 /** 1. Work starts soon. */
 export function workSoonCard(seed: string, title: string, startMs: number): AlertCard {
-  return { title: `${nameOf(title, 'Work')} starts at ${clockText(startMs)}`, body: pickLine(WORK_SOON_LINES, seed) };
+  return { title: `${nameOf(title, 'Work')} starts at ${clockText(startMs)}`, body: pickLine(WORK_SOON_LINES, seed), look: 'black' };
 }
 
 /** 2. A break is about to start. */
 export function breakSoonCard(seed: string, title: string, startMs: number): AlertCard {
-  return { title: `${isGenericBreak(title) ? 'Break' : title.trim()} at ${clockText(startMs)}`, body: pickLine(BREAK_SOON_LINES, seed) };
+  return { title: `${isGenericBreak(title) ? 'Break' : title.trim()} at ${clockText(startMs)}`, body: pickLine(BREAK_SOON_LINES, seed), look: 'white' };
 }
 
 /** 3. Left the session. `stage` 1 = after 2 minutes, 2 = after 10. */
 export function leftSessionCard(seed: string, stage: 1 | 2, leftText: string): AlertCard {
-  return { title: `Out of session · ${leftText}`, body: pickLine(stage === 1 ? LEFT_2MIN_LINES : LEFT_10MIN_LINES, seed) };
+  return { title: `Out of session · ${leftText}`, body: pickLine(stage === 1 ? LEFT_2MIN_LINES : LEFT_10MIN_LINES, seed), look: 'orange' };
 }
 
 /** 4. A focus session ended. `progress` is what today's total is now. */
@@ -165,12 +170,12 @@ export function sessionOverCard(seed: string, durationMins: number, progress?: {
       ? ` Daily goal reached: ${shortMinutes(progress.doneMin)} today.`
       : ` Today: ${shortMinutes(progress.doneMin)} of ${shortMinutes(progress.goalMin)}.`;
   }
-  return { title: 'Focus session over', body: `${pickLine(SESSION_OVER_LINES, seed)} ${facts}` };
+  return { title: 'Focus session over', body: `${pickLine(SESSION_OVER_LINES, seed)} ${facts}`, look: 'black' };
 }
 
 /** 5. The 7 Day Lock In is complete. */
 export function lockInDoneCard(seed: string): AlertCard {
-  return { title: '7 Day Lock In complete', body: pickLine(LOCK_IN_DONE_LINES, seed) };
+  return { title: '7 Day Lock In complete', body: pickLine(LOCK_IN_DONE_LINES, seed), look: 'orange' };
 }
 
 /** 6. Good morning, with a plan for today. `first` is the first Work block of the day. */
@@ -179,30 +184,31 @@ export function morningCard(seed: string, blockCount: number, first: { title: st
   return {
     title: `Good morning · ${blockCount} block${blockCount === 1 ? '' : 's'} today`,
     body: first ? `${line} First: ${nameOf(first.title, 'Work')} at ${clockText(first.startMs)}.` : line,
+    look: 'white',
   };
 }
 
 /** 7. Night: nothing planned for tomorrow yet. */
 export function nightCard(seed: string): AlertCard {
-  return { title: 'Nothing planned for tomorrow', body: pickLine(NIGHT_LINES, seed) };
+  return { title: 'Nothing planned for tomorrow', body: pickLine(NIGHT_LINES, seed), look: 'grey' };
 }
 
 /** 8. Daily progress when partway to the goal; other states keep their own plain words. */
 export function progressCard(seed: string, doneMin: number, goalMin: number): AlertCard | null {
   if (!(goalMin > 0)) return null;
   const done = Math.max(0, doneMin);
-  if (done >= goalMin) return { title: 'Daily goal reached', body: `${shortMinutes(done)} of focus today. Nice work.` };
-  if (done <= 0) return { title: `Today’s goal: ${shortMinutes(goalMin)}`, body: 'Your day is still open. One focus session gets you going.' };
+  if (done >= goalMin) return { title: 'Daily goal reached', body: `${shortMinutes(done)} of focus today. Nice work.`, look: 'black' };
+  if (done <= 0) return { title: `Today’s goal: ${shortMinutes(goalMin)}`, body: 'Your day is still open. One focus session gets you going.', look: 'black' };
   const left = goalMin - done;
   const body = pickLine(PROGRESS_LINES, seed)
     .replaceAll('{done}', shortMinutes(done))
     .replaceAll('{goal}', shortMinutes(goalMin))
     .replaceAll('{left}', shortMinutes(left))
     .replaceAll('{pct}', `${Math.min(99, Math.round((done / goalMin) * 100))}%`);
-  return { title: 'Today’s progress', body };
+  return { title: 'Today’s progress', body, look: 'black' };
 }
 
 /** 9. TINT stopped blocking. */
 export function stoppedCard(seed: string): AlertCard {
-  return { title: 'TINT stopped', body: pickLine(STOPPED_LINES, seed) };
+  return { title: 'TINT stopped', body: pickLine(STOPPED_LINES, seed), look: 'orange' };
 }

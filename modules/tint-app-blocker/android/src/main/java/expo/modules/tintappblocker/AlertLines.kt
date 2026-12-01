@@ -3,6 +3,19 @@ package expo.modules.tintappblocker
 // The lines of the alerts the phone's blocking service posts itself (the app is closed, so it cannot ask the app for words).
 // They are the SAME lines as src/schedule/alertCopy.ts (LEFT_2MIN_LINES, LEFT_10MIN_LINES, STOPPED_LINES); change them in both.
 // No Android classes here, so it is tested on a plain JVM (jvm-tests/AlertLinesJvmTest.kt).
+/** The colours of a pop-up alert card. Same palette as the app: black, white (breaks), orange, dark grey. */
+internal enum class AlertLook(val bg: Int, val fg: Int) {
+  BLACK(0xFF000000.toInt(), 0xFFFFFFFF.toInt()),
+  WHITE(0xFFFFFFFF.toInt(), 0xFF000000.toInt()),
+  ORANGE(0xFFFF6A00.toInt(), 0xFF000000.toInt()),
+  GREY(0xFF292929.toInt(), 0xFFFFFFFF.toInt());
+
+  companion object {
+    /** By name ("black", "orange" ...); anything else is black. */
+    fun of(name: String?): AlertLook = entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: BLACK
+  }
+}
+
 internal object AlertLines {
   val LEFT_2MIN = listOf(
     "Hey, you stepped away. Your session is still running.",

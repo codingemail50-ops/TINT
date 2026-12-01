@@ -18,6 +18,9 @@ fun main() {
   check("same seed, same line", AlertLines.leftSession("k|1", 1, "x").second == AlertLines.leftSession("k|1", 1, "y").second)
   val (st, sb) = AlertLines.stopped("20261201")
   check("stopped", st == "TINT stopped" && AlertLines.STOPPED.contains(sb))
+  check("looks by name", AlertLook.of("orange") == AlertLook.ORANGE && AlertLook.of("WHITE") == AlertLook.WHITE && AlertLook.of("grey") == AlertLook.GREY && AlertLook.of("black") == AlertLook.BLACK)
+  check("an unknown or missing look is black", AlertLook.of("pink") == AlertLook.BLACK && AlertLook.of(null) == AlertLook.BLACK && AlertLook.of("") == AlertLook.BLACK)
+  check("white is for breaks: black text on white; orange has black text", AlertLook.WHITE.fg == 0xFF000000.toInt() && AlertLook.ORANGE.fg == 0xFF000000.toInt() && AlertLook.BLACK.fg == 0xFFFFFFFF.toInt())
   println(if (fails == 0) "ALL PASS ($passes checks)" else "$fails FAILED, $passes passed")
   if (fails > 0) System.exit(1)
 }

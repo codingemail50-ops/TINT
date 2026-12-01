@@ -198,6 +198,31 @@ class TintAppBlockerModule : Module() {
       Unit
     }
 
+    // Pop-up alerts as cards in the schedule's style (see AlertCards.kt): saved on the phone, woken by an alarm, shown by
+    // TINT itself. `look` is "black", "white", "orange" or "grey".
+    Function("scheduleAlertCard") { id: String, atMs: Double, title: String, body: String, look: String, channelId: String ->
+      val context = appContext.reactContext ?: return@Function false
+      AlertCards.schedule(context, id, atMs.toLong(), title, body, look, channelId)
+    }
+
+    Function("postAlertCard") { id: String, title: String, body: String, look: String, channelId: String ->
+      val context = appContext.reactContext ?: return@Function Unit
+      AlertCards.post(context, id, title, body, look, channelId)
+      Unit
+    }
+
+    Function("isAlertCardPending") { id: String ->
+      val context = appContext.reactContext ?: return@Function false
+      AlertCards.isPending(context, id)
+    }
+
+    // Cancels the saved alerts whose id starts with the prefix ("" = all).
+    Function("cancelAlertCards") { idPrefix: String ->
+      val context = appContext.reactContext ?: return@Function Unit
+      AlertCards.cancelPrefix(context, idPrefix)
+      Unit
+    }
+
     Function("stopBlocking") {
       val context = appContext.reactContext ?: return@Function Unit
       val intent = Intent(context, BlockingForegroundService::class.java).apply {

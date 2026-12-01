@@ -13,6 +13,8 @@ class BootReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val action = intent.action
     if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+    // The phone's alarms are gone after a restart or an app update: set TINT's saved alerts again.
+    try { AlertCards.rescheduleAll(context, System.currentTimeMillis()) } catch (e: Exception) { }
     if (!BlockingForegroundService.hasActiveChallenge(context) && !BlockingForegroundService.hasSchedulePlan(context)) return
     // A phone that was switched off is not "TINT was stopped": start counting from now.
     try { ScheduleSessionStore.beat(context, System.currentTimeMillis()) } catch (e: Exception) { }

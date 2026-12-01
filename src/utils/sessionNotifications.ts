@@ -9,9 +9,8 @@
 // src/schedule/alertPlan.ts.
 
 import { Platform } from 'react-native';
-import * as Notifications from 'expo-notifications';
 import { sessionOverText, type Progress } from '../schedule/alertPlan';
-import { CHANNEL_ALERTS, setupAlerts, postAlertNow, ensureAlertPermission } from './alerts';
+import { CHANNEL_ALERTS, setupAlerts, postAlertNow, ensureAlertPermission, scheduleAlertAt, cancelAlert, isAlertScheduled } from './alerts';
 
 const END_ID = 'tint-session-end';
 let endScheduled = false;
@@ -32,15 +31,9 @@ export async function scheduleSessionEndNotification(
   endScheduled = false;
   try {
     await setupAlerts();
-    await Notifications.cancelScheduledNotificationAsync(END_ID).catch(() => {});
+    await cancelAlert(END_ID);
     if (endAtMs <= Date.now() + 1000) return;
-    const text = sessionOverText(durationMins, progress);
-    await Notifications.scheduleNotificationAsync({
-      identifier: END_ID,
-      content: { title: text.title, body: text.body, sound: true, data: { target: 'focus', quiet: false } },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(endAtMs), channelId: CHANNEL_ALERTS },
-    });
-    endScheduled = true;
+    endScheduled = await scheduleAlertAt(END_ID, endAtMs, sessionOverText(durationMins, progress), { channelId: CHANNEL_ALERTS, target: 'focus' });
   } catch {
     // Best-effort: the in-app path below still covers a running app.
   }
@@ -50,7 +43,7 @@ export async function scheduleSessionEndNotification(
 export async function cancelSessionEndNotification(): Promise<void> {
   if (Platform.OS === 'web') return;
   endScheduled = false;
-  try { await Notifications.cancelScheduledNotificationAsync(END_ID); } catch {}
+  await cancelAlert(END_ID);
 }
 
 /** Called when the app notices a session finished while it was backgrounded.
@@ -59,9 +52,9 @@ export async function cancelSessionEndNotification(): Promise<void> {
 export async function notifySessionComplete(durationMins: number, progress?: Progress | null): Promise<void> {
   if (Platform.OS === 'web') return;
   try {
-    const pending = (await Notifications.getAllScheduledNotificationsAsync()).some(n => n.identifier === END_ID);
+    const pending = await isAlertScheduled(END_ID);
     if (pending) {
-      await Notifications.cancelScheduledNotificationAsync(END_ID);
+      await cancelAlert(END_ID);
     } else if (endScheduled) {
       endScheduled = false;
       return; // already shown at the end time

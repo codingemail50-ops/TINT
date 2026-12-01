@@ -1,11 +1,7 @@
 package expo.modules.tintappblocker
 
-import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.os.Build
-import androidx.core.app.NotificationCompat
 
 // "You left your session" reminders: one after 2 minutes, one more after 10, then quiet. They are a banner on the home
 // screen (a high-importance channel; where the person has switched banners off Android shows a normal notification instead).
@@ -34,31 +30,7 @@ internal object LeaveReminders {
   }
 
   private fun post(ctx: Context, title: String, text: String) {
-    val manager = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(CHANNEL_ID) == null) {
-      val channel = NotificationChannel(CHANNEL_ID, "Session reminders", NotificationManager.IMPORTANCE_HIGH)
-      channel.description = "A reminder when you leave a Work block in the middle."
-      channel.setShowBadge(false)
-      manager.createNotificationChannel(channel)
-    }
-    val launchIntent = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
-    val contentIntent = launchIntent?.let {
-      PendingIntent.getActivity(ctx, 3, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    }
-    manager.notify(
-      NOTIFICATION_ID,
-      NotificationCompat.Builder(ctx, CHANNEL_ID)
-        .setContentTitle(title)
-        .setContentText(text)
-        .setSmallIcon(R.drawable.ic_stat_tint)
-        .setColor(0xFFF45F01.toInt())
-        .setPriority(NotificationCompat.PRIORITY_HIGH)
-        .setCategory(NotificationCompat.CATEGORY_REMINDER)
-        .setAutoCancel(true)
-        .setOnlyAlertOnce(true)
-        .setContentIntent(contentIntent)
-        .build()
-    )
+    AlertCards.post(ctx, "tint-leave", title, text, "orange", CHANNEL_ID, NOTIFICATION_ID)
   }
 
   fun cancel(ctx: Context) {

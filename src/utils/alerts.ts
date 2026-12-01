@@ -18,6 +18,7 @@ import {
 } from '../schedule/alertPlan';
 import type { SleepPlan } from '../schedule/sleep';
 import type { BlockKind } from '../schedule/blockingPlan';
+import * as TintAppBlocker from 'tint-app-blocker';
 import type { DateRange, ScheduleBlock } from '../schedule/engine';
 
 export const CHANNEL_ALERTS = 'tint-alerts';
@@ -147,11 +148,17 @@ const contentFor = (text: AlertText, opts: AlertOptions) => ({
   data: { target: opts.target, quiet: opts.quiet === true },
 });
 
+// Where the phone's own notification code is in this build, every alert is a card in the schedule's style (a coloured
+// block, a bold heading, a line under it), scheduled and shown by TINT itself (AlertCards.kt). Anywhere else (Expo Go, an
+// older build) they stay ordinary Android notifications with the same words.
+const useCards = (): boolean => !isWeb && Platform.OS === 'android' && TintAppBlocker.canScheduleAlertCards();
+
 /** Post an alert right now. */
 export async function postAlertNow(text: AlertText, opts: AlertOptions): Promise<void> {
   if (isWeb) return;
   try {
     await setupAlerts();
+    if (useCards() && TintAppBlocker.postAlertCard(`tint-now-${Date.now()}`, text.title, text.body, text.look ?? 'black', opts.channelId)) return;
     await Notifications.scheduleNotificationAsync({
       content: contentFor(text, opts),
       trigger: { channelId: opts.channelId },
@@ -166,6 +173,10 @@ export async function scheduleAlertAt(id: string, atMs: number, text: AlertText,
   if (isWeb || atMs <= Date.now() + 1000) return false;
   try {
     await setupAlerts();
+    if (useCards()) {
+      await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});   // one an older build scheduled the plain way
+      return TintAppBlocker.scheduleAlertCard(id, atMs, text.title, text.body, text.look ?? 'black', opts.channelId);
+    }
     await Notifications.scheduleNotificationAsync({
       identifier: id,
       content: contentFor(text, opts),
@@ -179,11 +190,20 @@ export async function scheduleAlertAt(id: string, atMs: number, text: AlertText,
 
 export async function cancelAlert(id: string): Promise<void> {
   if (isWeb) return;
+  if (useCards()) TintAppBlocker.cancelAlertCards(id);
   try { await Notifications.cancelScheduledNotificationAsync(id); } catch {}
+}
+
+/** Is this alert saved and waiting for its time? */
+export async function isAlertScheduled(id: string): Promise<boolean> {
+  if (isWeb) return false;
+  if (useCards() && TintAppBlocker.isAlertCardPending(id)) return true;
+  try { return (await Notifications.getAllScheduledNotificationsAsync()).some(n => n.identifier === id); } catch { return false; }
 }
 
 export async function cancelAlertsWithPrefix(prefix: string): Promise<void> {
   if (isWeb) return;
+  if (useCards()) TintAppBlocker.cancelAlertCards(prefix);
   try {
     const scheduled = await Notifications.getAllScheduledNotificationsAsync();
     await Promise.all(

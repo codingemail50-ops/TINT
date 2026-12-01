@@ -11,7 +11,7 @@
 import { alertsBetween, DEFAULT_LEADS, occurrencesOverlapping, type AlertKind, type DateRange, type ScheduleBlock } from './engine.ts';
 import type { BlockKind } from './blockingPlan.ts';
 import { DEFAULT_SLEEP, nightOf, type SleepPlan } from './sleep.ts';
-import { breakSoonCard, lockInDoneCard, morningCard, nightCard, progressCard, sessionOverCard, workSoonCard } from './alertCopy.ts';
+import { breakSoonCard, lockInDoneCard, morningCard, nightCard, progressCard, sessionOverCard, workSoonCard, type AlertLook } from './alertCopy.ts';
 
 /** Where tapping an alert takes the person. */
 export type AlertTarget = 'focus' | 'lockin' | 'today' | 'schedule';
@@ -20,6 +20,8 @@ export interface AlertText {
   title: string;
   /** Under the title: the line in TINT's voice. */
   body: string;
+  /** The colour of the card (see alertCopy.ts). */
+  look?: AlertLook;
 }
 
 export interface PlannedAlert extends AlertText {
@@ -46,13 +48,13 @@ export interface Progress {
 /** A focus timer ended: "Focus session over" and one of several lines (see alertCopy.ts). */
 export function sessionOverText(durationMins: number, progress?: Progress | null, seed = String(Date.now())): AlertText {
   const c = sessionOverCard(seed, durationMins, progress);
-  return { title: c.title, body: c.body };
+  return { title: c.title, body: c.body, look: c.look };
 }
 
 /** The 7 Day Lock In ended: nudge them into what comes next. */
 export function lockInOverText(seed = String(Date.now())): AlertText {
   const c = lockInDoneCard(seed);
-  return { title: c.title, body: c.body };
+  return { title: c.title, body: c.body, look: c.look };
 }
 
 /** Work starts: warn this long before. Break starts: warn this long before. */
@@ -75,7 +77,7 @@ export function planScheduleAlerts(
       if (a.kind !== 'pre-start') continue;
       const id = `tint-sched-${a.blockId}-${a.startMs}-${kind}`;
       const card = kind === 'break' ? breakSoonCard(id, a.title, a.startMs) : workSoonCard(id, a.title, a.startMs);
-      out.push({ id, atMs: a.atMs, kind: a.kind, target: 'schedule', title: card.title, body: card.body });
+      out.push({ id, atMs: a.atMs, kind: a.kind, target: 'schedule', title: card.title, body: card.body, look: card.look });
     }
   }
   out.sort((x, y) => x.atMs - y.atMs || (x.id < y.id ? -1 : 1));
@@ -113,7 +115,7 @@ export function planDailyNudges(
     if (today.length > 0 && wakeAt > fromMs && wakeAt <= toMs) {
       const id = `tint-sched-day-${key}-morning`;
       const c = morningCard(id, today.length, { title: today[0].title, startMs: today[0].startMs });
-      out.push({ id, atMs: wakeAt, kind: 'morning', target: 'today', title: c.title, body: c.body });
+      out.push({ id, atMs: wakeAt, kind: 'morning', target: 'today', title: c.title, body: c.body, look: c.look });
     }
     const next = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
     const nextKey = dayKeyOf(next);
@@ -121,7 +123,7 @@ export function planDailyNudges(
     if (workOn(next).length === 0 && bedAt > fromMs && bedAt <= toMs) {
       const id = `tint-sched-day-${key}-night`;
       const c = nightCard(id);
-      out.push({ id, atMs: bedAt, kind: 'night', target: 'schedule', title: c.title, body: c.body });
+      out.push({ id, atMs: bedAt, kind: 'night', target: 'schedule', title: c.title, body: c.body, look: c.look });
     }
   }
   return out.sort((x, y) => x.atMs - y.atMs || (x.id < y.id ? -1 : 1));
@@ -156,11 +158,11 @@ export function planEveningCheckIns(nowMs: number, doneTodayMin: number, goalMin
   if (today > nowMs && doneTodayMin < goalMin) {
     const id = `tint-progress-${dateKey(today)}`;
     const c = progressCard(id, doneTodayMin, goalMin);
-    if (c) out.push({ id, atMs: today, target: 'focus', title: c.title, body: c.body });
+    if (c) out.push({ id, atMs: today, target: 'focus', title: c.title, body: c.body, look: c.look });
   }
   const tomorrow = atLocalHour(nowMs, hour, 1);
   const id2 = `tint-progress-${dateKey(tomorrow)}`;
   const c2 = progressCard(id2, 0, goalMin);
-  if (c2) out.push({ id: id2, atMs: tomorrow, target: 'focus', title: c2.title, body: c2.body });
+  if (c2) out.push({ id: id2, atMs: tomorrow, target: 'focus', title: c2.title, body: c2.body, look: c2.look });
   return out;
 }

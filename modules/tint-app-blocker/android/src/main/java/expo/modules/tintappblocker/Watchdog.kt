@@ -72,34 +72,11 @@ internal object Watchdog {
     }
   }
 
-  /** "Blocking is off" notice, shown only when the service could not be brought back. */
+  /** "TINT stopped" notice, shown only when the service could not be brought back. Tapping it opens TINT. */
   fun showStoppedNotice(context: Context) {
     try {
-      val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        manager.createNotificationChannel(
-          NotificationChannel(ALERT_CHANNEL_ID, "Lock In alerts", NotificationManager.IMPORTANCE_HIGH)
-        )
-      }
       val stopped = AlertLines.stopped(java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date()))
-      val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
-      launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-      val open = PendingIntent.getActivity(
-        context, REQUEST_CODE, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-      )
-      val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        Notification.Builder(context, ALERT_CHANNEL_ID)
-      } else {
-        @Suppress("DEPRECATION")
-        Notification.Builder(context)
-      }
-      builder
-        .setSmallIcon(R.drawable.ic_stat_tint)
-        .setContentTitle(stopped.first)
-        .setContentText(stopped.second)
-        .setContentIntent(open)
-        .setAutoCancel(true)
-      manager.notify(ALERT_ID, builder.build())
+      AlertCards.post(context, "tint-stopped", stopped.first, stopped.second, "orange", ALERT_CHANNEL_ID, ALERT_ID)
     } catch (e: Exception) {
     }
   }

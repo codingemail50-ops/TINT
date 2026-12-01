@@ -12,7 +12,6 @@
 
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Notifications from 'expo-notifications';
 import { supabase } from '../lib/supabase';
 import { packageNamesFor } from '../data/blockableApps';
 import { DAY_NOTIFICATIONS } from '../data/challengeMessages';
@@ -21,7 +20,7 @@ import {
   getChallengeBlockStats, getUsageSummary,
 } from './appBlocking';
 import { ensureNotificationPermission } from './sessionNotifications';
-import { CHANNEL_ALERTS, CHANNEL_LOCKIN } from './alerts';
+import { CHANNEL_ALERTS, CHANNEL_LOCKIN, scheduleAlertAt, cancelAlertsWithPrefix } from './alerts';
 import { lockInOverText } from '../schedule/alertPlan';
 
 export const CHALLENGE_DAYS = 7;
@@ -552,12 +551,7 @@ export async function getWinVariant(count: number): Promise<number> {
 export async function cancelChallengeNotifications(): Promise<void> {
   if (Platform.OS === 'web') return;
   try {
-    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-    await Promise.all(
-      scheduled
-        .filter(n => n.identifier.startsWith(NOTIFICATION_PREFIX))
-        .map(n => Notifications.cancelScheduledNotificationAsync(n.identifier))
-    );
+    await cancelAlertsWithPrefix(NOTIFICATION_PREFIX);
   } catch {}
 }
 
@@ -579,20 +573,13 @@ export async function scheduleChallengeNotifications(local: LocalChallenge): Pro
       const t = at.getTime();
       if (t <= nowPhone || t <= startPhone || t >= endPhone) continue;
       const copy = DAY_NOTIFICATIONS[day][slot];
-      jobs.push(Notifications.scheduleNotificationAsync({
-        identifier: `${NOTIFICATION_PREFIX}${day}-${slot}`,
-        content: { title: copy.title, body: copy.body, sound: false, data: { target: 'lockin', quiet: true } },
-        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL_LOCKIN },
-      }));
+      jobs.push(scheduleAlertAt(`${NOTIFICATION_PREFIX}${day}-${slot}`, t, { title: copy.title, body: copy.body, look: slot === 'am' ? 'white' : 'grey' },
+        { channelId: CHANNEL_LOCKIN, target: 'lockin', quiet: true }));
     }
   }
   if (endPhone > nowPhone) {
-    jobs.push(Notifications.scheduleNotificationAsync({
-      identifier: `${NOTIFICATION_PREFIX}done`,
-      // Loud: the Lock In is over, so ask them what comes next (a focus session or another Lock In).
-      content: { title: lockInOverText().title, body: lockInOverText().body, sound: true, data: { target: 'lockin', quiet: false } },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(endPhone), channelId: CHANNEL_ALERTS },
-    }));
+    // Loud: the Lock In is over, so ask them what comes next (a focus session or another Lock In).
+    jobs.push(scheduleAlertAt(`${NOTIFICATION_PREFIX}done`, endPhone, lockInOverText(), { channelId: CHANNEL_ALERTS, target: 'lockin' }));
   }
   try {
     await Promise.all(jobs);

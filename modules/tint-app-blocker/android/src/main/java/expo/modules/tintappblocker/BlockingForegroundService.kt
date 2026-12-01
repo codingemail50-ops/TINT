@@ -876,119 +876,37 @@ class BlockingForegroundService : Service() {
   // blocked app is no longer in front) or stopBlockingAndSelf() (the session
   // actually ended).
 
+  // Every notification this service shows (a focus timer, a 7 Day Lock In, the schedule) is the same kind of card: the name
+  // on the left, the time left on the right and a row of small squares that go out as time runs down. No buttons: pausing
+  // and ending happen in the app. See buildCardNotification.
   private fun buildNotification(): Notification {
-    if (!challengeMode && !sessionRunning && scheduleOn) return buildScheduleNotification()
-    val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      if (manager.getNotificationChannel(CHANNEL_ID) == null) {
-        val channel = NotificationChannel(
-          CHANNEL_ID, "App blocking", NotificationManager.IMPORTANCE_LOW
-        )
-        channel.description = "Shown while TINT is blocking the apps you chose, during a focus session or a 7 Day Lock In."
-        channel.setShowBadge(false)
-        manager.createNotificationChannel(channel)
-      }
+    val now = System.currentTimeMillis()
+    return buildCardNotification(currentCard(now), now)
+  }
+
+  private fun currentCard(now: Long): ScheduleCard = when {
+    challengeMode -> challengeCard(now)
+    sessionRunning -> timerCard(now)
+    scheduleOn -> scheduleCard(now)
+    else -> timerCard(now)
+  }
+
+  // The focus timer: "Timer", the countdown (it ticks by itself) and squares for how much of the session is left.
+  private fun timerCard(now: Long): ScheduleCard {
+    val total = durationMins * 60_000L
+    if (isPaused) {
+      return ScheduleCard(CardLook.WORK, "Timer · paused", 0L, ScheduleMode.countdownText(pausedRemainingMs),
+        if (total > 0L) (pausedRemainingMs.toFloat() / total.toFloat()).coerceIn(0f, 1f) else -1f)
     }
+    if (endAtMs <= 0L) return ScheduleCard(CardLook.WORK, "Timer", 0L, "Running", -1f)
+    return ScheduleCard(CardLook.WORK, "Timer", endAtMs, "", if (total > 0L) ((endAtMs - now).toFloat() / total.toFloat()).coerceIn(0f, 1f) else -1f)
+  }
 
-    val launchIntent = packageManager.getLaunchIntentForPackage(ownPackageName)
-    val contentIntent = launchIntent?.let {
-      PendingIntent.getActivity(
-        this, 0, it,
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-      )
-    }
-
-    val togglePauseIntent = Intent(this, BlockingForegroundService::class.java).apply {
-      action = ACTION_NOTIF_TOGGLE_PAUSE
-    }
-    val togglePausePendingIntent = PendingIntent.getService(
-      this, 1, togglePauseIntent,
-      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-    )
-
-    val headline = notificationHeadline()
-    val detail = notificationDetail()
-
-    // Custom layout (see notification_focus.xml) instead of the default
-    // template's plain text -- that read as a generic system notice (light
-    // card, plain black text) rather than Tint's own thing.
-    // DecoratedCustomViewStyle keeps the OS chrome (small icon, app name,
-    // timestamp) and lets this content area have its own dark background.
-    // Two versions: a compact one (title + countdown) and an expanded one that
-    // also carries the line explaining what the service is doing.
-    fun buildViews(layoutRes: Int, withBody: Boolean): RemoteViews {
-      val views = RemoteViews(packageName, layoutRes)
-      views.setImageViewBitmap(R.id.notif_flame_icon, logoBitmap ?: flameBitmap)
-      views.setTextViewText(R.id.notif_title, headline)
-      if (withBody) views.setTextViewText(R.id.notif_body, detail)
-      views.setImageViewResource(
-        R.id.notif_toggle,
-        if (isPaused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause
-      )
-      views.setInt(R.id.notif_toggle, "setColorFilter", 0xFFFFFFFF.toInt())
-      views.setOnClickPendingIntent(R.id.notif_toggle, togglePausePendingIntent)
-      // A challenge can't be paused from the notification.
-      if (challengeMode) views.setViewVisibility(R.id.notif_toggle, View.GONE)
-
-      // Chronometer is elapsedRealtime-based (SystemClock.elapsedRealtime()),
-      // not wall-clock epoch millis -- endAtMs is epoch millis (it's compared
-      // against System.currentTimeMillis() elsewhere for the actual block
-      // logic), so it has to be converted to an elapsedRealtime reference
-      // point here or the countdown would show the wrong time entirely.
-      if (challengeMode) {
-        views.setTextViewText(R.id.notif_timer, formatChallengeTimeLeft())
-      } else if (!isPaused && endAtMs > 0L) {
-        val base = SystemClock.elapsedRealtime() + (endAtMs - System.currentTimeMillis())
-        views.setChronometer(R.id.notif_timer, base, null, true)
-        views.setChronometerCountDown(R.id.notif_timer, true)
-      } else if (isPaused) {
-        val totalSec = pausedRemainingMs / 1000
-        // Stop any ticking from a previous update before writing static text.
-        views.setChronometer(R.id.notif_timer, SystemClock.elapsedRealtime(), null, false)
-        views.setTextViewText(R.id.notif_timer, String.format("%02d:%02d", totalSec / 60, totalSec % 60))
-      } else {
-        // Chronometer extends TextView, so this just overwrites its displayed
-        // text with a static label -- safe because setChronometer (and the
-        // start() call it makes internally) is only invoked in the branch
-        // above, never here, so nothing is ticking to overwrite on the next
-        // tick (endAtMs itself isn't adjusted on pause -- a pre-existing,
-        // accepted gap).
-        views.setTextViewText(R.id.notif_timer, "")
-      }
-      return views
-    }
-    val views = buildViews(R.layout.notification_focus, false)
-    val bigViews = buildViews(R.layout.notification_focus_big, true)
-
-    // Told when the user swipes the notification away (see
-    // ACTION_NOTIF_DISMISSED). Only used for a challenge.
-    val dismissedIntent = Intent(this, BlockingForegroundService::class.java).apply {
-      action = ACTION_NOTIF_DISMISSED
-    }
-    val dismissedPendingIntent = PendingIntent.getService(
-      this, 2, dismissedIntent,
-      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-    )
-
-    // Pause/resume lives inside the custom layout (notif_toggle), so no
-    // addAction buttons. Low importance on purpose: it sits quietly in the
-    // tray with no sound, but still shows its icon in the status bar.
-    val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-      .setContentTitle(headline)
-      .setContentText(detail)
-      .setSmallIcon(R.drawable.ic_stat_tint)
-      .setColor(0xFFF45F01.toInt())
-      .setOngoing(true)
-      .setOnlyAlertOnce(true)
-      .setContentIntent(contentIntent)
-      .setPriority(NotificationCompat.PRIORITY_LOW)
-      .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-      .setCustomContentView(views)
-      .setCustomBigContentView(bigViews)
-      .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-    if (challengeMode || scheduleOn) builder.setDeleteIntent(dismissedPendingIntent)
-
-    return builder.build()
+  // The 7 Day Lock In: "6d 23h 59m" (written out, redrawn every minute) and squares for how much of the week is left.
+  private fun challengeCard(now: Long): ScheduleCard {
+    val week = 7 * 86_400_000L
+    val fraction = if (now < startAtMs) -1f else ((endAtMs - now).toFloat() / week.toFloat()).coerceIn(0f, 1f)
+    return ScheduleCard(CardLook.WORK, "7 Day Lock In", 0L, formatChallengeTimeLeft(), fraction)
   }
 
   // ── the schedule's always-on notification ──
@@ -1050,7 +968,7 @@ class BlockingForegroundService : Service() {
     "${c.look.name}|${c.title}|${c.countdownToMs}|${c.staticTime}|${litSegments(c.fraction, COMPACT_SEGMENTS)}|${litSegments(c.fraction, BIG_SEGMENTS)}"
 
   private fun refreshScheduleNotification() {
-    val key = cardKey(scheduleCard(System.currentTimeMillis()))
+    val key = cardKey(currentCard(System.currentTimeMillis()))
     if (key == lastScheduleNotificationKey) return
     lastScheduleNotificationKey = key
     updateNotification()
@@ -1072,7 +990,7 @@ class BlockingForegroundService : Service() {
     return bmp
   }
 
-  private fun buildScheduleNotification(): Notification {
+  private fun buildCardNotification(card: ScheduleCard, now: Long): Notification {
     val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(CHANNEL_ID) == null) {
       val channel = NotificationChannel(CHANNEL_ID, "App blocking", NotificationManager.IMPORTANCE_LOW)
@@ -1084,8 +1002,6 @@ class BlockingForegroundService : Service() {
     val contentIntent = launchIntent?.let {
       PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
-    val now = System.currentTimeMillis()
-    val card = scheduleCard(now)
     lastScheduleNotificationKey = cardKey(card)
     val off = (card.look.fg and 0x00FFFFFF) or 0x4D000000
 
@@ -1116,7 +1032,7 @@ class BlockingForegroundService : Service() {
     val dismissedPendingIntent = PendingIntent.getService(
       this, 2, dismissedIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
-    return NotificationCompat.Builder(this, CHANNEL_ID)
+    val builder = NotificationCompat.Builder(this, CHANNEL_ID)
       .setContentTitle(card.title)
       .setContentText(if (card.countdownToMs > 0L) ScheduleMode.leftText(card.countdownToMs - now) else card.staticTime)
       .setSmallIcon(R.drawable.ic_stat_tint)
@@ -1126,28 +1042,14 @@ class BlockingForegroundService : Service() {
       .setOngoing(true)
       .setOnlyAlertOnce(true)
       .setContentIntent(contentIntent)
-      .setDeleteIntent(dismissedPendingIntent)
       .setPriority(NotificationCompat.PRIORITY_LOW)
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
       .setCustomContentView(buildViews(R.layout.notification_schedule, COMPACT_SEGMENTS, 360, 24))
       .setCustomBigContentView(buildViews(R.layout.notification_schedule_big, BIG_SEGMENTS, 960, 42))
       .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-      .build()
-  }
-
-  // What the notification says is running. Plain words on purpose: this is the
-  // text Google's reviewers and the user see in the tray.
-  private fun notificationHeadline(): String = when {
-    challengeMode && System.currentTimeMillis() < startAtMs -> "7 Day Lock In"
-    challengeMode -> "7 Day Lock In Active"
-    else -> "Focus session active"
-  }
-
-  private fun notificationDetail(): String = when {
-    challengeMode && System.currentTimeMillis() < startAtMs -> "Your selected apps will be blocked once it starts."
-    challengeMode -> "Monitoring your selected apps to protect your focus streak."
-    isPaused -> "Paused. Tap play to resume."
-    else -> "Blocking your selected apps until the timer ends."
+    // Swiped away: a Lock In and the schedule come back (see ACTION_NOTIF_DISMISSED); a plain focus timer's does not.
+    if (challengeMode || scheduleOn) builder.setDeleteIntent(dismissedPendingIntent)
+    return builder.build()
   }
 
   // "6d 23h 59m" while there are days left, "5h 12m" on the last day.
@@ -1249,12 +1151,11 @@ class BlockingForegroundService : Service() {
         }
         // Once a second with a schedule saved: bookkeeping (see scheduleTick) and the schedule's
         // notification ("Work · 42 min left"), redrawn only when its words change.
-        if (scheduleOn && System.currentTimeMillis() - lastScheduleTickMs >= SCHEDULE_NOTIFICATION_TICK_MS) {
+        if (System.currentTimeMillis() - lastScheduleTickMs >= SCHEDULE_NOTIFICATION_TICK_MS) {
           lastScheduleTickMs = System.currentTimeMillis()
-          try { scheduleTick(lastScheduleTickMs) } catch (e: Exception) { }
-          if (!challengeMode && !sessionRunning) {
-            try { refreshScheduleNotification() } catch (e: Exception) { }
-          }
+          if (scheduleOn) { try { scheduleTick(lastScheduleTickMs) } catch (e: Exception) { } }
+          // the card (timer, Lock In or schedule) is redrawn only when its words or squares change
+          try { refreshScheduleNotification() } catch (e: Exception) { }
         }
         // A single bad poll must never kill the whole loop. checkForegroundApp()
         // reads a live UsageEvents cursor, and a burst of foreground-transition
