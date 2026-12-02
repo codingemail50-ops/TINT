@@ -54,7 +54,8 @@ export function parseSession(json: string | null | undefined): ScheduleSession {
   } catch {
     return NO_SESSION;
   }
-  const phase: NowPhase = o.phase === 'work' || o.phase === 'break' || o.phase === 'free' ? o.phase : 'off';
+  // sleep (apps blocked at night) has no Now bar or screen: to the app it is free time
+  const phase: NowPhase = o.phase === 'work' || o.phase === 'break' || o.phase === 'free' ? o.phase : o.phase === 'sleep' ? 'free' : 'off';
   const hasNext = typeof o.nextStartMs === 'number' && Number.isFinite(o.nextStartMs);
   return {
     ...NO_SESSION,

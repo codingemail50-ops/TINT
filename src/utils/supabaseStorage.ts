@@ -3,7 +3,6 @@ import { supabase } from '../lib/supabase';
 import { AppState, UserProfile, computeLifetimeConsistency } from './storage';
 import { FocusLogEntry, computeFocusStats, loadFocusLog, saveFocusLog, saveBestFlameMins, bestSingleDayMinutes } from './focusLog';
 import { withLockInCredit, splitRestoredLog } from './lockInCredit';
-import { saveDistractionLog } from './distractionLog';
 
 // ── Types for the user_data row ──────────────────────────────────────────────
 interface UserDataRow {
@@ -236,12 +235,10 @@ export async function loadUserOutcome(userId: string, resetLocalLogs = false, at
     if (resetLocalLogs) {
       // This account's own synced history replaces whatever's local —
       // never merged/appended, since a previous account's leftover entries
-      // must not survive into this login. No remote copy of the
-      // distraction log exists (it's on-device only), so it just resets.
+      // must not survive into this login.
       // The 7 Day Lock In credit inside it is kept apart (see lockInCredit.ts).
       const restoredLog = await splitRestoredLog(Array.isArray(row.focus_log) ? row.focus_log : []);
       await saveFocusLog(restoredLog);
-      await saveDistractionLog([]);
       // Re-derived from the account's own restored history rather than
       // zeroed -- zeroing would undo the home flame's carry-over floor the
       // moment someone logs into an existing account on a new/cleared

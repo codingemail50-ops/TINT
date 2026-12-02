@@ -8,7 +8,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import { StorageService } from './storage';
 import { saveFocusLog, saveBestFlameMins } from './focusLog';
-import { saveDistractionLog } from './distractionLog';
 import { clearActiveSession } from './activeFocusSession';
 import { stopAppBlocking } from './appBlocking';
 import { clearLocalChallenge, cancelChallengeNotifications } from './challenge';
@@ -17,6 +16,7 @@ import { BLOCKED_APPS_STORAGE_KEY } from '../data/blockableApps';
 import { clearPermissionConsent } from './permissionConsent';
 import { clearLockInCredit } from './lockInCredit';
 import { clearStopwatch } from './stopwatch';
+import { clearWatch } from './generalStopwatch';
 import { cancelSessionEndNotification } from './sessionNotifications';
 import { tintAlert } from './dialog';
 import { discardSchedule } from '../schedule/store';
@@ -46,6 +46,8 @@ export async function clearLeftoversOnLogout(): Promise<void> {
     clearPermissionConsent(),
     clearLockInCredit(),
     clearStopwatch(),
+    clearWatch(),
+    AsyncStorage.removeItem('tint_distraction_log').catch(() => {}),   // the old distraction log (no longer kept)
     cancelSessionEndNotification(),
   ]).catch(() => {});
 }
@@ -56,7 +58,6 @@ export async function wipeThisDevice(): Promise<void> {
   await Promise.all([
     StorageService.clearAllUserData(),
     saveFocusLog([]),
-    saveDistractionLog([]),
     saveBestFlameMins(0),
     clearActiveSession(),
     clearLocalChallenge(),

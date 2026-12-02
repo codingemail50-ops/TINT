@@ -240,14 +240,6 @@ export const MOTIVATIONAL_QUOTES = [
   { text: "One day or day one. You decide.", author: "Unknown" },
 ];
 
-export const REALITY_CHECK_MESSAGES = [
-  { threshold: 30, message: "Only 30% consistency. At this rate you'll walk into the exam underprepared. That feeling? Avoidable." },
-  { threshold: 50, message: "50% isn't enough. Your competition is at their desks right now. Every skipped day widens the gap." },
-  { threshold: 70, message: "70% — so close. Top rankers are at 90%+. A couple more hours a day separates you from them." },
-  { threshold: 85, message: "85% — you're in striking distance. Don't let up. The final stretch is where legends are made." },
-  { threshold: 95, message: "95% consistency. You're already winning. Stay the course." },
-];
-
 // PixelIconName keys (see src/components/pixelIcons.ts) used as user avatars
 // — full-color pixel-art icons, the one deliberate break from the app's
 // greyscale/orange theme.

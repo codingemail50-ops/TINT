@@ -1,6 +1,6 @@
 # TINT: what you need to know (short version)
 
-Updated 2 Dec 2026. Plain words. Ask for details only when you want them.
+Updated 2 Dec 2026 (night). Plain words. Ask for details only when you want them.
 
 ## Done
 - Sign-in loop fixed. Profile can no longer be wiped.
@@ -68,6 +68,14 @@ Updated 2 Dec 2026. Plain words. Ask for details only when you want them.
 - Tutorial text moved (2 Dec, friends' test): each step's words are now in a small bubble right next to its animation (with Next and Skip inside), not in a card at the bottom under the thumb. It goes away as soon as you do the step. Checked in a browser, NOT built yet.
 - Light mode, Focus tab (2 Dec, from your photo): the 7 Day Lock In button's heading was invisible (dark on dark) and the running timer's shape was near-white on near-white. Fixed: in light mode they are dark grey with light text. The setup dial stays the same dark grey as in dark mode, with light text. Dark mode unchanged. Checked in a browser, NOT on a phone, NOT built yet.
 - Declutter round 1 (2 Dec, built in code, NOT pushed, NOT built, NOT seen on a phone): Home = no line under the header, bigger title and avatar, lighter exam card (nearest exam only), "Focused with TINT" total block instead of Focused / Distracted. Schedule = Mon..Sun names, "Today" tag, title below the status bar, sleep switch "Block apps while I sleep" (on by default, never counts as focus), Undo when sleep is turned off, colours on their own page. Rank = Friends / Everyone, one Today / This week / All-time bar, exam chip (2+ exams, starts on your exam, falls back to everyone under 10 people), one "Add a friend" block (open with no friends, below the list with friends). Plan for the rest: docs/FEATURES.md.
+- Declutter round 2 (2 Dec, in code, NOT pushed, NOT built, NOT seen on a phone): four tabs now = Today, Settings, Accessories, Rank; Profile opens from the avatar.
+  - Settings: orange Blocked apps (own screen), black Allow blocking (Usage access, Display over other apps, Keep TINT running), grey Show the tutorial, white Backup and sync, Appearance, Privacy policy. The schedule's ⋯ card now only has Sleep (with the "Block apps while I sleep" switch) and Colours.
+  - Accessories: Stopwatch and Timer squares, the 7 Day Lock In block, then the old Progress screen (summary, bars, days you focused, all your exam countdowns). The Timer is the old timer (dial, Start); its apps and permissions moved to Settings.
+  - Stopwatch: simple Android style (Start / Stop / Reset / Lap), keeps counting in the background. It counts no focus time.
+  - Profile: big avatar and name, goal, exam, light/dark, log out, privacy, delete. No streak numbers, no tasks, no friends.
+  - Streak is not shown anywhere any more; the flame uses "days in a row with 30+ minutes of focus".
+  - Removed completely: the Distracted tracking, the category donut, the task list in the recap, the old self-reported permission toggles, 4 unused files.
+  - Not done: real Android home-screen widgets (the cards are inside Accessories for now), naming a stopwatch result, a Notifications row in Settings, the old hidden task code (it still feeds the leaderboard's streak column), the daily motivation card is still there.
 - Debug report (1 Dec): docs/DEBUG-REPORT.md. 10 problems found and fixed, 8 left for your decision or a phone test.
 - Decision (1 Dec): no iPhone / web app for blocking (iPhone does not let a website block apps). Android first; App Store app later once there is a brand and funding. The laptop version and the Chrome/Edge extension stay as lower priority.
 - Next (owner's list): go page by page: finish one page, declutter, next page.

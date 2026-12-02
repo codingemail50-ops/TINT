@@ -9,7 +9,6 @@
 // (Play policy risk for the former, UX mismatch for the latter two).
 
 import { Platform } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as TintAppBlocker from 'tint-app-blocker';
 
@@ -18,7 +17,6 @@ import * as TintAppBlocker from 'tint-app-blocker';
 // app's toggle instead of a generic settings list.
 const ANDROID_PACKAGE_NAME = 'com.tint.focus';
 
-const GRANTED_KEY = 'tint_permission_self_reported';
 
 export type BlockingPermission = 'usageAccess' | 'overlay';
 
@@ -74,24 +72,6 @@ export async function openPermissionSettings(permission: BlockingPermission): Pr
       });
       break;
   }
-}
-
-// Self-reported fallback — only meaningful where the native module isn't
-// linked (web preview, Expo Go, iOS). On a real Android build, checkPermission()
-// below reports the OS's actual answer instead and this is never consulted.
-export async function getSelfReportedGrants(): Promise<Record<BlockingPermission, boolean>> {
-  try {
-    const raw = await AsyncStorage.getItem(GRANTED_KEY);
-    return raw ? JSON.parse(raw) : { usageAccess: false, overlay: false };
-  } catch {
-    return { usageAccess: false, overlay: false };
-  }
-}
-
-export async function setSelfReportedGrant(permission: BlockingPermission, granted: boolean): Promise<void> {
-  const current = await getSelfReportedGrants();
-  current[permission] = granted;
-  await AsyncStorage.setItem(GRANTED_KEY, JSON.stringify(current));
 }
 
 export function isNativeBlockingAvailable(): boolean {

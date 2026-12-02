@@ -15,7 +15,6 @@ export const leaveScheduleSession = (): boolean => isNativeBlockingAvailable() &
 export const skipBreakNow = (): boolean => isNativeBlockingAvailable() && TintAppBlocker.skipBreak();
 export const resumeScheduleSession = (): void => { if (isNativeBlockingAvailable()) TintAppBlocker.resumeScheduleSession(); };
 export const scheduleEmergencyUnblock = (): boolean => isNativeBlockingAvailable() && TintAppBlocker.scheduleEmergencyUnblock();
-export const getScheduleFocusStats = (): Record<string, number> => (isNativeBlockingAvailable() ? TintAppBlocker.getScheduleFocusStats() : {});
 
 /**
  * The live schedule state. Re-read every few seconds and each time the app comes to the front; `refresh()` reads

@@ -32,7 +32,6 @@ import { SettingsScreen } from '../screens/SettingsScreen';
 import { StopwatchScreen } from '../components/StopwatchScreen';
 import { loadDevOffset, subscribeDevClock } from '../utils/devClock';
 import { saveFocusLog, loadFocusLog, saveBestFlameMins } from '../utils/focusLog';
-import { saveDistractionLog } from '../utils/distractionLog';
 import { clearActiveSession, loadActiveSession } from '../utils/activeFocusSession';
 import { stopAppBlocking, syncExamCountdowns, missingBlockingPermissions } from '../utils/appBlocking';
 import { examCountdownItems } from '../data/examDates';
@@ -695,7 +694,6 @@ const AppNavigatorInner: React.FC = () => {
     await Promise.all([
       StorageService.clearAllUserData(),
       saveFocusLog([]),
-      saveDistractionLog([]),
       saveBestFlameMins(0),
       clearActiveSession(),
       clearLocalChallenge(),
@@ -765,7 +763,6 @@ const AppNavigatorInner: React.FC = () => {
     // moment the app opens, logging time the new account never spent focusing.
     void clearActiveSession();
     void saveFocusLog([]);
-    void saveDistractionLog([]);
     void saveBestFlameMins(0);
 
     StorageService.saveUser(user)

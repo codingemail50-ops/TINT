@@ -188,18 +188,6 @@ export function computeFocusStats(log: FocusLogEntry[]): { today: number; week: 
 
 const DAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
-export function getLast7DaysFocus(log: FocusLogEntry[]): { day: string; mins: number; date: string }[] {
-  const result: { day: string; mins: number; date: string }[] = [];
-  for (let i = 6; i >= 0; i--) {
-    const d = devNow();
-    d.setDate(d.getDate() - i);
-    const dateStr = d.toDateString();
-    const mins = log.filter(e => e.date === dateStr).reduce((s, e) => s + e.mins, 0);
-    result.push({ day: DAY_LABELS[d.getDay()], mins, date: dateStr });
-  }
-  return result;
-}
-
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MS_PER_DAY = 86400000;
 
@@ -220,7 +208,7 @@ export function getFocusHeatmap(log: FocusLogEntry[], days = 70): { date: string
 
 export type FocusTimeframe = 'day' | 'week' | 'allTime';
 
-export interface FocusBucket { label: string; mins: number; distractedMins: number; dateLabel: string }
+export interface FocusBucket { label: string; mins: number; dateLabel: string }
 
 export interface FocusSummary {
   buckets: FocusBucket[];
@@ -229,12 +217,6 @@ export interface FocusSummary {
   sessionCount: number;
   avgMinsPerDay: number;
   avgSessionsPerDay: number;
-}
-
-function sumMins(log: { date: string; mins: number }[], dateStr: string): number {
-  let sum = 0;
-  for (const e of log) if (e.date === dateStr) sum += e.mins;
-  return sum;
 }
 
 function shortDate(d: Date): string {
@@ -251,19 +233,15 @@ function formatHourLabel(h: number): string {
 // one consistent "Duration / Sessions / Avg per day" summary no matter
 // which tab is selected — averages are per calendar day elapsed in the
 // period, not per active day, matching how the reference design reads.
-// distractionLog is optional so callers that don't care about the
-// focus-vs-distracted chart (or don't have the data loaded yet) can omit it.
 export function getFocusSummary(
   log: FocusLogEntry[],
-  timeframe: FocusTimeframe,
-  distractionLog: { date: string; mins: number; timestamp?: string }[] = []
+  timeframe: FocusTimeframe
 ): FocusSummary {
   const now = devNow();
 
   if (timeframe === 'day') {
     const todayStr = now.toDateString();
     const hourMins = new Array(24).fill(0);
-    const hourDistracted = new Array(24).fill(0);
     let totalMins = 0, sessionCount = 0;
 
     for (const e of log) {
@@ -274,18 +252,12 @@ export function getFocusSummary(
         if (h >= 0 && h < 24) hourMins[h] += e.mins;
       }
     }
-    for (const e of distractionLog) {
-      if (e.date !== todayStr || !e.timestamp) continue;
-      const h = new Date(e.timestamp).getHours();
-      if (h >= 0 && h < 24) hourDistracted[h] += e.mins;
-    }
 
     const buckets: FocusBucket[] = [];
     for (let h = 0; h < 24; h++) {
       buckets.push({
         label: formatHourLabel(h),
         mins: hourMins[h],
-        distractedMins: hourDistracted[h],
         dateLabel: `${formatHourLabel(h)} Today`,
       });
     }
@@ -302,7 +274,7 @@ export function getFocusSummary(
       const entries = log.filter(e => e.date === dateStr);
       const mins = entries.reduce((s, e) => s + e.mins, 0);
       totalMins += mins; sessionCount += entries.length;
-      buckets.push({ label: DAY_LABELS[d.getDay()], mins, distractedMins: sumMins(distractionLog, dateStr), dateLabel: shortDate(d) });
+      buckets.push({ label: DAY_LABELS[d.getDay()], mins, dateLabel: shortDate(d) });
     }
     return { buckets, periodLabel: 'This Week', totalMins, sessionCount, avgMinsPerDay: totalMins / 7, avgSessionsPerDay: sessionCount / 7 };
   }

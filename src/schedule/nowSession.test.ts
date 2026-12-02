@@ -6,6 +6,7 @@ import { parseSession, NO_SESSION, countdownText, leftText, progress, emergencyL
 test('parse: damaged or empty snapshots give "no schedule"', () => {
   for (const bad of ['', null, undefined, 'nope', '[1]', '5', '{"on":false,"phase":"off"}']) assert.deepEqual(parseSession(bad as string), NO_SESSION);
   assert.equal(parseSession('{"on":true,"phase":"weird"}').phase, 'off');
+  assert.equal(parseSession('{"on":true,"phase":"sleep"}').phase, 'free');   // sleep blocking has no Now bar
 });
 
 test('parse: a Work block', () => {

@@ -14,7 +14,6 @@ import { useLockInCreditMins } from '../hooks/useLockInCreditMins';
 import { progressAfterSession, currentProgress } from '../utils/dailyProgress';
 import { syncProgressAlerts } from '../utils/alerts';
 import { FocusLogEntry, loadFocusLog, computeFocusStats, subscribeFocusLog, upsertFocusLogEntry } from '../utils/focusLog';
-import { loadDistractionLog, saveDistractionLog } from '../utils/distractionLog';
 import { saveActiveSession, loadActiveSession, clearActiveSession } from '../utils/activeFocusSession';
 import { useFocusSessionStatus } from '../context/FocusSessionContext';
 import { now as devNow } from '../utils/devClock';
@@ -160,11 +159,6 @@ export const FocusScreen: React.FC<Props> = ({
   const sendToLeaderboardRef = useRef(sendToLeaderboard);
   sendToLeaderboardRef.current = sendToLeaderboard;
   const wasPausedBeforeConfirm = useRef(false);
-  // Time the app spent backgrounded while a session was actively running —
-  // the one "distracted" signal we can measure honestly without a native
-  // module (see distractionLog.ts).
-  const distractedSecondsRef = useRef(0);
-  const backgroundedAtRef = useRef<number | null>(null);
   // Identifies the log entry belonging to THIS run of the timer — set once
   // whenever a session actually begins (fresh start, external-task
   // auto-start, or resuming one found in storage after the app was killed)
@@ -240,14 +234,6 @@ export const FocusScreen: React.FC<Props> = ({
       await notifySessionComplete(completedDurationMins, progress);
       if (progress) await syncProgressAlerts(progress.doneMin, progress.goalMin);
     })();
-
-    const distractedMins = distractedSecondsRef.current / 60;
-    distractedSecondsRef.current = 0;
-    backgroundedAtRef.current = null;
-    if (distractedMins > 0) {
-      const distractionLog = await loadDistractionLog();
-      await saveDistractionLog([...distractionLog, { date: devNow().toDateString(), mins: distractedMins, timestamp: devNow().toISOString() }]);
-    }
 
     await taskComplete();
 
@@ -387,10 +373,6 @@ export const FocusScreen: React.FC<Props> = ({
   useEffect(() => {
     const onChange = (state: AppStateStatus) => {
       if (state === 'active') {
-        if (backgroundedAtRef.current !== null) {
-          distractedSecondsRef.current += (Date.now() - backgroundedAtRef.current) / 1000;
-          backgroundedAtRef.current = null;
-        }
         if (endTimeRef.current > 0 && !paused) tick();
         // Coming back from Android's Settings (e.g. after allowing Usage access): redraw the "allow access" note.
         if (phaseRef.current === 'setup') bumpAccess(n => n + 1);
@@ -423,8 +405,6 @@ export const FocusScreen: React.FC<Props> = ({
             startAppBlocking(packageNamesFor(blockedIds), plannedEnd, saved.title, saved.durationMins);
           })();
         }
-      } else if (phaseRef.current === 'active' && !pausedRef.current && backgroundedAtRef.current === null) {
-        backgroundedAtRef.current = Date.now();
       }
     };
     const sub = RNAppState.addEventListener('change', onChange);
@@ -466,11 +446,6 @@ export const FocusScreen: React.FC<Props> = ({
     void cancelSessionEndNotification();
 
     if (mode === 'early') {
-      const distractedMins = distractedSecondsRef.current / 60;
-      if (distractedMins > 0) {
-        const distractionLog = await loadDistractionLog();
-        await saveDistractionLog([...distractionLog, { date: devNow().toDateString(), mins: distractedMins, timestamp: devNow().toISOString() }]);
-      }
       if (elapsedSeconds > 0) {
         // Upsert, same as finishSession — replaces this session's own
         // periodic checkpoint (see tick()) with the final true value.
@@ -481,9 +456,6 @@ export const FocusScreen: React.FC<Props> = ({
         sendToLeaderboardRef.current(updatedLog);
       }
     }
-    distractedSecondsRef.current = 0;
-    backgroundedAtRef.current = null;
-
     if (externalTask) {
       onExternalExit?.(elapsedSeconds, mode === 'afterDone');
       return;
@@ -525,8 +497,6 @@ export const FocusScreen: React.FC<Props> = ({
       const startedAtMs = Date.now();
       sessionIdRef.current = String(startedAtMs);
       endTimeRef.current = startedAtMs + duration * 60 * 1000;
-      distractedSecondsRef.current = 0;
-      backgroundedAtRef.current = null;
       setTimeLeft(duration * 60);
       setPaused(false);
       setPhase('active');

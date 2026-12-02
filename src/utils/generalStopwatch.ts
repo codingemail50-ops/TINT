@@ -25,6 +25,8 @@ export async function saveWatch(d: StopwatchData): Promise<void> {
   try { await AsyncStorage.setItem(KEY, JSON.stringify(d)); } catch { /* the stopwatch just starts again */ }
 }
 
+export async function clearWatch(): Promise<void> { try { await AsyncStorage.removeItem(KEY); } catch { /* nothing to clear */ } }
+
 export const swStart = (d: StopwatchData, now: number): StopwatchData => ({ ...d, ...startStopwatch(d, now) });
 export const swStop = (d: StopwatchData, now: number): StopwatchData => ({ ...d, ...pauseStopwatch(d, now) });
 export const swReset = (): StopwatchData => EMPTY_DATA;

@@ -11,7 +11,6 @@ import { PixelIcon } from '../components/PixelIcon';
 import { AVATARS, EXAM_TYPES, PICKABLE_EXAM_TYPES, ExamType, CustomExam, ClassTwelveStream, CLASS_TWELVE_STREAMS } from '../data/examPresets';
 import { AppState, StorageService } from '../utils/storage';
 import { saveFocusLog, saveBestFlameMins } from '../utils/focusLog';
-import { saveDistractionLog } from '../utils/distractionLog';
 import { clearActiveSession } from '../utils/activeFocusSession';
 import { confirmDeleteAccount, openPrivacyPolicy, clearLeftoversOnLogout } from '../utils/accountDeletion';
 import { flushScheduleSync } from '../schedule/store';
@@ -120,7 +119,6 @@ export const ProfileScreen: React.FC<Props> = ({ appState, onStateChange, onBack
     await Promise.all([
       StorageService.clearAllUserData(),
       saveFocusLog([]),
-      saveDistractionLog([]),
       saveBestFlameMins(0),
       clearActiveSession(),
       clearLeftoversOnLogout(),
