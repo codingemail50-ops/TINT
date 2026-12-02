@@ -7,7 +7,7 @@
 - [ ] [Both] Confirm: every Work block blocks the same apps as a focus session (your picked list); a Break unblocks everything
 - [x] [Claude] Blocking from blocks: Work blocks the picked apps, Break unblocks all, black/white notification with time left, heads-ups 10 / 5 min before, survives restart, no new permissions (built 1 Dec, needs a build + phone test)
 - [ ] [Claude] Block reminders: your timings (10 min before start, 5 before end) and break wording ("Break in 5 minutes")
-- [ ] [Claude] "Did you do it?" at the end of a block, streak counted from blocks
+- [ ] [Claude] Streak counted from blocks ("Did you do it?" dropped 2 Dec: Work blocks count while they run)
 - [ ] [You] Send me the list of features to remove (declutter)
 - [ ] [Claude] Remove those features and the old task code, set the tabs
 - [ ] [You] Test round 2 on your phone (blocking starts and stops on time, reminders arrive)
@@ -21,7 +21,7 @@
 - [ ] [You] Check in Play Console if the app is already in production. If not, Google may need a closed test with 12 testers for 14 days first: start that clock now
 - [ ] [You] Choose a website host (Netlify, Cloudflare Pages or Vercel, all free) and a web address
 - [x] [Claude] Now screen: bar + timer, emergency unblock (2 a day), leave / resume with a reminder, blocked minutes counted (built 1 Dec)
-- [ ] [Claude] Connect blocked minutes to the leaderboard and the streak, "Did you do it?" prompt
+- [x] [Claude] Work block minutes go to the leaderboard while the block runs (2 Dec). Streak from blocks still to do
 - [ ] [You] Send the notification design, then [Claude] build it in
 - [ ] [You] Leave a phone alone 3 days with a daily schedule, never opening TINT, to prove blocking keeps going
 - [ ] [Claude] Website / laptop version (lower priority): schedule on wide screens, put it online. No iPhone web app: iPhone cannot block from a website

@@ -100,9 +100,33 @@ export async function loadFocusLog(): Promise<FocusLogEntry[]> {
   } catch { return []; }
 }
 
-export async function saveFocusLog(log: FocusLogEntry[]): Promise<void> {
+// Every change to the log goes through this one queue. Each change reads the log, changes it and writes it back; two of
+// them at once (a running timer's checkpoint and the Work block import every two minutes) used to be able to overwrite
+// each other, losing the last minutes of a session.
+let queue: Promise<unknown> = Promise.resolve();
+function locked<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queue.then(fn, fn);
+  queue = run.catch(() => {});
+  return run;
+}
+
+async function writeLog(log: FocusLogEntry[]): Promise<void> {
   await AsyncStorage.setItem(FOCUS_LOG_KEY, JSON.stringify(log));
   notify();
+}
+
+export function saveFocusLog(log: FocusLogEntry[]): Promise<void> {
+  return locked(() => writeLog(log));
+}
+
+/** Reads the log, lets `change` return a new one (or null for "no change") and saves it, with no other change in between. */
+export function updateFocusLog(change: (log: FocusLogEntry[]) => FocusLogEntry[] | null): Promise<boolean> {
+  return locked(async () => {
+    const next = change(await loadFocusLog());
+    if (!next) return false;
+    await writeLog(next);
+    return true;
+  });
 }
 
 // Writes this session's progress so far, replacing its own previous entry
@@ -120,17 +144,19 @@ export async function saveFocusLog(log: FocusLogEntry[]): Promise<void> {
 // finishes first — if that stale write then resolves, it must not clobber
 // the larger value already saved. Skipping any write that wouldn't increase
 // the stored mins makes the result correct regardless of resolution order.
-export async function upsertFocusLogEntry(
+export function upsertFocusLogEntry(
   sessionId: string,
   entry: { date: string; mins: number; timestamp: string }
 ): Promise<FocusLogEntry[]> {
-  const log = await loadFocusLog();
-  const index = log.findIndex(e => e.sessionId === sessionId);
-  if (index >= 0 && log[index].mins >= entry.mins) return log;
-  const withId: FocusLogEntry = { ...entry, sessionId };
-  const updated = index >= 0 ? log.map((e, i) => (i === index ? withId : e)) : [...log, withId];
-  await saveFocusLog(updated);
-  return updated;
+  return locked(async () => {
+    const log = await loadFocusLog();
+    const index = log.findIndex(e => e.sessionId === sessionId);
+    if (index >= 0 && log[index].mins >= entry.mins) return log;
+    const withId: FocusLogEntry = { ...entry, sessionId };
+    const updated = index >= 0 ? log.map((e, i) => (i === index ? withId : e)) : [...log, withId];
+    await writeLog(updated);
+    return updated;
+  });
 }
 
 // Rolling 7-day window (today plus the 6 days before it), matching

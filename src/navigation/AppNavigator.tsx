@@ -26,7 +26,7 @@ import { supabase } from '../lib/supabase';
 import { FocusSessionProvider, useFocusSessionStatus } from '../context/FocusSessionContext';
 import { FocusMiniPlayer } from '../components/FocusMiniPlayer';
 import { ScheduleNowBar } from '../components/schedule/ScheduleNow';
-import { importScheduleFocus, subscribeScheduleAnswers } from '../utils/scheduleFocus';
+import { importScheduleFocus } from '../utils/scheduleFocus';
 import { loadDevOffset, subscribeDevClock } from '../utils/devClock';
 import { saveFocusLog, loadFocusLog, saveBestFlameMins } from '../utils/focusLog';
 import { saveDistractionLog } from '../utils/distractionLog';
@@ -551,7 +551,7 @@ const AppNavigatorInner: React.FC = () => {
   useEffect(() => {
     if (!signedIn) return;
     const run = async () => {
-      // Time the schedule really blocked counts as focus time too (one session per Work block).
+      // Time in a Work block counts as focus time too, while the block runs (one session per block, raised every check).
       const scheduleGrew = await importScheduleFocus().catch(() => false);
       const grew = (await updateLockInCredit().catch(() => false)) || scheduleGrew;
       if (!regularAccount) {
@@ -572,9 +572,7 @@ const AppNavigatorInner: React.FC = () => {
     void run();
     const timer = setInterval(() => void run(), 120_000);
     const sub = RNAppState.addEventListener('change', s => { if (s === 'active') void run(); });
-    // "Yes, I did it" on a Work block: its hours go to the leaderboard now, not at the next check
-    const off = subscribeScheduleAnswers(() => void run());
-    return () => { clearInterval(timer); sub.remove(); off(); };
+    return () => { clearInterval(timer); sub.remove(); };
   }, [signedIn, regularAccount, screen]);
 
   // Best-effort, quiet save of onboarding progress so far — called after

@@ -541,6 +541,12 @@ class BlockingForegroundService : Service() {
     return state.phase == SchedulePhase.WORK && plan.apps.isNotEmpty() && state.key != schedLeftKey && !emergencyOn
   }
 
+  /** True while the person is in a Work block: not left, no 5 minute unblock running. Apps and permissions do not matter. */
+  private fun scheduleInSession(now: Long, st: ScheduleState): Boolean {
+    val emergencyOn = now < schedEmergencyUntilMs && st.key == schedEmergencyKey
+    return st.phase == SchedulePhase.WORK && st.key != schedLeftKey && !emergencyOn
+  }
+
   /** The apps the schedule blocks right now: the chosen apps while it is really blocking, none otherwise. */
   private fun scheduleBlockedNow(now: Long): Set<String> {
     val plan = schedulePlan ?: return emptySet()
@@ -573,8 +579,10 @@ class BlockingForegroundService : Service() {
       schedEmergencyUntilMs = 0L
       cancelLeaveNotice()
     }
-    // Time only counts while blocking can really happen: without Usage access and "display over other apps" nothing is covered.
-    val blocking = scheduleIsBlocking(now, st) && blockingPermitted(this)
+    // Focus time counts while the person is in a Work block (owner's call, 2 Dec): it runs alongside the block, with no
+    // "did you do it?" and whether or not apps were picked or permissions given. Not counted after leaving the session,
+    // during a 5 minute unblock, or while a focus timer runs and is not paused (that timer counts the same minutes).
+    val blocking = scheduleInSession(now, st) && !(sessionRunning && !isPaused)
     // Time counts towards the block it was earned in: save what is pending before the block changes.
     if (blocking && focusPendingKey != st.key) { flushFocus(now); focusPendingKey = st.key }
     if (blocking) { focusPendingEndMs = st.untilMs; focusPendingTitle = st.title }

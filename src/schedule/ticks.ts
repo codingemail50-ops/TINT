@@ -1,27 +1,15 @@
-// "Did you do it?": a Work block's blocked time counts as focus time (Today, the flame, the leaderboard) only after the
-// person ticks it. The tick unlocks when the block ends. Plain logic, tested in ticks.test.ts.
+// The time each Work block was really worked, as the phone's blocking service counts it. Plain logic, tested in ticks.test.ts.
 //
-// Someone can still tick it the next morning after sleeping through it: nothing can stop that, and a timer has the
-// same weakness. The tick is there so hours are claimed on purpose, not collected by just having a schedule.
+// Owner's call (2 Dec): a Work block's time counts as focus time while the block runs (no "did you do it?" tick). The
+// service counts only the minutes the person is in the session (not after leaving it, not during a 5 minute unblock,
+// not while a focus timer runs, which counts the same minutes itself).
 
 export interface BlockFocus {
-  /** Time the chosen apps were really being blocked. */
+  /** Time counted in the block so far. */
   ms: number;
-  /** When the block ended (0 = not known). */
+  /** When the block ends (0 = not known). */
   endMs: number;
   title: string;
-}
-
-/** Less than this is not worth asking about. */
-export const TICK_MIN_MS = 60_000;
-/** After this long the block can no longer be ticked (it just drops off). */
-export const TICK_WINDOW_MS = 48 * 3_600_000;
-
-export interface PendingTick {
-  key: string;
-  title: string;
-  ms: number;
-  endMs: number;
 }
 
 /** Reads what the phone sent; anything damaged is left out. */
@@ -39,30 +27,9 @@ export function parseBlocks(raw: unknown): Record<string, BlockFocus> {
   return out;
 }
 
-/** The tick can be pressed only once the block is over. */
-export const canTick = (endMs: number, nowMs: number): boolean => endMs > 0 && nowMs >= endMs;
-
-/** Blocks waiting for a tick: over, worth asking about, recent, not ticked or skipped yet. Oldest first. */
-export function pendingTicks(blocks: Record<string, BlockFocus>, ticked: ReadonlySet<string>, skipped: ReadonlySet<string>, nowMs: number): PendingTick[] {
-  return Object.entries(blocks)
-    .filter(([key, b]) => b.ms >= TICK_MIN_MS && canTick(b.endMs, nowMs) && b.endMs > nowMs - TICK_WINDOW_MS && !ticked.has(key) && !skipped.has(key))
-    .map(([key, b]) => ({ key, title: b.title, ms: b.ms, endMs: b.endMs }))
-    .sort((a, b) => a.endMs - b.endMs || (a.key < b.key ? -1 : 1));
-}
-
-/** {key: ms} for the blocks that have been ticked (what goes into the focus log). */
-export function tickedMs(blocks: Record<string, BlockFocus>, ticked: ReadonlySet<string>): Record<string, number> {
+/** {key: ms} for every block (what goes into the focus log). */
+export function blocksMs(blocks: Record<string, BlockFocus>): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const [key, b] of Object.entries(blocks)) if (ticked.has(key) && b.ms > 0) out[key] = b.ms;
-  return out;
-}
-
-/** Keep the lists from growing for ever: drop entries whose block started more than 60 days ago. */
-export function pruneKeys(keys: Iterable<string>, nowMs: number): string[] {
-  const out: string[] = [];
-  for (const key of keys) {
-    const start = Number(key.slice(key.lastIndexOf('@') + 1));
-    if (Number.isFinite(start) && start > nowMs - 60 * 86_400_000) out.push(key);
-  }
+  for (const [key, b] of Object.entries(blocks)) if (b.ms > 0) out[key] = b.ms;
   return out;
 }

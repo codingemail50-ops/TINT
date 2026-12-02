@@ -8,8 +8,6 @@ import { tintAlert } from '../../utils/dialog';
 import { isNativeBlockingAvailable, missingBlockingPermissions, openBatterySettings } from '../../utils/appBlocking';
 import { getSchedule, isScheduleReady } from '../../schedule/store';
 import { blockingGap, gapMessage } from '../../schedule/gap';
-import type { PendingTick } from '../../schedule/ticks';
-import { skipBlock, tickBlock, usePendingTicks } from '../../utils/scheduleFocus';
 import { formatClock } from '../../schedule/alertPlan';
 import {
   countdownText, emergencyLeftText, focusText, progress, type ScheduleSession,
@@ -26,8 +24,8 @@ import { pickLine } from '../../schedule/alertCopy';
 // The only ways out of a Work block are the emergency unblock (5 minutes, 2 a day) and "Leave session"
 // (unlimited); time spent out of the session is not counted as focus.
 //
-// Also here: the "Did you do it?" bar that appears once a Work block is over (the tick unlocks at the end; only a ticked
-// block's blocked time counts as focus time), and the one-time message when the phone had stopped TINT's blocking.
+// Time in a Work block counts as focus time while it runs (no tick). Also here: the one-time message when the phone
+// had stopped TINT's blocking.
 
 const ORANGE = '#FF6A00';
 const palette = (work: boolean) => (work
@@ -40,7 +38,6 @@ const GAP_SHOWN_KEY = 'tint_gap_shown_v1';
 
 export const ScheduleNowBar: React.FC<{ bottomOffset: number; hidden?: boolean }> = ({ bottomOffset, hidden }) => {
   const { session, refresh, justOpened, clearJustOpened } = useScheduleSession();
-  const { pending } = usePendingTicks();
   const [open, setOpen] = useState(false);
   const live = session.phase === 'work' || session.phase === 'break';
   const now = useNowMs(live);
@@ -80,10 +77,7 @@ export const ScheduleNowBar: React.FC<{ bottomOffset: number; hidden?: boolean }
     return () => { cancelled = true; };
   }, [session.on, session.gapFromMs, session.gapToMs]);
 
-  const tickBar = !hidden && pending.length > 0 && !open
-    ? <TickBar tick={pending[0]} more={pending.length - 1} bottomOffset={bottomOffset + (live ? 68 : 0)} />
-    : null;
-  if (!live) return tickBar;
+  if (!live) return null;
   const work = session.phase === 'work';
   const p = palette(work);
   const remaining = session.endMs - (session.left && work ? session.leftAtMs : now);   // stopped where it was when you left
@@ -111,35 +105,8 @@ export const ScheduleNowBar: React.FC<{ bottomOffset: number; hidden?: boolean }
           <Ionicons name="chevron-up" size={16} color={p.sub} />
         </TouchableOpacity>
       )}
-      {tickBar}
       {open && <NowScreen session={session} now={now} onClose={() => setOpen(false)} onChanged={refresh} />}
     </>
-  );
-};
-
-/** "Did you do it?" for a Work block that is over. Yes: its blocked time counts as focus time. No: it does not, and is not asked again. */
-const TickBar: React.FC<{ tick: PendingTick; more: number; bottomOffset: number }> = ({ tick, more, bottomOffset }) => {
-  const [busy, setBusy] = useState(false);
-  const name = tick.title.trim() || 'Work block';
-  const answer = async (yes: boolean) => {
-    if (busy) return;
-    setBusy(true);
-    try { await (yes ? tickBlock(tick.key) : skipBlock(tick.key)); } finally { setBusy(false); }
-  };
-  return (
-    <View testID="schedule-tick-bar" style={[styles.tick, { bottom: bottomOffset }]}>
-      <View style={styles.textWrap}>
-        <Text style={styles.tickLabel}>{VOICE.tick.title.toUpperCase()}{more > 0 ? `  ·  +${more} more` : ''}</Text>
-        <Text style={styles.tickTitle} numberOfLines={1}>{name} · {focusText(tick.ms)} blocked</Text>
-      </View>
-      <Pressable testID="tick-no" onPress={() => void answer(false)} style={styles.tickNo} accessibilityRole="button" accessibilityLabel="No">
-        <Text style={styles.tickNoText}>{VOICE.tick.no}</Text>
-      </Pressable>
-      <Pressable testID="tick-yes" onPress={() => void answer(true)} style={styles.tickYes} accessibilityRole="button" accessibilityLabel="Yes, I did it">
-        <Ionicons name="checkmark" size={18} color="#000" />
-        <Text style={styles.tickYesText}>{VOICE.tick.yes}</Text>
-      </Pressable>
-    </View>
   );
 };
 
@@ -164,8 +131,8 @@ const NowScreen: React.FC<{ session: ScheduleSession; now: number; onClose: () =
     ? pickLine(VOICE.breakLines, seed)
     : left ? pickLine(VOICE.outLines, seed + Math.floor(away / 120_000))
     : unblocked ? `Unblocked for ${countdownText(session.emergencyUntilMs - now)}. This time doesn't count.`
-    : missing.length > 0 ? 'Blocking needs permission. Open Schedule settings (the ⋯ button on the Today tab) and tap Allow.'
-    : !session.hasApps ? 'No apps picked, so nothing is blocked. Choose them in Schedule settings (the ⋯ button).'
+    : missing.length > 0 ? 'Your time counts, but nothing is blocked: blocking needs permission. Open Schedule settings (the ⋯ button on the Today tab) and tap Allow.'
+    : !session.hasApps ? 'Your time counts, but no apps are picked, so nothing is blocked. Choose them in Schedule settings (the ⋯ button).'
     : pickLine(VOICE.workLines, seed);
   const nextLine = isBreak && session.next ? `Next: ${session.next.title.trim() || (session.next.isBreak ? 'Break' : 'Work')} at ${clock(session.next.startMs)}` : '';
 
@@ -270,17 +237,6 @@ const styles = StyleSheet.create({
     borderRadius: 16, borderWidth: 1, paddingVertical: 10, paddingHorizontal: 14,
     shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 12, elevation: 8,
   },
-  tick: {
-    position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 10,
-    borderRadius: 16, paddingVertical: 10, paddingHorizontal: 14, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E0E0E0',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 12, elevation: 8,
-  },
-  tickLabel: { fontSize: 10.5, fontFamily: Fonts.bold, letterSpacing: 1, color: '#595959' },
-  tickTitle: { fontSize: 13.5, fontFamily: Fonts.semibold, color: '#000', marginTop: 1 },
-  tickNo: { paddingVertical: 8, paddingHorizontal: 10 },
-  tickNoText: { fontSize: 14, fontFamily: Fonts.semibold, color: '#595959' },
-  tickYes: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: ORANGE, borderRadius: 12, paddingVertical: 9, paddingHorizontal: 14 },
-  tickYesText: { fontSize: 14, fontFamily: Fonts.bold, color: '#000' },
   dot: { width: 8, height: 8, borderRadius: 4 },
   textWrap: { flex: 1 },
   barLabel: { fontSize: 10.5, fontFamily: Fonts.bold, letterSpacing: 1 },

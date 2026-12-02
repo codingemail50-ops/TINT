@@ -358,11 +358,20 @@ export async function isFocusSyncPending(): Promise<boolean> {
 /** Sends the focus log again if the last sync failed. Returns true if it tried. */
 export async function retryPendingFocusSync(userId: string): Promise<boolean> {
   if (!(await isFocusSyncPending())) return false;
-  await syncFocusLog(userId, await loadFocusLog());
+  await syncFocusLog(userId);
   return true;
 }
 
-export async function syncFocusLog(
+// One send at a time, always with the newest log on the phone. Two sends at once (the timer finishing and the
+// two-minute check) could land in the wrong order and leave an older total on the leaderboard.
+let sendQueue: Promise<void> = Promise.resolve();
+export function syncFocusLog(userId: string, _log?: FocusLogEntry[]): Promise<void> {
+  const run = sendQueue.then(async () => sendFocusLog(userId, await loadFocusLog()));
+  sendQueue = run.catch(() => {});
+  return run;
+}
+
+async function sendFocusLog(
   userId: string,
   ownLog: FocusLogEntry[],
   attempt = 1
@@ -395,7 +404,7 @@ export async function syncFocusLog(
       console.error('[supabaseStorage] syncFocusLog error:', error.message);
       if (attempt < 3) {
         await new Promise(r => setTimeout(r, 1500 * attempt));
-        return syncFocusLog(userId, ownLog, attempt + 1);
+        return sendFocusLog(userId, ownLog, attempt + 1);
       }
       await setFocusSyncPending(true);
       return;
@@ -405,7 +414,7 @@ export async function syncFocusLog(
     console.error('[supabaseStorage] syncFocusLog exception:', err);
     if (attempt < 3) {
       await new Promise(r => setTimeout(r, 1500 * attempt));
-      return syncFocusLog(userId, ownLog, attempt + 1);
+      return sendFocusLog(userId, ownLog, attempt + 1);
     }
     await setFocusSyncPending(true);
   }

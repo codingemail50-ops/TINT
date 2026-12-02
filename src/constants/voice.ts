@@ -44,5 +44,4 @@ export const VOICE = {
   resume: 'Resume session',
 
   // ── after a Work block ──
-  tick: { title: 'Did you do it?', yes: 'Nailed it', no: 'Not today' },
 };

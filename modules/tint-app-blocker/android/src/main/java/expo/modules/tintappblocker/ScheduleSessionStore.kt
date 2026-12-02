@@ -116,8 +116,8 @@ internal object ScheduleSessionStore {
     return out.toString()
   }
 
-  /** {"id@startMs": {"ms": really-blocked time, "endMs": when the block ends, "title": its name}} for every block with
-   *  blocked time. The app asks the person "did you do it?" after the block ends and only then adds it to the focus log. */
+  /** {"id@startMs": {"ms": time counted in the block, "endMs": when the block ends, "title": its name}} for every block
+   *  with counted time. The app adds each to the focus log while the block runs (no "did you do it?" since 2 Dec). */
   fun focusBlocksJson(ctx: Context): String {
     val out = JSONObject()
     try {
