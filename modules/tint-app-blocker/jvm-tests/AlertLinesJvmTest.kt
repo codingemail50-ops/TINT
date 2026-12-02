@@ -10,7 +10,7 @@ fun main() {
   // Same numbers as hashSeed() in src/schedule/alertCopy.ts (computed there), so the phone and the app pick the same line.
   val vectors = mapOf("a" to 177604L, "abc|1" to 169733704L, "work@1790000000000|2" to 3947792373L, "20261201" to 4087317537L, "Z" to 177663L)
   for ((seed, want) in vectors) check("hash $seed", AlertLines.hashSeed(seed) == want, "${AlertLines.hashSeed(seed)} want $want")
-  check("pools", AlertLines.LEFT_2MIN.size == 4 && AlertLines.LEFT_10MIN.size == 4 && AlertLines.STOPPED.size == 4)
+  check("pools", AlertLines.LEFT_2MIN.size == 6 && AlertLines.LEFT_10MIN.size == 6 && AlertLines.STOPPED.size == 6)
   val (t, b) = AlertLines.leftSession("k|1", 1, "42 min left")
   check("left title", t == "Out of session · 42 min left", t)
   check("left body from the 2 minute pool", AlertLines.LEFT_2MIN.contains(b), b)

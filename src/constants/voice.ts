@@ -8,9 +8,11 @@ export const VOICE = {
   // ── a Break is on ──
   breakLines: [
     'Break time. Stretch, sip some water, stare at something far away :)',
-    'You earned this. Snack responsibly ;)',
-    'Your brain is doing background updates. Let it :P',
+    'You earned this. Snack responsibly.',
+    'Your brain is doing background updates. Let it.',
     'Go touch some grass. A little. Then come back :D',
+    'Eyes off the screen for a minute. Look at something far away.',
+    'Walk, stretch, hydrate. Future you says thanks.',
   ],
   getBackToWork: 'Get back to work',
   skipBreak: {
@@ -24,7 +26,9 @@ export const VOICE = {
   workLines: [
     'Your chosen apps are asleep. You’re awake. Nice :)',
     'Phone’s on lockdown. Go do the thing.',
-    'Just you and the work. We’ve got the distractions :)',
+    'Just you and the work. We’ve got the distractions.',
+    'Locked in. The scrolling can wait.',
+    'You and the task. Everything else is on mute.',
   ],
 
   // ── leaving a session (three steps: Leave, are you sure, hold) ──
@@ -38,8 +42,9 @@ export const VOICE = {
   },
   outLines: [
     'Your timer is waiting. Come back! :(',
-    'Psst. Your session is still here ;)',
-    'The timer’s paused. So is your progress :|',
+    'Psst. Your session is still here.',
+    'The timer’s paused. So is your progress.',
+    'Still there? Your session saved your spot.',
   ],
   resume: 'Resume session',
 

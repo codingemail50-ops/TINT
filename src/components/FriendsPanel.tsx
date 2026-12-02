@@ -111,7 +111,7 @@ export const FriendsPanel: React.FC<Props> = ({ userId, startOpen = true }) => {
         />
         {searching && <ActivityIndicator size="small" color={Colors.textMuted} />}
       </View>
-      {notFound && <Text style={styles.emptyText}>No user found with that email.</Text>}
+      {notFound && <Text style={styles.emptyText}>Hmm, nobody with that email. Check the spelling :O</Text>}
       {results.map(r => (
         <View key={r.id} style={styles.friendRow}>
           <View style={styles.friendAvatar}>

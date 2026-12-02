@@ -5,11 +5,11 @@ import * as C from './alertCopy.ts';
 
 const at = (h: number, m = 0) => new Date(2026, 10, 26, h, m).getTime();
 
-test('every pool has the lines the owner wrote, none empty, none too long for a card', () => {
+test('every pool has its lines (the owner’s, plus a few slight variations so it does not get boring), none empty, none too long for a card', () => {
   const pools = {
-    WORK_SOON: [C.WORK_SOON_LINES, 8], BREAK_SOON: [C.BREAK_SOON_LINES, 7], LEFT_2: [C.LEFT_2MIN_LINES, 4], LEFT_10: [C.LEFT_10MIN_LINES, 4],
-    SESSION_OVER: [C.SESSION_OVER_LINES, 6], LOCK_IN: [C.LOCK_IN_DONE_LINES, 6], MORNING: [C.MORNING_LINES, 8], NIGHT: [C.NIGHT_LINES, 8],
-    PROGRESS: [C.PROGRESS_LINES, 8], STOPPED: [C.STOPPED_LINES, 4],
+    WORK_SOON: [C.WORK_SOON_LINES, 10], BREAK_SOON: [C.BREAK_SOON_LINES, 9], LEFT_2: [C.LEFT_2MIN_LINES, 6], LEFT_10: [C.LEFT_10MIN_LINES, 6],
+    SESSION_OVER: [C.SESSION_OVER_LINES, 8], LOCK_IN: [C.LOCK_IN_DONE_LINES, 7], MORNING: [C.MORNING_LINES, 10], NIGHT: [C.NIGHT_LINES, 10],
+    PROGRESS: [C.PROGRESS_LINES, 10], STOPPED: [C.STOPPED_LINES, 6],
   } as const;
   for (const [name, [pool, n]] of Object.entries(pools)) {
     assert.equal(pool.length, n, `${name} count`);
@@ -108,7 +108,7 @@ test('every alert has a card colour from the palette, and the colours mean what 
   assert.equal(C.nightCard('s').look, 'grey');
 });
 
-test('faces: at most one per line, always last; most lines have one; joined messages keep it at the very end', () => {
+test('faces: at most one per line, always last; only some lines have one (about a third); joined messages keep it at the very end', () => {
   const FACE = /(:\)|:D|;\)|:O|:P|:\||:\()/g;
   const pools = { WORK_SOON_LINES: C.WORK_SOON_LINES, BREAK_SOON_LINES: C.BREAK_SOON_LINES, LEFT_2MIN_LINES: C.LEFT_2MIN_LINES, LEFT_10MIN_LINES: C.LEFT_10MIN_LINES,
     SESSION_OVER_LINES: C.SESSION_OVER_LINES, LOCK_IN_DONE_LINES: C.LOCK_IN_DONE_LINES, MORNING_LINES: C.MORNING_LINES, NIGHT_LINES: C.NIGHT_LINES,
@@ -120,7 +120,7 @@ test('faces: at most one per line, always last; most lines have one; joined mess
     if (faces.length === 1) assert.ok(new RegExp(`${faces[0].replace(/[|)(]/g, '\\$&')}$`).test(line), `${name}: face not last: ${line}`);
     all++; withFace += faces.length;
   }
-  assert.ok(withFace / all > 0.5 && withFace / all < 0.85, `faces on ${withFace} of ${all} lines`);
+  assert.ok(withFace / all > 0.2 && withFace / all < 0.45, `faces on ${withFace} of ${all} lines`);
   for (let i = 0; i < 40; i++) {
     const b = C.sessionOverCard(`x${i}`, 45, { doneMin: 80, goalMin: 120 }).body;
     assert.ok(b.includes('45 minutes of focus.'), b);

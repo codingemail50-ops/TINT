@@ -96,6 +96,13 @@ internal object AlertCards {
     }
   }
 
+  private fun cardBackground(look: AlertLook): Int = when (look) {
+    AlertLook.BLACK -> R.drawable.alert_card_black
+    AlertLook.WHITE -> R.drawable.alert_card_white
+    AlertLook.ORANGE -> R.drawable.alert_card_orange
+    AlertLook.GREY -> R.drawable.alert_card_grey
+  }
+
   private fun channelOf(id: String): Pair<String, Int> = when (id) {
     "tint-alerts" -> "Study alerts" to NotificationManager.IMPORTANCE_HIGH
     "tint_schedule_leave_v2" -> "Session reminders" to NotificationManager.IMPORTANCE_HIGH
@@ -121,7 +128,8 @@ internal object AlertCards {
       fun views(layout: Int): RemoteViews {
         val v = RemoteViews(ctx.packageName, layout)
         val soft = (l.fg and 0x00FFFFFF) or 0xBF000000.toInt()
-        v.setInt(R.id.alert_root, "setBackgroundColor", l.bg)
+        // a rounded rectangle in the card colour (not a flat colour), so it is rounded whatever the phone draws around it
+        v.setInt(R.id.alert_root, "setBackgroundResource", cardBackground(l))
         // the small header the system draws for the timer and schedule cards: round badge with the flame, "TINT", the time
         v.setInt(R.id.alert_icon_bg, "setColorFilter", l.fg)
         v.setInt(R.id.alert_icon, "setColorFilter", l.bg)

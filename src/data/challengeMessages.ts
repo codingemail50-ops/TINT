@@ -102,12 +102,12 @@ export interface ChallengeNotificationCopy { title: string; body: string }
 /** Morning and evening local notifications, per day. */
 export const DAY_NOTIFICATIONS: Record<number, { am: ChallengeNotificationCopy; pm: ChallengeNotificationCopy }> = {
   1: {
-    am: { title: 'Day 1. Lock in.', body: 'No reels today. Just win this one day.' },
+    am: { title: 'Day 1. Lock in.', body: 'No reels today. Just win this one day :)' },
     pm: { title: 'Day 1 almost done', body: "You're one sleep away from Day 2. Don't break it now." },
   },
   2: {
     am: { title: 'Day 2 is the hard one', body: "Most people break today. You won't." },
-    pm: { title: 'You survived Day 2', body: 'The hardest day of the week is nearly behind you.' },
+    pm: { title: 'You survived Day 2', body: 'The hardest day of the week is nearly behind you :D' },
   },
   3: {
     am: { title: 'Day 3', body: 'The urge is quieter today. Keep it that way.' },
@@ -118,7 +118,7 @@ export const DAY_NOTIFICATIONS: Record<number, { am: ChallengeNotificationCopy; 
     pm: { title: 'Past halfway', body: "You're closer to the finish than the start." },
   },
   5: {
-    am: { title: 'Day 5', body: 'Most people never get this far. You did.' },
+    am: { title: 'Day 5', body: 'Most people never get this far. You did ;)' },
     pm: { title: '5 days down', body: 'Two more days protect everything you built.' },
   },
   6: {
@@ -127,6 +127,6 @@ export const DAY_NOTIFICATIONS: Record<number, { am: ChallengeNotificationCopy; 
   },
   7: {
     am: { title: 'Final day', body: 'Finish it. Tonight you get to say you did it.' },
-    pm: { title: 'Almost there', body: 'A few more hours. Stay locked in.' },
+    pm: { title: 'Almost there', body: 'A few more hours. Stay locked in :)' },
   },
 };

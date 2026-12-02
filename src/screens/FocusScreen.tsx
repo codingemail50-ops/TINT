@@ -32,7 +32,10 @@ import {
 import { lockInDay, LOCK_IN_ON_MESSAGE } from '../utils/challenge';
 import { useLockInRunning } from '../hooks/useLockInRunning';
 import { tintAlert } from '../utils/dialog';
+import { pickLine } from '../schedule/alertCopy';
 
+// the line under "Session Complete!": slight variations so it does not get boring ({m} = the minutes)
+const DONE_LINES = ['{m} minutes of pure focus.', '{m} minutes. No distractions. Nice :)', '{m} minutes locked in. That counts.', '{m} minutes of just you and the work.'] as const;
 const DEFAULT_DURATION = 25;
 const HOLD_MS = 2000;
 
@@ -754,7 +757,7 @@ export const FocusScreen: React.FC<Props> = ({
             <View style={styles.doneWrapper}>
               <PixelFlame size={64} state="static" style={styles.doneIcon} />
               <Text style={styles.doneTitle}>Session Complete!</Text>
-              <Text style={styles.doneSub}>{duration} minutes of pure focus.</Text>
+              <Text style={styles.doneSub}>{pickLine(DONE_LINES, sessionIdRef.current || String(duration)).replace('{m}', String(duration))}</Text>
               <TouchableOpacity
                 style={styles.startBtn}
                 onPress={externalTask ? () => void exitSession('afterDone') : handleStartAnother}

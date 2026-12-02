@@ -39,101 +39,133 @@ export function splitFace(line: string): { text: string; face: string } {
 export const WORK_SOON_LINES = [
   'Work starts in 5. You got this :)',
   'Almost time. Get ready to lock in.',
-  '5 minutes to go. Let’s get into it :)',
+  '5 minutes to go. Let’s get into it.',
   'Your next session starts in 5.',
-  'Almost time. Your next task is waiting :)',
+  'Almost time. Your next task is waiting.',
   '5 minutes. Then we’re locked in ;)',
   'Get ready. It’s almost time to focus.',
   'Your next block starts soon. Let’s make it count :D',
+  'Heads up: work starts in 5. Phone down, brain on.',
+  'Five minutes and we begin. Water? Snack? Go.',
 ] as const;
 
 // ── 2. Break approaching ──
 export const BREAK_SOON_LINES = [
   'Break in 5. Finish strong :)',
   '5 minutes left. Start wrapping things up.',
-  'Almost break time. Keep going :)',
-  '5 minutes to go. You’re almost there :D',
+  'Almost break time. Keep going.',
+  '5 minutes to go. You’re almost there.',
   'Your break is coming up. Finish this bit.',
-  'Almost time to reset :)',
+  'Almost time to reset.',
   'Break in 5. One last push ;)',
+  'Break in 5. Finish the thought, then breathe.',
+  'Nearly there. Your break is almost yours :D',
 ] as const;
 
 // ── 3. Left the session ──
 export const LEFT_2MIN_LINES = [
   'Hey, you stepped away. Your session is still running :O',
-  'Your session is still going. Come back when you’re ready :)',
-  'Still with us? Your focus block is waiting :|',
+  'Your session is still going. Come back when you’re ready.',
+  'Still with us? Your focus block is waiting.',
   'Looks like you stepped away. Let’s get back to it.',
+  'Psst. Your session is still going. No pressure.',
+  'Quick break? Your focus block is still here :)',
 ] as const;
 export const LEFT_10MIN_LINES = [
-  'You’ve been away for 10 minutes. Ready to jump back in? :|',
+  'You’ve been away for 10 minutes. Ready to jump back in?',
   'Your session is still running. Let’s get back to it :(',
-  '10 minutes away. No worries. Let’s keep going :)',
+  '10 minutes away. No worries. Let’s keep going.',
   'Ready when you are. Your session is still here.',
+  'Ten minutes already. Whenever you’re ready, we’re here :|',
+  'Still away? No guilt. Let’s ease back in.',
 ] as const;
 
 // ── 4. Focus session over ──
 export const SESSION_OVER_LINES = [
   'Session complete. Nice work :D',
-  'You did it. That block is done :D',
+  'You did it. That block is done.',
   'Focus session complete. Take a breather.',
-  'That’s one done. Nice job showing up :)',
+  'That’s one done. Nice job showing up.',
   'You’re done here. Time to reset.',
   'Session complete. Keep the momentum going ;)',
+  'Block done. You showed up, and it counts.',
+  'Another one down. Proud of you :)',
 ] as const;
 
 // ── 5. 7 Day Lock In complete ──
 export const LOCK_IN_DONE_LINES = [
   'You did it. 7 days locked in :D',
-  '7 days complete. Look at you go :D',
-  'One whole week. You showed up every day :)',
+  '7 days complete. Look at you go.',
+  'One whole week. You showed up every day.',
   '7 Day Lock In complete. Keep that momentum.',
-  'Seven days down. That’s what consistency looks like :D',
-  'You made it through 7 days. Nice work.',
+  'Seven days down. That’s what consistency looks like.',
+  'You made it through 7 days. Nice work :)',
+  'A full week, no reels. Take a bow.',
 ] as const;
 
 // ── 6. Morning ──
 export const MORNING_LINES = [
   'Your plan is ready. Let’s make today count :)',
   'Morning. Your day is already planned. Let’s go.',
-  'New day. New chance to move closer :)',
+  'New day. New chance to move closer.',
   'Your plan is set. Time to get started.',
   'Today’s ready for you. Let’s lock in ;)',
   'You know what needs to get done. Let’s do it.',
-  'Good morning. One day closer :)',
+  'Good morning. One day closer.',
   'Your goals aren’t going anywhere. Let’s get after them :P',
+  'Rise and focus. Your plan is waiting.',
+  'Fresh day, fresh page. Let’s fill it.',
 ] as const;
 
 // ── 7. Night / tomorrow ──
 export const NIGHT_LINES = [
   'Tomorrow starts tonight. Got a plan? ;)',
-  'Before you sleep, let’s set tomorrow up :)',
+  'Before you sleep, let’s set tomorrow up.',
   'Today’s done. What are we getting done tomorrow?',
   'Set tomorrow up now. Future you will thank you :)',
-  'One last thing: plan tomorrow :P',
+  'One last thing: plan tomorrow.',
   'Tomorrow is another chance to show up.',
-  'Give tomorrow a head start. Make your plan :)',
+  'Give tomorrow a head start. Make your plan.',
   'Ready for tomorrow? Let’s set it up.',
+  'Two minutes now saves a messy morning :P',
+  'Nothing on tomorrow yet. Want a head start?',
 ] as const;
 
 // ── 8. Daily progress (partway to the goal). {done} {goal} {left} are like "1h 20m", {pct} like "67%" ──
 export const PROGRESS_LINES = [
   '{done} of {goal} today. You’re getting there :)',
   '{done} done. {left} to go.',
-  'You’ve locked in for {done} today. Nice :D',
+  'You’ve locked in for {done} today. Nice.',
   '{done} down. Keep the momentum.',
-  'Today: {done} / {goal}. Almost there :)',
+  'Today: {done} / {goal}. Almost there.',
   '{left} left. You’ve got this ;)',
   'You’re {pct} there today. Keep going.',
   'Nice work today. {done} locked in :D',
+  '{done} in the bank. {left} more and you’re there.',
+  'Steady does it. {done} so far, {left} to go.',
+] as const;
+
+// ── 8b. Daily goal reached / day still open ──
+export const GOAL_REACHED_LINES = [
+  '{done} of focus today. Nice work :D',
+  'Goal done. {done} locked in today.',
+  'You hit your goal with {done}. Go enjoy it.',
+  '{done} today. That’s the goal. Well played :)',
+] as const;
+export const DAY_OPEN_LINES = [
+  'Your day is still open. One focus session gets you going :)',
+  'Nothing logged yet. One block and you’re off.',
+  'A fresh day. Start with one small block.',
 ] as const;
 
 // ── 9. TINT stopped (clear, not motivational) ──
 export const STOPPED_LINES = [
   'TINT stopped. Tap to turn blocking back on :(',
   'Blocking is off. Tap to turn it back on.',
-  'TINT stopped blocking. Tap to resume :O',
+  'TINT stopped blocking. Tap to resume.',
   'Your blocking is paused. Tap to turn it back on.',
+  'Uh oh, blocking stopped. Tap to switch it back on :O',
+  'TINT took a nap. Tap to wake it up.',
 ] as const;
 
 // ── helpers for the facts ──
@@ -209,8 +241,8 @@ export function nightCard(seed: string): AlertCard {
 export function progressCard(seed: string, doneMin: number, goalMin: number): AlertCard | null {
   if (!(goalMin > 0)) return null;
   const done = Math.max(0, doneMin);
-  if (done >= goalMin) return { title: 'Daily goal reached', body: `${shortMinutes(done)} of focus today. Nice work :D`, look: 'black' };
-  if (done <= 0) return { title: `Today’s goal: ${shortMinutes(goalMin)}`, body: 'Your day is still open. One focus session gets you going :)', look: 'black' };
+  if (done >= goalMin) return { title: 'Daily goal reached', body: pickLine(GOAL_REACHED_LINES, seed).replaceAll('{done}', shortMinutes(done)), look: 'black' };
+  if (done <= 0) return { title: `Today’s goal: ${shortMinutes(goalMin)}`, body: pickLine(DAY_OPEN_LINES, seed), look: 'black' };
   const left = goalMin - done;
   const body = pickLine(PROGRESS_LINES, seed)
     .replaceAll('{done}', shortMinutes(done))

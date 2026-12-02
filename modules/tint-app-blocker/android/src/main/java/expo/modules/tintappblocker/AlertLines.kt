@@ -19,21 +19,27 @@ internal enum class AlertLook(val bg: Int, val fg: Int) {
 internal object AlertLines {
   val LEFT_2MIN = listOf(
     "Hey, you stepped away. Your session is still running :O",
-    "Your session is still going. Come back when you’re ready :)",
-    "Still with us? Your focus block is waiting :|",
+    "Your session is still going. Come back when you’re ready.",
+    "Still with us? Your focus block is waiting.",
     "Looks like you stepped away. Let’s get back to it.",
+    "Psst. Your session is still going. No pressure.",
+    "Quick break? Your focus block is still here :)",
   )
   val LEFT_10MIN = listOf(
-    "You’ve been away for 10 minutes. Ready to jump back in? :|",
+    "You’ve been away for 10 minutes. Ready to jump back in?",
     "Your session is still running. Let’s get back to it :(",
-    "10 minutes away. No worries. Let’s keep going :)",
+    "10 minutes away. No worries. Let’s keep going.",
     "Ready when you are. Your session is still here.",
+    "Ten minutes already. Whenever you’re ready, we’re here :|",
+    "Still away? No guilt. Let’s ease back in.",
   )
   val STOPPED = listOf(
     "TINT stopped. Tap to turn blocking back on :(",
     "Blocking is off. Tap to turn it back on.",
-    "TINT stopped blocking. Tap to resume :O",
+    "TINT stopped blocking. Tap to resume.",
     "Your blocking is paused. Tap to turn it back on.",
+    "Uh oh, blocking stopped. Tap to switch it back on :O",
+    "TINT took a nap. Tap to wake it up.",
   )
 
   /** Same as hashSeed in alertCopy.ts, so the phone and the app pick lines the same way. */
