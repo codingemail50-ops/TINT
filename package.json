@@ -14,6 +14,7 @@
     "test:zoom": "node --experimental-strip-types --test src/schedule/zoom.test.ts",
     "test:sleep": "node --experimental-strip-types --test src/schedule/sleep.test.ts",
     "test:exams": "node --experimental-strip-types --test src/schedule/exams.test.ts",
+    "test:examdates": "node --experimental-strip-types --test src/data/examDates.test.ts",
     "test:doc": "node --experimental-strip-types --test src/schedule/doc.test.ts",
     "test:store": "node --experimental-strip-types --test src/schedule/store.test.ts"
   },

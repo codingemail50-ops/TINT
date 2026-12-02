@@ -72,8 +72,12 @@ const SettingsCard: React.FC<Props> = ({ onClose, sleepText, onSleep, onSleepOff
               <>
             <Text style={styles.section}>SLEEP</Text>
             <Pressable onPress={leave(onSleep)} style={styles.row} testID="settings-sleep" accessibilityRole="button">
-              <Text style={styles.rowLabel}>☾ Sleep</Text>
-              <Text style={styles.rowValue} numberOfLines={2}>{sleepText}  ›</Text>
+              {/* the times go UNDER the name, on one line, so they are never cut ("12 AM – 8:30 AM · 8h 30m") */}
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowLabel}>☾ Sleep</Text>
+                <Text style={styles.sleepValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} testID="settings-sleep-value">{sleepText}</Text>
+              </View>
+              <Text style={styles.rowValue}>›</Text>
             </Pressable>
             {sleepBlocks !== undefined && onSleepBlocks && (
               <View style={[styles.row, { marginTop: 8 }]} testID="settings-sleep-blocks">
@@ -147,6 +151,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, backgroundColor: T('#202026'), borderRadius: 12, paddingVertical: 13, paddingHorizontal: 14 },
   rowLabel: { color: Colors.textPrimary, fontSize: 15, fontFamily: Fonts.semibold, flexShrink: 0 },
   rowValue: { color: T('#b4b4be'), fontSize: 14, fontFamily: Fonts.semibold, flexShrink: 1, textAlign: 'right' },
+  sleepValue: { color: T('#b4b4be'), fontSize: 14, fontFamily: Fonts.semibold, marginTop: 3 },
   off: { color: T('#8d8d99'), fontSize: 13, fontFamily: Fonts.semibold, marginTop: 10, marginLeft: 2 },
   hint: { color: T('#8d8d99'), fontSize: 12, fontFamily: Fonts.regular, marginBottom: 8 },
   hint2: { color: T('#8d8d99'), fontSize: 12, lineHeight: 16, fontFamily: Fonts.regular, marginTop: 3 },

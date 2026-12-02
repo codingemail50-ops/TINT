@@ -480,7 +480,7 @@ export const TodoScreen: React.FC<Props> = ({
             {/* Exam countdown, right under it */}
             {examTypes.length > 0 && (
               <TouchableOpacity style={styles.countdownStack} onPress={onNavigateProfile} activeOpacity={0.85}>
-                <ExamCountdowns examTypes={examTypes} limit={1} />
+                <ExamCountdowns examTypes={examTypes} />
               </TouchableOpacity>
             )}
           </>

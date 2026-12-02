@@ -1580,8 +1580,21 @@ class BlockingForegroundService : Service() {
       setBackgroundColor(0xFF080810.toInt())
       setPadding(64, 64, 64, 64)
     }
+    // Words for this moment: during the schedule (no timer, no Lock In) sleep and a named Work block have their own lines
+    // (BlockMessages.kt); everything else keeps the general ones.
+    val scheduleWords: Pair<String, String>? = if (!challengeMode && !sessionRunning && scheduleOn) {
+      val nowMs = System.currentTimeMillis()
+      val st = scheduleState(nowMs)
+      val seed = "${st?.key}|${nowMs / 1000}"
+      val until = if (st != null && st.untilMs > nowMs) clockText(st.untilMs) else ""
+      when (st?.phase) {
+        SchedulePhase.SLEEP -> BlockMessages.sleep(seed, until)
+        SchedulePhase.WORK -> BlockMessages.work(seed, st.title, until)
+        else -> null
+      }
+    } else null
     layout.addView(TextView(this).apply {
-      text = BLOCK_SCREEN_LINES.random()
+      text = scheduleWords?.first ?: BLOCK_SCREEN_LINES.random()
       textSize = 20f
       setTextColor(0xFFF5F5F5.toInt())
       gravity = Gravity.CENTER
@@ -1589,6 +1602,8 @@ class BlockingForegroundService : Service() {
     layout.addView(TextView(this).apply {
       text = if (challengeMode) {
         "Blocked for your 7 Day Lock In. You've got this."
+      } else if (scheduleWords != null) {
+        scheduleWords.second
       } else if (!sessionRunning && scheduleOn) {
         val until = scheduleState(System.currentTimeMillis())?.untilMs ?: 0L
         if (until > 0L) "This app is paused during your Work block, until ${clockText(until)}." else "This app is paused during your Work block."

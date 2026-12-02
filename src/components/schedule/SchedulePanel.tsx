@@ -440,7 +440,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
       <EditBlock state={edit} colorNames={colorNames} hint={tutorialOn && tStep === 2 ? EDIT_HINT : null} onDone={s => { void onDone(s); }} onDelete={onDelete} />
       <SleepEditor state={sleepEdit} onSave={(n, every) => { void onSleepSave(n, every); }} onCancel={onSleepCancel} />
       <ScheduleSettings open={settingsOpen} onClose={() => setSettingsOpen(false)}
-        sleepText={sleep ? `${nightLabel(sleep)} · ${hoursLabel(sleepLength(sleep))}` : 'Off'}
+        sleepText={sleep ? `${nightLabel(sleep)} · ${hoursLabel(sleepLength(sleep)).replace(/ h/g, 'h').replace(/ m/g, 'm')}` : 'Off'}
         onSleep={() => { setSettingsOpen(false); openSleep(addDays(ymd(new Date()), 1)); }}
         onSleepOff={sleep ? () => { setSettingsOpen(false); turnSleepOff(); } : undefined}
         sleepBlocks={sleep ? sleepBlocks(sleep) : undefined}
