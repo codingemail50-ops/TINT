@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, AppState } from 'react-native';
+import { View, Text, StyleSheet, Pressable, AppState } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '../constants/theme';
 import { Portal, useBackClose } from '../utils/overlayPortal';
-import { formatStopwatch, lapSplits } from '../utils/stopwatchFormat';
-import { EMPTY_DATA, loadWatch, saveWatch, swElapsed, swLap, swReset, swStart, swStop, type StopwatchData } from '../utils/generalStopwatch';
+import { formatStopwatch } from '../utils/stopwatchFormat';
+import { EMPTY_DATA, loadWatch, saveWatch, swElapsed, swReset, swStart, swStop, type StopwatchData } from '../utils/generalStopwatch';
 
-// The stopwatch (Accessories): the layout of a phone's stopwatch (big time, then Start / Stop, Reset, Lap) in TINT's own
+// The stopwatch (Accessories): the layout of a phone's stopwatch (big time, then Start / Stop and Reset) in TINT's own
 // look: black, orange, pixel numbers and the app's rounded rectangle buttons. It looks the same in light and dark mode.
 const C = {
   bg: '#060608', text: '#FFFFFF', sub: '#8D8D99', head: '#FFFFFF', line: '#26262B',
@@ -41,8 +41,7 @@ export const StopwatchScreen: React.FC<{ onClose: () => void }> = ({ onClose }) 
   }, []);
 
   const elapsed = swElapsed(data, running ? now : Date.now());
-  const laps = lapSplits(data.laps);
-  const fresh = !running && data.accumulatedMs === 0 && data.laps.length === 0;
+  const fresh = !running && data.accumulatedMs === 0;
 
   return (
     <Portal id="stopwatch">
@@ -56,15 +55,7 @@ export const StopwatchScreen: React.FC<{ onClose: () => void }> = ({ onClose }) 
 
         <Text style={styles.time} testID="stopwatch-time" numberOfLines={1} adjustsFontSizeToFit>{formatStopwatch(elapsed)}</Text>
 
-        <ScrollView style={styles.laps} contentContainerStyle={{ paddingHorizontal: 28, paddingBottom: 8 }}>
-          {laps.map(l => (
-            <View key={l.n} style={styles.lapRow}>
-              <Text style={styles.lapN}>Lap {l.n}</Text>
-              <Text style={styles.lapT}>{formatStopwatch(l.lapMs)}</Text>
-              <Text style={styles.lapTotal}>{formatStopwatch(l.totalMs)}</Text>
-            </View>
-          ))}
-        </ScrollView>
+        <View style={{ flex: 1 }} />
 
         <View style={styles.buttons}>
           {running ? (
@@ -79,11 +70,6 @@ export const StopwatchScreen: React.FC<{ onClose: () => void }> = ({ onClose }) 
           <Pressable testID="sw-reset" onPress={() => change(swReset)} style={[styles.small, { backgroundColor: C.other }]} accessibilityRole="button">
             <Text style={styles.smallText}>Reset</Text>
           </Pressable>
-          {running && (
-            <Pressable testID="sw-lap" onPress={() => change(swLap)} style={[styles.small, { backgroundColor: C.other }]} accessibilityRole="button">
-              <Text style={styles.smallText}>Lap</Text>
-            </Pressable>
-          )}
         </View>
       </View>
     </Portal>
@@ -96,11 +82,6 @@ const styles = StyleSheet.create({
   back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 26, fontFamily: Fonts.pixel, color: C.head, marginLeft: 4, letterSpacing: 0.5 },
   time: { fontSize: 72, lineHeight: 84, fontFamily: Fonts.pixel, color: C.text, textAlign: 'center', marginTop: 44, paddingHorizontal: 20, letterSpacing: 0 },
-  laps: { flex: 1, marginTop: 10 },
-  lapRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line },
-  lapN: { flex: 1, color: C.sub, fontSize: 15, fontFamily: Fonts.semibold },
-  lapT: { color: C.text, fontSize: 20, fontFamily: Fonts.pixel, marginRight: 18 },
-  lapTotal: { color: C.sub, fontSize: 16, fontFamily: Fonts.pixel, minWidth: 96, textAlign: 'right' },
   buttons: { paddingHorizontal: 16, gap: 8 },
   big: { height: 84, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   bigText: { fontSize: 22, fontFamily: Fonts.bold },

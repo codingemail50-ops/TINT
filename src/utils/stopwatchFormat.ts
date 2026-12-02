@@ -8,8 +8,3 @@ export function formatStopwatch(ms: number): string {
   const two = (n: number) => String(n).padStart(2, '0');
   return hours > 0 ? `${hours}:${two(mins)}:${two(secs)}.${two(cs)}` : `${two(mins)}:${two(secs)}.${two(cs)}`;
 }
-
-/** Lap times from the moments each lap was pressed (elapsed ms at the press): each lap's own length, newest first. */
-export function lapSplits(marks: number[]): { n: number; lapMs: number; totalMs: number }[] {
-  return marks.map((t, i) => ({ n: i + 1, lapMs: Math.max(0, t - (i > 0 ? marks[i - 1] : 0)), totalMs: t })).reverse();
-}
