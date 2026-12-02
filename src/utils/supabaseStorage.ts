@@ -347,6 +347,11 @@ async function setFocusSyncPending(pending: boolean): Promise<void> {
     else await AsyncStorage.removeItem(FOCUS_SYNC_PENDING_KEY);
   } catch {}
 }
+/** Says "the leaderboard is behind": the app sends the focus log again on its next check (every two minutes, and whenever it
+ *  comes back or the screen changes). Used when a session ended but could not be sent right then (no account loaded yet). */
+export async function markFocusSyncPending(): Promise<void> {
+  await setFocusSyncPending(true);
+}
 export async function isFocusSyncPending(): Promise<boolean> {
   try { return (await AsyncStorage.getItem(FOCUS_SYNC_PENDING_KEY)) === '1'; } catch { return false; }
 }

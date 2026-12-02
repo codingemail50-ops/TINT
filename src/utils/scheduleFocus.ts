@@ -33,6 +33,13 @@ async function saveAnswers(a: Answers): Promise<void> {
 const listeners = new Set<() => void>();
 const changed = () => listeners.forEach(fn => fn());
 
+// Who wants to know that an answer was given (the app sends the focus log to the leaderboard at once).
+const answerListeners = new Set<() => void>();
+export function subscribeScheduleAnswers(fn: () => void): () => void {
+  answerListeners.add(fn);
+  return () => { answerListeners.delete(fn); };
+}
+
 function readBlocks() {
   return isNativeBlockingAvailable() ? parseBlocks(TintAppBlocker.getScheduleFocusBlocks()) : {};
 }
@@ -66,6 +73,7 @@ export async function tickBlock(key: string): Promise<void> {
   await saveAnswers(a);
   await importScheduleFocus();
   changed();
+  answerListeners.forEach(fn => fn());      // send it to the leaderboard now, not at the next two-minute check
 }
 
 /** "No": it does not count, and is not asked about again. */

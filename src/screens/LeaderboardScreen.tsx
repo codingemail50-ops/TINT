@@ -9,7 +9,7 @@ import { FriendsPanel } from '../components/FriendsPanel';
 import { useLockInRunning } from '../hooks/useLockInRunning';
 import { AppState, computeLifetimeConsistency } from '../utils/storage';
 import { loadLeaderboard, loadFriendsLeaderboard, CloudLeaderboardRow, isFocusSyncPending } from '../utils/supabaseStorage';
-import { loadFocusLog, computeFocusStats } from '../utils/focusLog';
+import { loadFocusLog, computeFocusStats, subscribeFocusLog } from '../utils/focusLog';
 import { withLockInCredit } from '../utils/lockInCredit';
 import { EXAM_TYPES } from '../data/examPresets';
 
@@ -51,7 +51,9 @@ export const LeaderboardScreen: React.FC<Props> = ({ appState, userId }) => {
   useEffect(() => { void isFocusSyncPending().then(setSyncPending); }, [rows]);
 
   useEffect(() => {
-    loadFocusLog().then(async log => setMyFocus(computeFocusStats(await withLockInCredit(log))));
+    const load = () => { void loadFocusLog().then(async log => setMyFocus(computeFocusStats(await withLockInCredit(log)))); };
+    load();
+    return subscribeFocusLog(load);        // a session or a tick that lands while this screen is open shows up at once
   }, []);
 
   // In a 7 Day Lock In right now (this phone knows first; the database agrees a moment later).

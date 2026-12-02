@@ -9,7 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Colors, Spacing, BorderRadius, Typography, Fonts, T, STATUS_BAR_STYLE } from '../constants/theme';
 import { useHaptics } from '../hooks/useHaptics';
-import { syncFocusLog } from '../utils/supabaseStorage';
+import { syncFocusLog, markFocusSyncPending } from '../utils/supabaseStorage';
 import { useLockInCreditMins } from '../hooks/useLockInCreditMins';
 import { progressAfterSession, currentProgress } from '../utils/dailyProgress';
 import { syncProgressAlerts } from '../utils/alerts';
@@ -152,6 +152,19 @@ export const FocusScreen: React.FC<Props> = ({
 
   const endTimeRef = useRef(0);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // The id of the signed-in account RIGHT NOW. Several things below (the start-up resume of a session that ended while the app
+  // was closed, the timer's tick) run from a copy of the screen made earlier, with the `userId` it had back then: usually still
+  // empty on a cold start. A session finished from there was never sent to the leaderboard, and nothing noticed.
+  const userIdLive = useRef(userId);
+  userIdLive.current = userId;
+  /** Sends the focus log to the leaderboard; if there is no account yet, remembers to do it as soon as there is one. */
+  const sendToLeaderboard = (log: Parameters<typeof syncFocusLog>[1]) => {
+    const id = userIdLive.current;
+    if (id) void syncFocusLog(id, log);
+    else void markFocusSyncPending();
+  };
+  const sendToLeaderboardRef = useRef(sendToLeaderboard);
+  sendToLeaderboardRef.current = sendToLeaderboard;
   const wasPausedBeforeConfirm = useRef(false);
   // Time the app spent backgrounded while a session was actively running —
   // the one "distracted" signal we can measure honestly without a native
@@ -258,9 +271,7 @@ export const FocusScreen: React.FC<Props> = ({
 
     await taskComplete();
 
-    if (userId) {
-      syncFocusLog(userId, updatedLog);
-    }
+    sendToLeaderboardRef.current(updatedLog);
 
     onExternalFinish?.(completedDurationMins * 60);
   }, [userId, taskComplete, onExternalFinish]);
@@ -489,7 +500,7 @@ export const FocusScreen: React.FC<Props> = ({
           date: devNow().toDateString(), mins: elapsedSeconds / 60, timestamp: devNow().toISOString(),
         });
         setFocusLog(updatedLog);
-        if (userId) syncFocusLog(userId, updatedLog);
+        sendToLeaderboardRef.current(updatedLog);
       }
     }
     distractedSecondsRef.current = 0;
@@ -596,7 +607,7 @@ export const FocusScreen: React.FC<Props> = ({
           date: devNow().toDateString(), mins: elapsedSeconds / 60, timestamp: devNow().toISOString(),
         }).then(updatedLog => {
           setFocusLog(updatedLog);
-          if (userId) void syncFocusLog(userId, updatedLog);
+          sendToLeaderboardRef.current(updatedLog);
         });
       }
     }

@@ -26,7 +26,7 @@ import { supabase } from '../lib/supabase';
 import { FocusSessionProvider, useFocusSessionStatus } from '../context/FocusSessionContext';
 import { FocusMiniPlayer } from '../components/FocusMiniPlayer';
 import { ScheduleNowBar } from '../components/schedule/ScheduleNow';
-import { importScheduleFocus } from '../utils/scheduleFocus';
+import { importScheduleFocus, subscribeScheduleAnswers } from '../utils/scheduleFocus';
 import { loadDevOffset, subscribeDevClock } from '../utils/devClock';
 import { saveFocusLog, loadFocusLog, saveBestFlameMins } from '../utils/focusLog';
 import { saveDistractionLog } from '../utils/distractionLog';
@@ -572,7 +572,9 @@ const AppNavigatorInner: React.FC = () => {
     void run();
     const timer = setInterval(() => void run(), 120_000);
     const sub = RNAppState.addEventListener('change', s => { if (s === 'active') void run(); });
-    return () => { clearInterval(timer); sub.remove(); };
+    // "Yes, I did it" on a Work block: its hours go to the leaderboard now, not at the next check
+    const off = subscribeScheduleAnswers(() => void run());
+    return () => { clearInterval(timer); sub.remove(); off(); };
   }, [signedIn, regularAccount, screen]);
 
   // Best-effort, quiet save of onboarding progress so far — called after
