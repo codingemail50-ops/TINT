@@ -13,7 +13,7 @@ import androidx.core.app.NotificationCompat
 import org.json.JSONObject
 
 // Every pop-up alert TINT shows (heads-ups before a block, good morning, daily progress, session over, ...) as a card in
-// the same style as the always-on schedule card: a flat coloured block, a bold heading and a line under it.
+// the same style as the always-on schedule card: a flat coloured card with the TINT header, a bold heading and a line under it.
 // Android's own notification scheduling cannot do custom looks, so TINT schedules them itself:
 //   - the app sends each alert (id, time, words, colour) and it is saved on the phone;
 //   - an alarm (the phone's alarm clock service) wakes TINT at that time and the card is posted;
@@ -117,9 +117,17 @@ internal object AlertCards {
         manager.createNotificationChannel(channel)
       }
       val l = AlertLook.of(look)
+      val timeText = android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date())
       fun views(layout: Int): RemoteViews {
         val v = RemoteViews(ctx.packageName, layout)
+        val soft = (l.fg and 0x00FFFFFF) or 0xBF000000.toInt()
         v.setInt(R.id.alert_root, "setBackgroundColor", l.bg)
+        // the small header the system draws for the timer and schedule cards: round badge with the flame, "TINT", the time
+        v.setInt(R.id.alert_icon_bg, "setColorFilter", l.fg)
+        v.setInt(R.id.alert_icon, "setColorFilter", l.bg)
+        v.setTextColor(R.id.alert_app, soft)
+        v.setTextViewText(R.id.alert_time, "· $timeText")
+        v.setTextColor(R.id.alert_time, soft)
         v.setTextViewText(R.id.alert_title, title)
         v.setTextColor(R.id.alert_title, l.fg)
         v.setTextViewText(R.id.alert_body, body)
@@ -140,7 +148,11 @@ internal object AlertCards {
           .setContentIntent(open)
           .setCustomContentView(views(R.layout.notification_alert))
           .setCustomBigContentView(views(R.layout.notification_alert_big))
-          .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+          // No DecoratedCustomViewStyle: the card draws its own header and fills the whole notification (see
+          // notification_alert.xml), so it is rounded and coloured like the timer and schedule cards.
+          // Each alert is its own group, so the phone does not fold several of them into one grey "TINT" bundle.
+          .setGroup("tint_alert_$notificationId")
+          .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_ALL)
           .build()
       )
     } catch (e: Exception) { }

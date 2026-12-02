@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    A pop-up alert in the same style as the schedule card (notification_schedule.xml): a flat coloured block, the same font,
-    a bold heading and a line of text under it. The colours are set from code (AlertCards.kt). Collapsed: one line each.
+    A pop-up alert, collapsed. Android only colours the whole notification (and so rounds a coloured card) for a foreground
+    service, which the timer and schedule cards are. An alert is not one, so it draws the whole card itself, edge to edge:
+    the flat colour fills the notification (Android rounds its corners), and the small header the system would draw
+    (flame, "TINT", the time) is drawn here, so an alert looks the same as the timer and schedule cards.
+    No DecoratedCustomViewStyle for this reason (AlertCards.kt). Sizes are in dp, not sp, so a large system font cannot push
+    the card past the height Android gives a collapsed notification. Colours are set from code.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/alert_root"
@@ -9,24 +13,71 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:paddingHorizontal="16dp"
-    android:paddingTop="2dp"
-    android:paddingBottom="10dp">
+    android:paddingTop="8dp"
+    android:paddingBottom="9dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="18dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <FrameLayout
+            android:layout_width="18dp"
+            android:layout_height="18dp">
+            <ImageView
+                android:id="@+id/alert_icon_bg"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:src="@drawable/alert_icon_circle"
+                android:contentDescription="@null" />
+            <ImageView
+                android:id="@+id/alert_icon"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:padding="3dp"
+                android:src="@drawable/ic_stat_tint"
+                android:contentDescription="@null" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/alert_app"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:includeFontPadding="false"
+            android:singleLine="true"
+            android:text="TINT"
+            android:textSize="12dp" />
+
+        <TextView
+            android:id="@+id/alert_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="5dp"
+            android:includeFontPadding="false"
+            android:singleLine="true"
+            android:textSize="12dp" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/alert_title"
         android:layout_width="match_parent"
+        android:layout_marginStart="52dp"
         android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
         android:includeFontPadding="false"
         android:singleLine="true"
         android:ellipsize="end"
-        android:textSize="18dp"
+        android:textSize="17dp"
         android:textStyle="bold" />
 
     <TextView
         android:id="@+id/alert_body"
         android:layout_width="match_parent"
+        android:layout_marginStart="52dp"
         android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
+        android:layout_marginTop="2dp"
         android:includeFontPadding="false"
         android:singleLine="true"
         android:ellipsize="end"

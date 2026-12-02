@@ -76,6 +76,7 @@ Updated 2 Dec 2026 (night). Plain words. Ask for details only when you want them
   - Streak is not shown anywhere any more; the flame uses "days in a row with 30+ minutes of focus".
   - Removed completely: the Distracted tracking, the category donut, the task list in the recap, the old self-reported permission toggles, 4 unused files.
   - Not done: real Android home-screen widgets (the cards are inside Accessories for now), naming a stopwatch result, a Notifications row in Settings, the old hidden task code (it still feeds the leaderboard's streak column), the daily motivation card is still there.
+- Pop-up alert look (2 Dec, from your photos): Android folded several alerts into one grey "TINT" bundle and could not round or colour their frame (only the timer / schedule cards can, because they belong to the running service). Fix: each alert is its own notification (never bundled) and draws the whole card itself, edge to edge, with the same small header (flame, TINT, time) and indented text as the timer / schedule cards. NOT seen on a phone yet; if the phone clips the opened version, tell me what you see.
 - Debug report (1 Dec): docs/DEBUG-REPORT.md. 10 problems found and fixed, 8 left for your decision or a phone test.
 - Decision (1 Dec): no iPhone / web app for blocking (iPhone does not let a website block apps). Android first; App Store app later once there is a brand and funding. The laptop version and the Chrome/Edge extension stay as lower priority.
 - Next (owner's list): go page by page: finish one page, declutter, next page.

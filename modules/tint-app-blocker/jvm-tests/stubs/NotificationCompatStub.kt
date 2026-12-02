@@ -12,6 +12,7 @@ class NotificationCompat {
     const val PRIORITY_HIGH = 1
     const val FOREGROUND_SERVICE_IMMEDIATE = 1
     const val CATEGORY_REMINDER = "reminder"
+    const val GROUP_ALERT_ALL = 0
   }
   open class Style
   class DecoratedCustomViewStyle : Style()
@@ -32,6 +33,8 @@ class NotificationCompat {
     fun setCustomContentView(v: RemoteViews?) = this
     fun setCustomBigContentView(v: RemoteViews?) = this
     fun setStyle(s: Style?) = this
+    fun setGroup(g: String?) = this
+    fun setGroupAlertBehavior(b: Int) = this
     fun setLargeIcon(b: Bitmap?) = this
     fun addAction(i: Int, t: CharSequence?, p: PendingIntent?) = this
     fun build(): Notification = throw NotImplementedError()
