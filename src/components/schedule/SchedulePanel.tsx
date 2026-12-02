@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, AppState, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, Pressable, AppState } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, runOnJS, interpolate, Extrapolation, Easing, type SharedValue } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Colors, Fonts, T } from '../../constants/theme';
@@ -207,7 +207,6 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
   const tutorialOn = full && ready && sleepAsked && (!tutorialDone || replay);
   // step 0 is shown over the home screen while the sheet is still closed: "swipe the orange bar up"
   const openStepOn = !full && ready && (!tutorialDone || replay) && tStep === 0;
-  const { height: windowH } = useWindowDimensions();
   const handleRef = useRef<View>(null);
   const [handleY, setHandleY] = useState<number | null>(null);
   const measureHandle = useCallback(() => { handleRef.current?.measureInWindow?.((_x, y) => { if (Number.isFinite(y) && y > 0) setHandleY(y); }); }, []);
@@ -399,11 +398,11 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
       </Animated.View>
 
       {tutorialOn && !edit && !ask && !sleepEdit && !settingsOpen && (
-        <Tutorial step={tStep} bottom={bottomInset + 10} onNext={() => nextStep()} onSkip={skipTutorial} />
+        <Tutorial step={tStep} onNext={() => nextStep()} onSkip={skipTutorial} />
       )}
       {openStepOn && handleY !== null && (
         <Portal id="tutorial-open">
-          <Tutorial step={0} bottom={windowH - handleY + 70} anchorY={handleY} onNext={() => snapTo('full')} onSkip={skipTutorial} />
+          <Tutorial step={0} anchorY={handleY} onNext={() => snapTo('full')} onSkip={skipTutorial} />
         </Portal>
       )}
       {full && <UndoToast visible={!!undo} onUndo={onUndo} bottom={bottomInset + 8} />}

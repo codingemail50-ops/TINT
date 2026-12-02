@@ -1,10 +1,11 @@
 import React, { useEffect } from 'react';
 import { View, Text, StyleSheet, Pressable, useWindowDimensions } from 'react-native';
-import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withTiming, Easing, interpolate, cancelAnimation } from 'react-native-reanimated';
+import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withTiming, Easing, interpolate, cancelAnimation, FadeIn } from 'react-native-reanimated';
 import { Colors, Fonts, T } from '../../constants/theme';
 
-// The first-time guide, like a game's tutorial: a card at the bottom says what to do, a small looping
-// animation shows it, and it moves on by itself as soon as you do the thing.
+// The first-time guide, like a game's tutorial: a small looping animation shows what to do, and a small text bubble
+// right next to it says it (with Next inside). It moves on by itself as soon as you do the thing, and the bubble goes
+// with it. (The text used to sit in a card at the bottom, where the thumb doing the gesture covered it: friends' test, 2 Dec.)
 //   0 swipe the orange Schedule bar up -> moves on when the schedule opens (this card sits over the home screen)
 //   1 hold an empty time and drag   -> moves on when a block is created
 //   2 name it (the hint sits inside edit mode)  -> moves on at Done
@@ -152,17 +153,48 @@ const GearArrow: React.FC = () => {
 
 interface Props {
   step: number;
-  bottom: number;
   onNext: () => void;
   onSkip: () => void;
   /** Step 0 only: where the orange bar is on the screen (its top, in window coordinates), so the swipe is shown on it. */
   anchorY?: number;
 }
 
-export const Tutorial: React.FC<Props> = ({ step, bottom, onNext, onSkip, anchorY }) => {
-  const { width: W } = useWindowDimensions();
-  const cx = Math.min(W, 520) / 2 + Math.max(0, (W - 520) / 2);
+// Where the animations are drawn (steps 1, 3, 4): the bubble sits just above them, clear of the thumb.
+const DEMO_TOP = 290;
+const BUBBLE_W = 300;
+
+/** The text bubble: what to do, Next inside it. `arrow` points at the animation. */
+const Bubble: React.FC<{ step: number; pos: object; arrow: 'down' | 'up' | 'none'; arrowRight?: boolean; onNext: () => void; onSkip: () => void }> = ({ step, pos, arrow, arrowRight, onNext, onSkip }) => {
   const text = STEP_TEXT[step] ?? STEP_TEXT[0];
+  const tip = <View style={[styles.tip, arrow === 'down' ? styles.tipDown : styles.tipUp, arrowRight ? { alignSelf: 'flex-end', marginRight: 22 } : { alignSelf: 'center' }]} />;
+  return (
+    <Animated.View key={step} entering={FadeIn.duration(220)} style={[styles.bubbleWrap, pos]} testID="tutorial-card">
+      {arrow === 'up' && tip}
+      <View style={styles.bubble}>
+        <View style={styles.cardHead}>
+          <Text style={styles.count} testID="tutorial-count">{step + 1} of {TUTORIAL_STEPS}</Text>
+          <Pressable onPress={onSkip} hitSlop={10} testID="tutorial-skip" accessibilityRole="button"><Text style={styles.skip}>Skip</Text></Pressable>
+        </View>
+        <Text style={styles.title} testID="tutorial-title">{text.title}</Text>
+        <Text style={styles.body}>{text.body}</Text>
+        <Pressable onPress={onNext} hitSlop={8} style={styles.next} testID="tutorial-next" accessibilityRole="button">
+          <Text style={styles.nextText}>{step === TUTORIAL_STEPS - 1 ? 'Finish' : 'Next'}</Text>
+        </Pressable>
+      </View>
+      {arrow === 'down' && tip}
+    </Animated.View>
+  );
+};
+
+export const Tutorial: React.FC<Props> = ({ step, onNext, onSkip, anchorY }) => {
+  const { width: W, height: H } = useWindowDimensions();
+  const cx = Math.min(W, 520) / 2 + Math.max(0, (W - 520) / 2);
+  const left = Math.max(12, cx - BUBBLE_W / 2);
+  const width = Math.min(BUBBLE_W, W - 24);
+  // step 0: above the finger swiping up the orange bar; 1, 3, 4: above the animation; 5: under the arrow at the ⋯ button
+  const pos = step === 0 ? { left, width, bottom: H - (anchorY ?? H - 200) + 62 }
+    : step === 5 ? { right: 12, width, top: 128 }
+    : { left, width, bottom: H - DEMO_TOP - 18 };
   return (
     <View style={[StyleSheet.absoluteFill, styles.root]} pointerEvents="box-none" testID="tutorial">
       {step === 0 && anchorY !== undefined && <SwipeUpDemo cx={cx} y={anchorY - 50} />}
@@ -170,30 +202,13 @@ export const Tutorial: React.FC<Props> = ({ step, bottom, onNext, onSkip, anchor
       {step === 3 && <View style={styles.demoPos} pointerEvents="none"><MoveDemo cx={cx} /></View>}
       {step === 4 && <View style={styles.demoPos} pointerEvents="none"><PinchDemo cx={cx} /></View>}
       {step === 5 && <GearArrow />}
-
-      <View style={[styles.card, { bottom }]} testID="tutorial-card">
-        <View style={styles.cardHead}>
-          <Text style={styles.count} testID="tutorial-count">{step + 1} of {TUTORIAL_STEPS}</Text>
-          <View style={styles.dots}>
-            {Array.from({ length: TUTORIAL_STEPS }, (_, i) => <View key={i} style={[styles.dot, i === step && styles.dotOn, i < step && styles.dotDone]} />)}
-          </View>
-        </View>
-        <Text style={styles.title} testID="tutorial-title">{text.title}</Text>
-        <Text style={styles.body}>{text.body}</Text>
-        <View style={styles.actions}>
-          <Pressable onPress={onSkip} hitSlop={10} testID="tutorial-skip" accessibilityRole="button"><Text style={styles.skip}>Skip tutorial</Text></Pressable>
-          <Pressable onPress={onNext} hitSlop={10} style={styles.next} testID="tutorial-next" accessibilityRole="button">
-            <Text style={styles.nextText}>{step === TUTORIAL_STEPS - 1 ? 'Finish' : 'Next'}</Text>
-          </Pressable>
-        </View>
-      </View>
+      <Bubble step={step} pos={pos} arrow={step === 5 ? 'up' : step === 2 ? 'none' : 'down'} arrowRight={step === 5} onNext={onNext} onSkip={onSkip} />
     </View>
   );
 };
-
 const styles = StyleSheet.create({
   root: { zIndex: 30, elevation: 30 },
-  demoPos: { position: 'absolute', left: 0, right: 0, top: 250, height: DEMO_H },
+  demoPos: { position: 'absolute', left: 0, right: 0, top: DEMO_TOP, height: DEMO_H },
   demo: { ...StyleSheet.absoluteFillObject },
   trail: { position: 'absolute', width: 3, borderRadius: 2, backgroundColor: Colors.pop },
   finger: { position: 'absolute', width: FINGER, height: FINGER, borderRadius: FINGER / 2, backgroundColor: T('rgba(255,255,255,0.55)'), borderWidth: 2, borderColor: T('#fff') },
@@ -203,20 +218,19 @@ const styles = StyleSheet.create({
   demoBlockText: { color: T('#fff'), fontSize: 14, fontFamily: Fonts.semibold },
   ghost: { position: 'absolute', borderRadius: 14, borderWidth: 2, borderStyle: 'dashed', borderColor: T('#555') },
   bar: { position: 'absolute', height: 2, backgroundColor: T('#fff') },
-  gearArrow: { position: 'absolute', right: 14, top: 70, alignItems: 'center' },
+  gearArrow: { position: 'absolute', right: 14, top: 64, alignItems: 'center' },
   gearArrowText: { color: Colors.pop, fontSize: 34, lineHeight: 36, fontFamily: Fonts.bold },
   gearArrowLabel: { color: Colors.pop, fontSize: 12, fontFamily: Fonts.bold },
-  card: { position: 'absolute', left: 14, right: 14, maxWidth: 520, alignSelf: 'center', backgroundColor: T('#17171b'), borderRadius: 20, padding: 16, borderWidth: 1, borderColor: T('#34343c'), shadowColor: T('#000'), shadowOpacity: 0.6, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 20 },
+  bubbleWrap: { position: 'absolute' },
+  bubble: { backgroundColor: T('#17171b'), borderRadius: 16, paddingVertical: 12, paddingHorizontal: 14, borderWidth: 1.5, borderColor: Colors.pop, shadowColor: T('#000'), shadowOpacity: 0.6, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 20 },
+  tip: { width: 0, height: 0, borderLeftWidth: 9, borderRightWidth: 9, borderLeftColor: 'transparent', borderRightColor: 'transparent' },
+  tipDown: { borderTopWidth: 10, borderTopColor: Colors.pop },
+  tipUp: { borderBottomWidth: 10, borderBottomColor: Colors.pop },
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   count: { color: Colors.pop, fontSize: 11, letterSpacing: 1, fontFamily: Fonts.bold },
-  dots: { flexDirection: 'row', gap: 5 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: T('#3a3a42') },
-  dotOn: { backgroundColor: Colors.pop, width: 16 },
-  dotDone: { backgroundColor: T('#8d8d99') },
-  title: { color: T('#fff'), fontSize: 18, fontFamily: Fonts.bold, marginTop: 8 },
-  body: { color: T('#b4b4be'), fontSize: 14, lineHeight: 20, fontFamily: Fonts.regular, marginTop: 4 },
-  actions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 },
+  title: { color: T('#fff'), fontSize: 16, fontFamily: Fonts.bold, marginTop: 4 },
+  body: { color: T('#b4b4be'), fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular, marginTop: 3 },
   skip: { color: T('#8d8d99'), fontSize: 13, fontFamily: Fonts.semibold },
-  next: { backgroundColor: Colors.pop, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 18 },
+  next: { alignSelf: 'flex-end', backgroundColor: Colors.pop, borderRadius: 10, paddingVertical: 6, paddingHorizontal: 16, marginTop: 10 },
   nextText: { color: T('#000'), fontSize: 14, fontFamily: Fonts.bold },
 });
