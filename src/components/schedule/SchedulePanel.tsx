@@ -314,6 +314,9 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
   const monthT = useAnimatedStyle(() => ({ opacity: fadeIn(phases(z.value).t2) }));
   const gear = useAnimatedStyle(() => ({ opacity: 1 - phases(z.value).t }));
 
+  // (a hook: it must stay ABOVE the `containerHeight <= 0` early return below, or the number of hooks changes between renders and the app crashes)
+  const stripStyle = useAnimatedStyle(() => ({ transform: [{ translateX: stripX.value }], opacity: 1 - Math.min(0.5, Math.abs(stripX.value) / (width * 0.8)) }));
+
   const bodyH = Math.max(0, containerHeight - HEADER_H);
 
   const sheetStyle = useAnimatedStyle(() => ({
@@ -341,7 +344,6 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
         runOnJS(step)(dir as 1 | -1);
       } else stripX.value = withTiming(0, { duration: 160 });
     });
-  const stripStyle = useAnimatedStyle(() => ({ transform: [{ translateX: stripX.value }], opacity: 1 - Math.min(0.5, Math.abs(stripX.value) / (width * 0.8)) }));
   const pickStrip = (d: string) => { setDate(d); if (level > 0) zoomTo(0); };
 
   return (

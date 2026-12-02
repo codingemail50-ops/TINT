@@ -1,6 +1,6 @@
 # TINT: what you need to know (short version)
 
-Updated 1 Dec 2026. Plain words. Ask for details only when you want them.
+Updated 2 Dec 2026. Plain words. Ask for details only when you want them.
 
 ## Done
 - Sign-in loop fixed. Profile can no longer be wiped.
@@ -60,6 +60,8 @@ Updated 1 Dec 2026. Plain words. Ask for details only when you want them.
   - Round 3, sessions: leaving a Work session is now 3 steps like the timer (Leave session, "Leave early?", HOLD 3 seconds); when you are out of the session the big timer STOPS where you left it (also the notification card), an "Away 04:12" counter runs, and the screen and reminders urge you to resume; Break screen has an orange "Get back to work" -> "Giving up your break? Damn, you're dedicated." -> the rest of the break becomes a Work session called "Back to work" (blocked, counted, tickable); all new wording lives in src/constants/voice.ts so you can change the tone in one place.
   - Round 4, notifications: the focus timer ("Timer" + countdown + squares), the 7 Day Lock In, the schedule and ALL pop-up alerts are now the same card (flat colour block, bold heading, line under it; black / white for breaks / orange / dark grey). Pop-up alerts are scheduled and shown by TINT itself (alarm clock service) so they can have this look; they survive a restart. The timer card has no pause / end buttons any more (pause stays in the app). Tapping an alert opens the app (not a specific tab).
   - Round 5, light mode: Profile -> Appearance -> Switch. The choice is saved and TINT restarts for a second. Greys turn over (black <-> white, dark grey <-> light grey), orange / green / red stay. Edit mode, the Now screen and the "Did you do it?" bar keep their own colours on purpose. Needs checking screen by screen on a phone: any grey written in an unusual way may stay dark.
+- Crash after Google login (2 Dec, my mistake): "Rendered more hooks than during the previous render" in the schedule panel. One line of code sat after an early exit, so React lost count when the panel first got its size. Moved above the exit. Fixed on my side, NOT built yet. New check: scripts/check-hooks.sh scans every screen for this mistake (clean now).
+- Leaderboard delay after a long session (2 Dec): two real bugs fixed (a stale user id silently skipped the send; no send right after "Did you do it?" tick). Fixed on my side, NOT built yet. A scheduled Work block only counts after you tick it, and needs apps picked + permissions.
 - Debug report (1 Dec): docs/DEBUG-REPORT.md. 10 problems found and fixed, 8 left for your decision or a phone test.
 - Decision (1 Dec): no iPhone / web app for blocking (iPhone does not let a website block apps). Android first; App Store app later once there is a brand and funding. The laptop version and the Chrome/Edge extension stay as lower priority.
 - Next (owner's list): go page by page: finish one page, declutter, next page.
