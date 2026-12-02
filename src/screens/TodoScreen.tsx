@@ -25,6 +25,7 @@ import { SchedulePanel, PEEK_HEIGHT } from '../components/schedule/SchedulePanel
 import { examMarks } from '../schedule/exams.ts';
 import { now as devNow, subscribeDevClock } from '../utils/devClock';
 import { focusStreakDays } from '../schedule/focusStreak';
+import { importScheduleFocus } from '../utils/scheduleFocus';
 
 const CATEGORIES = [
   'Study', 'Practice', 'Revision', 'Reading', 'Writing',
@@ -36,7 +37,7 @@ function formatHrsMins(mins: number): string {
   const m = mins % 60;
   if (h === 0) return `${m}m`;
   if (m === 0) return `${h}h`;
-  return `${h}h${m}m`;
+  return `${h}h ${m}m`;
 }
 
 // ── Main Screen ───────────────────────────────────────────────────────────────
@@ -231,11 +232,19 @@ export const TodoScreen: React.FC<Props> = ({
   const priorityGroup = displayTasks.filter(t => !t.completed && t.id !== timerTaskId && t.priority === 'high');
   const todoGroup = displayTasks.filter(t => !t.completed && t.id !== timerTaskId && t.priority !== 'high');
   const doneGroup = displayTasks.filter(t => t.completed);
+  // "Keep updating": while this screen is on view, Work block time is added to the log every 20 seconds (the log tells the
+  // number below, the flame and the leaderboard), and a running timer already writes its own minutes as it goes.
+  useEffect(() => {
+    if (!visible) return;
+    const tickNow = () => { void importScheduleFocus(); };
+    tickNow();
+    const id = setInterval(tickNow, 20_000);
+    return () => clearInterval(id);
+  }, [visible]);
+
   const focusTodayExact = computeFocusStats(focusLog).today;
-  const focusToday = Math.round(focusTodayExact);
-  const dailyGoal = appState.user?.dailyFocusGoalMins ?? 0;
   const flameStreak = focusStreakDays(focusLog, devNow());          // days in a row with 30+ minutes; only the flame uses it
-  const focusAllTime = computeFocusStats(focusLog).allTime;     // everything focused with TINT, from your own log
+  const focusAllMins = Math.round(computeFocusStats(focusLog).allTime);     // everything focused with TINT, from your own log
 
   // Today setting a new personal-best total is what pushes the flame's
   // carry-over floor up for good — this only ever raises bestFlameMins,
@@ -463,16 +472,9 @@ export const TodoScreen: React.FC<Props> = ({
 
             {/* Everything focused with TINT, so every visit shows how much the app has done for you; today's number
                 sits under it. (This replaced the Focused / Distracted pills: too much analytics on one screen.) */}
-            <TouchableOpacity style={styles.totalBlock} onPress={onNavigateProfile} activeOpacity={0.85} testID="total-focus">
-              <Text style={styles.totalLabel}>{focusAllTime >= 60 ? 'FOCUSED WITH TINT' : 'FOCUS WITH TINT'}</Text>
-              {focusAllTime >= 60 ? (
-                <Text style={styles.totalValue}>{formatHrsMins(Math.round(focusAllTime))}</Text>
-              ) : (
-                <Text style={styles.totalFirst}>Your first hour starts here</Text>
-              )}
-              <Text style={styles.totalToday}>
-                Today {formatHrsMins(focusToday)}{dailyGoal > 0 ? ` of ${formatHrsMins(dailyGoal)}` : ''}
-              </Text>
+            <TouchableOpacity style={styles.totalBlock} onPress={onNavigateProfile} activeOpacity={0.85} testID="total-focus" accessibilityRole="button" accessibilityLabel={`Focused with TINT, ${formatHrsMins(focusAllMins)}`}>
+              <Text style={styles.totalLabel}>FOCUSED WITH TINT</Text>
+              <Text style={styles.totalValue} testID="total-focus-value">{formatHrsMins(focusAllMins)}</Text>
             </TouchableOpacity>
 
             {/* Exam countdown, right under it */}
@@ -848,15 +850,14 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5, textTransform: 'uppercase', lineHeight: 28,
   },
 
-  // the same size and layout as the exam countdown card under it: label, a pixel number, a small line (slightly smaller number)
+  // One centred rounded box: "FOCUSED WITH TINT" and, beside it, the hours (kept up to date while you focus)
   totalBlock: {
-    alignSelf: 'stretch', marginTop: 6, marginBottom: 12, padding: Spacing.md,
-    borderRadius: BorderRadius.md, backgroundColor: Colors.surfaceElevated, borderWidth: 1, borderColor: Colors.gray[700],
+    alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 6, marginBottom: 14,
+    paddingVertical: 12, paddingHorizontal: Spacing.lg, borderRadius: BorderRadius.md,
+    backgroundColor: Colors.surfaceElevated, borderWidth: 1, borderColor: Colors.gray[700],
   },
-  totalLabel: { ...Typography.labelSmall, fontFamily: Fonts.bold, color: Colors.gray[300], textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 },
-  totalValue: { fontFamily: Fonts.pixel, fontSize: 28, color: Colors.textPrimary, letterSpacing: 0 },
-  totalFirst: { fontFamily: Fonts.pixel, fontSize: 22, color: Colors.textPrimary, letterSpacing: 0 },
-  totalToday: { ...Typography.bodySmall, color: Colors.textMuted, marginTop: 2 },
+  totalLabel: { ...Typography.labelSmall, fontFamily: Fonts.bold, color: Colors.gray[300], textTransform: 'uppercase', letterSpacing: 0.5 },
+  totalValue: { fontFamily: Fonts.pixel, fontSize: 28, lineHeight: 30, color: Colors.textPrimary, letterSpacing: 0 },
 
   // Scroll / list
   scroll: { flex: 1 },
