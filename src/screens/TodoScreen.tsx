@@ -464,11 +464,9 @@ export const TodoScreen: React.FC<Props> = ({
             {/* Everything focused with TINT, so every visit shows how much the app has done for you; today's number
                 sits under it. (This replaced the Focused / Distracted pills: too much analytics on one screen.) */}
             <TouchableOpacity style={styles.totalBlock} onPress={onNavigateProfile} activeOpacity={0.85} testID="total-focus">
+              <Text style={styles.totalLabel}>{focusAllTime >= 60 ? 'FOCUSED WITH TINT' : 'FOCUS WITH TINT'}</Text>
               {focusAllTime >= 60 ? (
-                <>
-                  <Text style={styles.totalLabel}>FOCUSED WITH TINT</Text>
-                  <Text style={styles.totalValue}>{formatHrsMins(Math.round(focusAllTime))}</Text>
-                </>
+                <Text style={styles.totalValue}>{formatHrsMins(Math.round(focusAllTime))}</Text>
               ) : (
                 <Text style={styles.totalFirst}>Your first hour starts here</Text>
               )}
@@ -850,14 +848,15 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5, textTransform: 'uppercase', lineHeight: 28,
   },
 
+  // the same size and layout as the exam countdown card under it: label, a pixel number, a small line (slightly smaller number)
   totalBlock: {
-    alignSelf: 'stretch', alignItems: 'center', marginTop: 6, marginBottom: 14, paddingVertical: 14, paddingHorizontal: Spacing.lg,
-    borderRadius: BorderRadius.lg, backgroundColor: Colors.surfaceElevated, borderWidth: 1, borderColor: Colors.gray[700],
+    alignSelf: 'stretch', marginTop: 6, marginBottom: 12, padding: Spacing.md,
+    borderRadius: BorderRadius.md, backgroundColor: Colors.surfaceElevated, borderWidth: 1, borderColor: Colors.gray[700],
   },
-  totalLabel: { fontSize: 11, color: Colors.textSecondary, fontFamily: Fonts.semibold, letterSpacing: 1.4 },
-  totalValue: { fontFamily: Fonts.pixel, fontSize: 40, lineHeight: 44, color: Colors.textPrimary, marginTop: 2 },
-  totalFirst: { fontFamily: Fonts.pixel, fontSize: 26, lineHeight: 30, color: Colors.textPrimary },
-  totalToday: { fontSize: 13, color: Colors.textSecondary, fontFamily: Fonts.semibold, marginTop: 6 },
+  totalLabel: { ...Typography.labelSmall, fontFamily: Fonts.bold, color: Colors.gray[300], textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 },
+  totalValue: { fontFamily: Fonts.pixel, fontSize: 28, color: Colors.textPrimary, letterSpacing: 0 },
+  totalFirst: { fontFamily: Fonts.pixel, fontSize: 22, color: Colors.textPrimary, letterSpacing: 0 },
+  totalToday: { ...Typography.bodySmall, color: Colors.textMuted, marginTop: 2 },
 
   // Scroll / list
   scroll: { flex: 1 },

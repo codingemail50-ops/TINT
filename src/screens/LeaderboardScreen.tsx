@@ -6,6 +6,7 @@ import { LeaderboardEntry, LeaderboardPeriod, minsForPeriod, splitLockedIn } fro
 import { LeaderboardCard } from '../components/LeaderboardCard';
 import { LeaderboardPodium } from '../components/LeaderboardPodium';
 import { FriendsPanel } from '../components/FriendsPanel';
+import { StatusBarShield } from '../components/StatusBarShield';
 import { useLockInRunning } from '../hooks/useLockInRunning';
 import { AppState } from '../utils/storage';
 import { loadLeaderboard, loadFriendsLeaderboard, CloudLeaderboardRow, isFocusSyncPending } from '../utils/supabaseStorage';
@@ -235,6 +236,7 @@ export const LeaderboardScreen: React.FC<Props> = ({ appState, userId }) => {
         </Pressable>
       </Modal>
       </KeyboardAvoidingView>
+      <StatusBarShield />
     </View>
   );
 };

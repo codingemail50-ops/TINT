@@ -6,10 +6,11 @@ import { Portal, useBackClose } from '../utils/overlayPortal';
 import { formatStopwatch, lapSplits } from '../utils/stopwatchFormat';
 import { EMPTY_DATA, loadWatch, saveWatch, swElapsed, swLap, swReset, swStart, swStop, type StopwatchData } from '../utils/generalStopwatch';
 
-// A plain Android-style stopwatch (Accessories). Start / Stop, Reset, Lap. It looks the same in light and dark mode on purpose.
+// The stopwatch (Accessories): the layout of a phone's stopwatch (big time, then Start / Stop, Reset, Lap) in TINT's own
+// look: black, orange, pixel numbers and the app's rounded rectangle buttons. It looks the same in light and dark mode.
 const C = {
-  bg: '#16120D', text: '#EDE0D4', sub: '#A89C90', head: '#EDE0D4',
-  start: '#3E4D28', startText: '#C8EAA8', stop: '#FDB3AB', stopText: '#7A0B0B', other: '#3B322E', otherText: '#EDE0D4',
+  bg: '#060608', text: '#FFFFFF', sub: '#8D8D99', head: '#FFFFFF', line: '#26262B',
+  start: '#FF6A00', startText: '#000000', stop: '#F5F5F5', stopText: '#000000', other: '#292929', otherText: '#FFFFFF',
 };
 
 export const StopwatchScreen: React.FC<{ onClose: () => void }> = ({ onClose }) => {
@@ -93,16 +94,16 @@ const styles = StyleSheet.create({
   screen: { ...StyleSheet.absoluteFillObject, backgroundColor: C.bg, paddingTop: 54, paddingBottom: 36 },
   head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, height: 56 },
   back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 26, fontFamily: Fonts.regular, color: C.head, marginLeft: 4 },
-  time: { fontSize: 76, lineHeight: 92, fontFamily: Fonts.regular, color: C.text, textAlign: 'center', marginTop: 40, paddingHorizontal: 20, fontVariant: ['tabular-nums'] },
+  title: { fontSize: 26, fontFamily: Fonts.pixel, color: C.head, marginLeft: 4, letterSpacing: 0.5 },
+  time: { fontSize: 72, lineHeight: 84, fontFamily: Fonts.pixel, color: C.text, textAlign: 'center', marginTop: 44, paddingHorizontal: 20, letterSpacing: 0 },
   laps: { flex: 1, marginTop: 10 },
-  lapRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#2A231E' },
-  lapN: { flex: 1, color: C.sub, fontSize: 16, fontFamily: Fonts.regular },
-  lapT: { color: C.text, fontSize: 18, fontFamily: Fonts.regular, fontVariant: ['tabular-nums'], marginRight: 18 },
-  lapTotal: { color: C.sub, fontSize: 15, fontFamily: Fonts.regular, fontVariant: ['tabular-nums'], minWidth: 86, textAlign: 'right' },
+  lapRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line },
+  lapN: { flex: 1, color: C.sub, fontSize: 15, fontFamily: Fonts.semibold },
+  lapT: { color: C.text, fontSize: 20, fontFamily: Fonts.pixel, marginRight: 18 },
+  lapTotal: { color: C.sub, fontSize: 16, fontFamily: Fonts.pixel, minWidth: 96, textAlign: 'right' },
   buttons: { paddingHorizontal: 16, gap: 8 },
-  big: { height: 92, borderRadius: 46, alignItems: 'center', justifyContent: 'center' },
-  bigText: { fontSize: 24, fontFamily: Fonts.regular },
-  small: { height: 62, borderRadius: 31, alignItems: 'center', justifyContent: 'center' },
-  smallText: { fontSize: 21, fontFamily: Fonts.regular, color: C.otherText },
+  big: { height: 84, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  bigText: { fontSize: 22, fontFamily: Fonts.bold },
+  small: { height: 58, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  smallText: { fontSize: 18, fontFamily: Fonts.semibold, color: C.otherText },
 });

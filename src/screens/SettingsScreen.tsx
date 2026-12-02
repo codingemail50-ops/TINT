@@ -14,6 +14,7 @@ import { healthText } from '../schedule/nowSession';
 import { syncSoon, useSchedule } from '../schedule/store';
 import { askSwitchTheme, currentTheme } from '../utils/appearance';
 import { openPrivacyPolicy } from '../utils/accountDeletion';
+import { StatusBarShield } from '../components/StatusBarShield';
 
 // Settings: one tab, a few colour blocks so you can see where to go.
 //   orange  Blocked apps (the main one; it opens its own screen)
@@ -150,6 +151,7 @@ export const SettingsScreen: React.FC<Props> = ({ onShowTutorial }) => {
         </TouchableOpacity>
         <View style={{ height: 40 }} />
       </ScrollView>
+      <StatusBarShield />
       {appsOpen && <BlockedAppsScreen onClose={() => setAppsOpen(false)} onChanged={setAppIds} />}
       {disclosureModal}
     </View>

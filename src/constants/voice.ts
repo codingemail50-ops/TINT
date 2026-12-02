@@ -7,39 +7,39 @@
 export const VOICE = {
   // ── a Break is on ──
   breakLines: [
-    'Break time. Stretch, sip some water, stare at something far away.',
-    'You earned this. Snack responsibly.',
-    'Your brain is doing background updates. Let it.',
-    'Go touch some grass. A little. Then come back.',
+    'Break time. Stretch, sip some water, stare at something far away :)',
+    'You earned this. Snack responsibly ;)',
+    'Your brain is doing background updates. Let it :P',
+    'Go touch some grass. A little. Then come back :D',
   ],
   getBackToWork: 'Get back to work',
   skipBreak: {
     title: 'Giving up your break?',
-    body: 'Damn, you’re dedicated. Your break will be right here if you change your mind.',
+    body: 'Damn, you’re dedicated. Your break will be right here if you change your mind ;)',
     yes: 'Yes, back to work',
     no: 'Nah, keep the break',
   },
 
   // ── a Work block is on ──
   workLines: [
-    'Your chosen apps are asleep. You’re awake. Nice.',
+    'Your chosen apps are asleep. You’re awake. Nice :)',
     'Phone’s on lockdown. Go do the thing.',
-    'Just you and the work. We’ve got the distractions.',
+    'Just you and the work. We’ve got the distractions :)',
   ],
 
   // ── leaving a session (three steps: Leave, are you sure, hold) ──
   leave: {
     button: 'Leave session',
     title: 'Leave early?',
-    body: 'Your session will miss you. Don’t give up, there’s a reason you started.',
+    body: 'Your session will miss you. Don’t give up, there’s a reason you started :(',
     hold: 'Hold to leave',
-    held: 'See you soon',
+    held: 'See you soon :)',
     keepGoing: 'Tap anywhere to keep focusing',
   },
   outLines: [
-    'Your timer is waiting. Come back!',
-    'Psst. Your session is still here.',
-    'The timer’s paused. So is your progress.',
+    'Your timer is waiting. Come back! :(',
+    'Psst. Your session is still here ;)',
+    'The timer’s paused. So is your progress :|',
   ],
   resume: 'Resume session',
 

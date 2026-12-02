@@ -15,7 +15,7 @@ test('every pool has the lines the owner wrote, none empty, none too long for a 
     assert.equal(pool.length, n, `${name} count`);
     for (const line of pool) {
       assert.ok(line.trim().length > 0, name);
-      assert.ok(line.length <= 60, `${name} too long: ${line}`);
+      assert.ok(line.length <= 62, `${name} too long: ${line}`);
       assert.equal(new Set(pool).size, pool.length, `${name} has a repeat`);
     }
   }
@@ -55,7 +55,7 @@ test('session over: with and without progress', () => {
 test('lock in, morning, night, stopped', () => {
   assert.equal(C.lockInDoneCard('s').title, '7 Day Lock In complete');
   assert.equal(C.morningCard('s', 3, { title: 'Physics', startMs: at(9) }).title, 'Good morning · 3 blocks today');
-  assert.ok(C.morningCard('s', 3, { title: 'Physics', startMs: at(9) }).body.endsWith('First: Physics at 9:00 AM.'));
+  assert.ok(C.morningCard('s', 3, { title: 'Physics', startMs: at(9) }).body.includes('First: Physics at 9:00 AM.'));
   assert.equal(C.morningCard('s', 1, null).title, 'Good morning · 1 block today');
   assert.ok((C.MORNING_LINES as readonly string[]).includes(C.morningCard('s', 1, null).body));
   assert.equal(C.nightCard('s').title, 'Nothing planned for tomorrow');
@@ -106,4 +106,27 @@ test('every alert has a card colour from the palette, and the colours mean what 
   assert.equal(C.breakSoonCard('s', 'Break', at(12)).look, 'white');
   assert.equal(C.leftSessionCard('s', 2, 'x').look, 'orange');
   assert.equal(C.nightCard('s').look, 'grey');
+});
+
+test('faces: at most one per line, always last; most lines have one; joined messages keep it at the very end', () => {
+  const FACE = /(:\)|:D|;\)|:O|:P|:\||:\()/g;
+  const pools = { WORK_SOON_LINES: C.WORK_SOON_LINES, BREAK_SOON_LINES: C.BREAK_SOON_LINES, LEFT_2MIN_LINES: C.LEFT_2MIN_LINES, LEFT_10MIN_LINES: C.LEFT_10MIN_LINES,
+    SESSION_OVER_LINES: C.SESSION_OVER_LINES, LOCK_IN_DONE_LINES: C.LOCK_IN_DONE_LINES, MORNING_LINES: C.MORNING_LINES, NIGHT_LINES: C.NIGHT_LINES,
+    PROGRESS_LINES: C.PROGRESS_LINES, STOPPED_LINES: C.STOPPED_LINES };
+  let withFace = 0, all = 0;
+  for (const [name, pool] of Object.entries(pools)) for (const line of pool) {
+    const faces = line.match(FACE) ?? [];
+    assert.ok(faces.length <= 1, `${name}: more than one face: ${line}`);
+    if (faces.length === 1) assert.ok(new RegExp(`${faces[0].replace(/[|)(]/g, '\\$&')}$`).test(line), `${name}: face not last: ${line}`);
+    all++; withFace += faces.length;
+  }
+  assert.ok(withFace / all > 0.5 && withFace / all < 0.85, `faces on ${withFace} of ${all} lines`);
+  for (let i = 0; i < 40; i++) {
+    const b = C.sessionOverCard(`x${i}`, 45, { doneMin: 80, goalMin: 120 }).body;
+    assert.ok(b.includes('45 minutes of focus.'), b);
+    assert.ok((b.match(FACE) ?? []).length <= 1 && !/(:\)|:D|;\)|:O|:P|:\||:\()\s\S/.test(b), `face in the middle: ${b}`);
+  }
+  assert.deepEqual(C.splitFace('Nice work :D'), { text: 'Nice work.', face: ' :D' });
+  assert.deepEqual(C.splitFace('Ready? :|'), { text: 'Ready?', face: ' :|' });
+  assert.deepEqual(C.splitFace('No face here.'), { text: 'No face here.', face: '' });
 });

@@ -18,21 +18,21 @@ internal enum class AlertLook(val bg: Int, val fg: Int) {
 
 internal object AlertLines {
   val LEFT_2MIN = listOf(
-    "Hey, you stepped away. Your session is still running.",
-    "Your session is still going. Come back when you’re ready.",
-    "Still with us? Your focus block is waiting.",
+    "Hey, you stepped away. Your session is still running :O",
+    "Your session is still going. Come back when you’re ready :)",
+    "Still with us? Your focus block is waiting :|",
     "Looks like you stepped away. Let’s get back to it.",
   )
   val LEFT_10MIN = listOf(
-    "You’ve been away for 10 minutes. Ready to jump back in?",
-    "Your session is still running. Let’s get back to it.",
-    "10 minutes away. No worries. Let’s keep going.",
+    "You’ve been away for 10 minutes. Ready to jump back in? :|",
+    "Your session is still running. Let’s get back to it :(",
+    "10 minutes away. No worries. Let’s keep going :)",
     "Ready when you are. Your session is still here.",
   )
   val STOPPED = listOf(
-    "TINT stopped. Tap to turn blocking back on.",
+    "TINT stopped. Tap to turn blocking back on :(",
     "Blocking is off. Tap to turn it back on.",
-    "TINT stopped blocking. Tap to resume.",
+    "TINT stopped blocking. Tap to resume :O",
     "Your blocking is paused. Tap to turn it back on.",
   )
 

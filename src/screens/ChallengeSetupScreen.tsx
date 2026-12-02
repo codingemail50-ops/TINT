@@ -470,7 +470,7 @@ export const ChallengeSetupScreen: React.FC<Props> = ({ onStarted, onLogout, onA
             <AppPicker selected={apps} onChange={setApps} />
             <Text style={cs.label}>WHEN DO YOU START?</Text>
             <View style={styles.startRow}>
-              {([['now', 'Now'], ['tonight', 'Tonight 9 PM'], ['tomorrow', 'Tomorrow 7 AM']] as const).map(([id, label]) => (
+              {([['now', 'Now', 'right away'], ['tonight', 'Tonight', '9 PM'], ['tomorrow', 'Tomorrow', '7 AM']] as const).map(([id, label, sub]) => (
                 <TouchableOpacity
                   key={id}
                   style={[styles.startChip, startChoice === id && styles.startChipOn]}
@@ -478,6 +478,7 @@ export const ChallengeSetupScreen: React.FC<Props> = ({ onStarted, onLogout, onA
                   activeOpacity={0.75}
                 >
                   <Text style={[styles.startChipText, startChoice === id && styles.startChipTextOn]}>{label}</Text>
+                  <Text style={[styles.startChipSub, startChoice === id && styles.startChipTextOn]}>{sub}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -643,13 +644,15 @@ const styles = StyleSheet.create({
   grantBtnOptional: { backgroundColor: 'transparent', borderWidth: 2, borderColor: Colors.border },
   grantText: { fontSize: 13, fontFamily: Fonts.bold, color: T('#000') },
   grantTextOptional: { color: Colors.textPrimary },
-  startRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  // three equal boxes in one row, the name on top and the time under it, so they line up
+  startRow: { flexDirection: 'row', gap: 8 },
   startChip: {
-    paddingVertical: 10, paddingHorizontal: 14, borderRadius: BorderRadius.full,
-    borderWidth: 2, borderColor: Colors.border,
+    flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 12, paddingHorizontal: 6,
+    borderRadius: BorderRadius.lg, borderWidth: 2, borderColor: Colors.border,
   },
+  startChipSub: { fontSize: 12, fontFamily: Fonts.regular, color: Colors.textMuted, marginTop: 2 },
   startChipOn: { backgroundColor: Colors.pop, borderColor: Colors.pop },
-  startChipText: { fontSize: 13, fontFamily: Fonts.semibold, color: Colors.textSecondary },
+  startChipText: { fontSize: 14, fontFamily: Fonts.bold, color: Colors.textSecondary },
   startChipTextOn: { color: T('#000') },
   codeInput: {
     fontFamily: Fonts.pixel, fontSize: 40, letterSpacing: 8, color: Colors.textPrimary, textAlign: 'center',

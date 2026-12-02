@@ -8,6 +8,7 @@ import { useLockInCreditMins } from '../hooks/useLockInCreditMins';
 import { FocusLogEntry, loadFocusLog, FocusTimeframe, FocusBucket, getFocusSummary, getFocusHeatmap } from '../utils/focusLog';
 import { subscribeDevClock, now as devNow } from '../utils/devClock';
 import { ExamCountdowns } from '../components/ExamCountdowns';
+import { StatusBarShield } from '../components/StatusBarShield';
 import { Accessories } from '../components/Accessories';
 
 interface Props {
@@ -260,7 +261,7 @@ export const ProductivityScreen: React.FC<Props> = ({ appState, onOpenTimer, onO
         <Text style={styles.title}>Accessories</Text>
         <Accessories onOpenTimer={onOpenTimer} onOpenStopwatch={onOpenStopwatch} onOpenLockIn={onOpenLockIn} />
 
-        <Text style={styles.progressTitle}>Progress</Text>
+        <Text style={styles.progressTitle}>Widgets</Text>
         <Text style={styles.subtitle}>{summary.periodLabel}</Text>
 
         <View style={styles.tabRow}>
@@ -323,6 +324,7 @@ export const ProductivityScreen: React.FC<Props> = ({ appState, onOpenTimer, onO
 
         <View style={{ height: 100 }} />
       </ScrollView>
+      <StatusBarShield />
     </View>
   );
 };

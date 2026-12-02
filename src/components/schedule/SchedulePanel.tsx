@@ -476,7 +476,7 @@ const StripCell: React.FC<{ i: number; d: string; z: SharedValue<number>; width:
         <Animated.View style={num}>
           <Pressable onPress={onToday} hitSlop={8} style={styles.tagWrap} testID="today-tag" accessibilityRole="button" accessibilityLabel="Back to today">
             <View style={styles.tagTip} />
-            <Text style={styles.tagText}>Today</Text>
+            <Text style={styles.tagText} numberOfLines={1}>Today</Text>
           </Pressable>
         </Animated.View>
       )}
@@ -487,7 +487,7 @@ const StripCell: React.FC<{ i: number; d: string; z: SharedValue<number>; width:
 // today is in another week: a tag at the edge that points the way back
 const TodayEdge: React.FC<{ side: 'left' | 'right'; onPress: () => void }> = ({ side, onPress }) => (
   <Pressable onPress={onPress} hitSlop={8} style={[styles.edgeTag, side === 'left' ? { left: 14 } : { right: 14 }]} testID="today-edge" accessibilityRole="button" accessibilityLabel="Back to today">
-    <Text style={styles.tagText}>{side === 'left' ? '‹ Today' : 'Today ›'}</Text>
+    <Text style={styles.tagText} numberOfLines={1}>{side === 'left' ? '‹ Today' : 'Today ›'}</Text>
   </Pressable>
 );
 
@@ -511,7 +511,8 @@ const styles = StyleSheet.create({
   strip: { height: STRIP_H, marginTop: 2 },
   stripCell: { position: 'absolute', top: 0, alignItems: 'center' },
   stripLetter: { fontSize: 11.5, fontFamily: Fonts.semibold, color: Colors.textMuted, letterSpacing: 0.4 },
-  tagWrap: { alignItems: 'center', marginTop: 4 },
+  // wider than the day's column on purpose, so "Today" is always one word on one line (it used to wrap to "Toda / y")
+  tagWrap: { alignItems: 'center', marginTop: 4, width: 90, marginHorizontal: -20 },
   tagTip: { width: 0, height: 0, borderLeftWidth: 5, borderRightWidth: 5, borderBottomWidth: 6, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderBottomColor: Colors.pop },
   tagText: { backgroundColor: Colors.pop, color: '#000000', fontSize: 11, fontFamily: Fonts.bold, paddingVertical: 3, paddingHorizontal: 9, borderRadius: 9, overflow: 'hidden' },
   edgeTag: { position: 'absolute', top: 58 },
