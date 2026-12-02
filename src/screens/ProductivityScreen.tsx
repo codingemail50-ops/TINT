@@ -2,16 +2,20 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import Svg, { Path } from 'react-native-svg';
 import { Colors, Spacing, BorderRadius, Typography, Fonts, TAB_BAR_CLEARANCE, STATUS_BAR_STYLE } from '../constants/theme';
 import { AppState } from '../utils/storage';
 import { useLockInCreditMins } from '../hooks/useLockInCreditMins';
-import { FocusLogEntry, loadFocusLog, FocusTimeframe, FocusBucket, getFocusSummary, getFocusHeatmap, computeFocusStats } from '../utils/focusLog';
-import { DistractionLogEntry, loadDistractionLog } from '../utils/distractionLog';
+import { FocusLogEntry, loadFocusLog, FocusTimeframe, FocusBucket, getFocusSummary, getFocusHeatmap } from '../utils/focusLog';
 import { subscribeDevClock, now as devNow } from '../utils/devClock';
-import { REALITY_CHECK_MESSAGES } from '../data/examPresets';
+import { ExamCountdowns } from '../components/ExamCountdowns';
+import { Accessories } from '../components/Accessories';
 
-interface Props { appState: AppState }
+interface Props {
+  appState: AppState;
+  onOpenTimer: () => void;
+  onOpenStopwatch: () => void;
+  onOpenLockIn: () => void;
+}
 
 function formatHours(mins: number): string {
   const h = mins / 60;
@@ -24,14 +28,7 @@ function formatMinsShort(mins: number): string {
   return m > 0 ? `${h}h ${m}m` : `${h}h`;
 }
 
-// Under an hour reads as "12.0 M" (and "0.0 M" at the start) -- a bare "0m"
-// in the big number looked like the letters O and M.
-function formatLifetime(mins: number): string {
-  if (mins < 60) return `${mins.toFixed(1)} M`;
-  return formatMinsShort(mins);
-}
-
-// ── Focus-vs-distracted bar chart, orange over white ─────────────────────────
+// ── Focus bar chart ──────────────────────────────────────────────────────────
 const CHART_H = 190;
 const YAXIS_W = 30;
 const TOOLTIP_W = 132;
@@ -55,7 +52,7 @@ const DualBarChart: React.FC<{ buckets: FocusBucket[]; initialScrollIndex?: numb
   const [scrollX, setScrollX] = useState(0);
   const [viewportWidth, setViewportWidth] = useState(0);
 
-  const maxMins = Math.max(...buckets.map(b => Math.max(b.mins, b.distractedMins)), 60);
+  const maxMins = Math.max(...buckets.map(b => b.mins), 60);
   const maxHours = Math.max(1, Math.ceil(maxMins / 60));
   const step = maxHours <= 4 ? 1 : Math.ceil(maxHours / 4);
   const topHours = Math.ceil(maxHours / step) * step;
@@ -64,7 +61,6 @@ const DualBarChart: React.FC<{ buckets: FocusBucket[]; initialScrollIndex?: numb
   for (let h = step; h <= topHours; h += step) hourMarks.push(h);
 
   const barW = 22;
-  const frontW = Math.max(2, barW * 0.55);
   const contentWidth = buckets.length * BAR_COL_WIDTH;
 
   // Most recent bucket (today / this month) is what people check by
@@ -116,11 +112,6 @@ const DualBarChart: React.FC<{ buckets: FocusBucket[]; initialScrollIndex?: numb
             <View style={chartSt.barRow}>
               {buckets.map((b, i) => {
                 const focusH = Math.max(b.mins > 0 ? 2 : 0, (b.mins / scaleMins) * CHART_H);
-                const distH = Math.max(b.distractedMins > 0 ? 2 : 0, (b.distractedMins / scaleMins) * CHART_H);
-                const focusFront = b.mins <= b.distractedMins;
-                const [bottomBar, topBar] = focusFront
-                  ? [{ height: distH, width: barW, backgroundColor: Colors.primary }, { height: focusH, width: frontW, backgroundColor: Colors.pop }]
-                  : [{ height: focusH, width: barW, backgroundColor: Colors.pop }, { height: distH, width: frontW, backgroundColor: Colors.primary }];
                 return (
                   <TouchableOpacity
                     key={i}
@@ -129,8 +120,7 @@ const DualBarChart: React.FC<{ buckets: FocusBucket[]; initialScrollIndex?: numb
                     onPressIn={() => setTouchIdx(i)}
                     onPressOut={() => setTouchIdx(null)}
                   >
-                    <View style={[chartSt.bar, chartSt.barBack, bottomBar]} />
-                    <View style={[chartSt.bar, chartSt.barFront, topBar]} />
+                    <View style={[chartSt.bar, chartSt.barBack, { height: focusH, width: barW, backgroundColor: Colors.pop }]} />
                   </TouchableOpacity>
                 );
               })}
@@ -141,10 +131,6 @@ const DualBarChart: React.FC<{ buckets: FocusBucket[]; initialScrollIndex?: numb
                 <View style={chartSt.tooltipRow}>
                   <View style={[chartSt.tooltipDot, { backgroundColor: Colors.pop }]} />
                   <Text style={chartSt.tooltipText}>Focus {formatMinsShort(touched.mins)}</Text>
-                </View>
-                <View style={chartSt.tooltipRow}>
-                  <View style={[chartSt.tooltipDot, { backgroundColor: Colors.primary }]} />
-                  <Text style={chartSt.tooltipText}>Distracted {formatMinsShort(touched.distractedMins)}</Text>
                 </View>
               </View>
             )}
@@ -173,7 +159,6 @@ const chartSt = StyleSheet.create({
   barCol: { height: '100%', alignItems: 'center', justifyContent: 'flex-end' },
   bar: { position: 'absolute', bottom: 0, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
   barBack: { zIndex: 1 },
-  barFront: { zIndex: 2 },
   dayRow: { flexDirection: 'row', marginTop: Spacing.sm },
   dayLabel: { textAlign: 'center', fontSize: 11, color: Colors.textMuted, fontFamily: Fonts.regular },
   tooltip: {
@@ -237,84 +222,6 @@ const heatSt = StyleSheet.create({
   cell: { borderRadius: 3, alignItems: 'center', justifyContent: 'center' },
 });
 
-// ── Per-category time donut ───────────────────────────────────────────────────
-const PIE_SIZE = 150;
-const PIE_R = 60;
-const PIE_STROKE = 20;
-const PIE_SHADES = [Colors.gray[100], Colors.gray[300], Colors.gray[500], Colors.gray[200], Colors.gray[400], Colors.gray[600]];
-
-function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
-  const rad = ((angleDeg - 90) * Math.PI) / 180;
-  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
-}
-function arcPath(cx: number, cy: number, r: number, startAngle: number, endAngle: number) {
-  const s = polarToCartesian(cx, cy, r, startAngle);
-  const e = polarToCartesian(cx, cy, r, endAngle);
-  const largeArc = endAngle - startAngle <= 180 ? 0 : 1;
-  return `M ${s.x.toFixed(2)} ${s.y.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${e.x.toFixed(2)} ${e.y.toFixed(2)}`;
-}
-
-const CategoryDonut: React.FC<{ data: { category: string; mins: number }[] }> = ({ data }) => {
-  const total = data.reduce((s, d) => s + d.mins, 0);
-
-  if (total === 0) {
-    return (
-      <View style={[donutSt.empty, { width: PIE_SIZE, height: PIE_SIZE }]}>
-        <Text style={donutSt.emptyText}>No tasks{'\n'}completed yet</Text>
-      </View>
-    );
-  }
-
-  const gapDeg = data.length > 1 ? 3 : 0;
-  let cursor = 0;
-  const segments = data.map((d, i) => {
-    const sweep = (d.mins / total) * 360;
-    const start = cursor + gapDeg / 2;
-    const end = cursor + sweep - gapDeg / 2;
-    cursor += sweep;
-    return { d: arcPath(PIE_SIZE / 2, PIE_SIZE / 2, PIE_R, start, Math.max(end, start + 0.01)), color: PIE_SHADES[i % PIE_SHADES.length] };
-  });
-
-  return (
-    <View style={donutSt.row}>
-      <View style={{ width: PIE_SIZE, height: PIE_SIZE }}>
-        <Svg width={PIE_SIZE} height={PIE_SIZE}>
-          {segments.map((seg, i) => (
-            <Path key={i} d={seg.d} stroke={seg.color} strokeWidth={PIE_STROKE} fill="none" strokeLinecap="round" />
-          ))}
-        </Svg>
-        <View style={donutSt.center}>
-          <Text style={donutSt.centerVal}>{total}</Text>
-          <Text style={donutSt.centerUnit}>min today</Text>
-        </View>
-      </View>
-      <View style={donutSt.legend}>
-        {data.map((d, i) => (
-          <View key={i} style={donutSt.legendRow}>
-            <View style={[donutSt.legendDot, { backgroundColor: PIE_SHADES[i % PIE_SHADES.length] }]} />
-            <Text style={donutSt.legendText} numberOfLines={1}>{d.category}</Text>
-            <Text style={donutSt.legendMins}>{d.mins}m</Text>
-          </View>
-        ))}
-      </View>
-    </View>
-  );
-};
-
-const donutSt = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg },
-  center: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
-  centerVal: { fontFamily: Fonts.retro, fontSize: 30, color: Colors.textPrimary },
-  centerUnit: { fontSize: 10, color: Colors.textMuted, marginTop: -2, fontFamily: Fonts.regular },
-  legend: { flex: 1, gap: 8 },
-  legendRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  legendDot: { width: 8, height: 8, borderRadius: 4 },
-  legendText: { flex: 1, ...Typography.bodySmall, color: Colors.textSecondary },
-  legendMins: { ...Typography.bodySmall, color: Colors.textMuted, fontSize: 11 },
-  empty: { alignItems: 'center', justifyContent: 'center' },
-  emptyText: { color: Colors.textMuted, textAlign: 'center', fontSize: 12, lineHeight: 18, fontFamily: Fonts.regular },
-});
-
 const TIMEFRAMES: { id: FocusTimeframe; label: string }[] = [
   { id: 'day', label: 'Day' },
   { id: 'week', label: 'Week' },
@@ -326,14 +233,12 @@ function formatCount(n: number): string {
 }
 
 // ── Main screen ───────────────────────────────────────────────────────────────
-export const ProductivityScreen: React.FC<Props> = ({ appState }) => {
+export const ProductivityScreen: React.FC<Props> = ({ appState, onOpenTimer, onOpenStopwatch, onOpenLockIn }) => {
   const [focusLog, setFocusLog] = useState<FocusLogEntry[]>([]);
-  const [distractionLog, setDistractionLog] = useState<DistractionLogEntry[]>([]);
   const [timeframe, setTimeframe] = useState<FocusTimeframe>('day');
 
   useEffect(() => {
     loadFocusLog().then(setFocusLog);
-    loadDistractionLog().then(setDistractionLog);
   }, []);
 
   // Screens stay mounted across tab switches now, so the dev-mode day-skip
@@ -341,63 +246,22 @@ export const ProductivityScreen: React.FC<Props> = ({ appState }) => {
   // keep showing data loaded before the day advanced.
   useEffect(() => subscribeDevClock(() => {
     loadFocusLog().then(setFocusLog);
-    loadDistractionLog().then(setDistractionLog);
   }), []);
 
-  const summary = useMemo(() => getFocusSummary(focusLog, timeframe, distractionLog), [focusLog, distractionLog, timeframe]);
+  const summary = useMemo(() => getFocusSummary(focusLog, timeframe), [focusLog, timeframe]);
   // 7 Day Lock In credit counts toward the lifetime total, as on the Hall of Fame.
   const creditMins = useLockInCreditMins(focusLog);
-
-  const consistencyLast7 = useMemo(() => {
-    let sum = 0, count = 0;
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const record = appState.history.find(h => h.date === d.toDateString());
-      if (record) { sum += record.consistency; count++; }
-    }
-    return count > 0 ? Math.round(sum / count) : 0;
-  }, [appState.history]);
-
-  const realityCheck = REALITY_CHECK_MESSAGES.find(r => consistencyLast7 <= r.threshold)
-    ?? REALITY_CHECK_MESSAGES[REALITY_CHECK_MESSAGES.length - 1];
-
-  const todayRecord = appState.history.find(h => h.date === new Date().toDateString());
-
-  // Always visible regardless of which Day/Week/Month/All Time tab is
-  // selected — the point is a permanent "here's everything you've put in
-  // since day one" number for motivation, not one more thing that changes
-  // when you switch tabs (the All Time tab's own "Time focused" stat
-  // already shows this same total, but only while that tab is selected).
-  const lifetimeMins = useMemo(() => computeFocusStats(focusLog).allTime + creditMins, [focusLog, creditMins]);
-
-  const categoryTime = useMemo(() => {
-    if (!todayRecord) return [];
-    const byCategory = new Map<string, number>();
-    for (const t of todayRecord.tasks) {
-      if (!t.completed) continue;
-      byCategory.set(t.category, (byCategory.get(t.category) ?? 0) + t.duration);
-    }
-    return Array.from(byCategory.entries())
-      .map(([category, mins]) => ({ category, mins }))
-      .sort((a, b) => b.mins - a.mins);
-  }, [todayRecord]);
 
   return (
     <View style={styles.container}>
       <StatusBar style={STATUS_BAR_STYLE} />
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
 
-        <Text style={styles.title}>Insights</Text>
-        <Text style={styles.subtitle}>{summary.periodLabel}</Text>
+        <Text style={styles.title}>Accessories</Text>
+        <Accessories onOpenTimer={onOpenTimer} onOpenStopwatch={onOpenStopwatch} onOpenLockIn={onOpenLockIn} />
 
-        <View style={styles.lifetimeCard}>
-          <Ionicons name="flame" size={22} color={Colors.pop} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.lifetimeValue}>{formatLifetime(lifetimeMins)}</Text>
-            <Text style={styles.lifetimeLabel}>Total focus time since you started with TINT</Text>
-          </View>
-        </View>
+        <Text style={styles.progressTitle}>Progress</Text>
+        <Text style={styles.subtitle}>{summary.periodLabel}</Text>
 
         <View style={styles.tabRow}>
           {TIMEFRAMES.map(tf => (
@@ -445,27 +309,16 @@ export const ProductivityScreen: React.FC<Props> = ({ appState }) => {
           </>
         )}
 
-        <Text style={styles.sectionLabel}>Current Streak</Text>
+        <Text style={styles.sectionLabel}>Days you focused</Text>
         <View style={styles.sectionCard}>
           <StreakHeatmap focusLog={focusLog} />
         </View>
 
-        <Text style={styles.sectionLabel}>Today by Category</Text>
-        <View style={styles.sectionCard}>
-          <CategoryDonut data={categoryTime} />
-        </View>
-
-        {consistencyLast7 < 95 && (
-          <View style={styles.realityCard}>
-            <View style={[styles.realityGradient, { backgroundColor: consistencyLast7 >= 70 ? Colors.surfaceElevated : Colors.dangerGlow }]}>
-              <Ionicons
-                name={consistencyLast7 >= 70 ? 'flash' : consistencyLast7 >= 50 ? 'warning' : 'alert-circle'}
-                size={20}
-                color={consistencyLast7 >= 70 ? Colors.gray[200] : Colors.danger}
-              />
-              <Text style={styles.realityMessage}>{realityCheck.message}</Text>
-            </View>
-          </View>
+        {appState.user && (appState.user.examTypes?.length ?? 0) > 0 && (
+          <>
+            <Text style={styles.sectionLabel}>Exam countdown</Text>
+            <ExamCountdowns examTypes={appState.user.examTypes} />
+          </>
         )}
 
         <View style={{ height: 100 }} />
@@ -479,17 +332,9 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   scrollContent: { paddingHorizontal: Spacing.xl, paddingTop: 56, paddingBottom: TAB_BAR_CLEARANCE },
 
-  title: { ...Typography.displayMedium, color: Colors.pop },
+  title: { ...Typography.displayMedium, color: Colors.pop, marginBottom: Spacing.md },
+  progressTitle: { ...Typography.headlineMedium, color: Colors.textPrimary, marginTop: Spacing.xl },
   subtitle: { ...Typography.bodyMedium, color: Colors.textSecondary, marginTop: 4, marginBottom: Spacing.lg },
-
-  lifetimeCard: {
-    flexDirection: 'row', alignItems: 'center', gap: Spacing.md,
-    backgroundColor: Colors.surfaceElevated, borderRadius: BorderRadius.lg,
-    padding: Spacing.md, marginBottom: Spacing.lg,
-    borderWidth: 1, borderColor: Colors.pop + '33',
-  },
-  lifetimeValue: { fontSize: 22, fontFamily: Fonts.bold, color: Colors.textPrimary, letterSpacing: -0.5 },
-  lifetimeLabel: { ...Typography.bodySmall, color: Colors.textSecondary, marginTop: 2 },
 
   tabRow: {
     flexDirection: 'row', backgroundColor: Colors.surface, borderRadius: BorderRadius.full,
@@ -521,11 +366,4 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: Colors.border,
     marginBottom: Spacing.lg,
   },
-
-  realityCard: {
-    borderRadius: BorderRadius.lg, overflow: 'hidden',
-    marginBottom: Spacing.md, borderWidth: 1, borderColor: Colors.danger + '33',
-  },
-  realityGradient: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, padding: Spacing.md },
-  realityMessage: { flex: 1, ...Typography.bodyMedium, color: Colors.textSecondary, lineHeight: 20 },
 });

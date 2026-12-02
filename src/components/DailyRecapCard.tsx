@@ -74,33 +74,18 @@ export const DailyRecapCard: React.FC<Props> = ({ visible, data, onClose }) => {
 
             <View style={styles.statsRow}>
               <View style={styles.statBlock}>
-                <Text style={styles.statValue}>{data.completedCount}/{data.totalCount}</Text>
-                <Text style={styles.statLabel}>Tasks done</Text>
-              </View>
-              <View style={styles.statBlock}>
                 <Text style={styles.statValue}>{data.focusMins}m</Text>
                 <Text style={styles.statLabel}>Focused</Text>
+              </View>
+              <View style={styles.statBlock}>
+                <Text style={styles.statValue}>{data.focusGoalMins}m</Text>
+                <Text style={styles.statLabel}>Daily goal</Text>
               </View>
               <View style={styles.statBlock}>
                 <Text style={[styles.statValue, styles.statValuePop]}>{data.focusAccuracy}%</Text>
                 <Text style={styles.statLabel}>Accuracy</Text>
               </View>
             </View>
-
-            {data.tasks.length > 0 && (
-              <View style={styles.taskList}>
-                {data.tasks.map(task => (
-                  <View key={task.id} style={styles.taskRow}>
-                    <Text style={[styles.taskMark, task.completed && styles.taskMarkDone]}>
-                      {task.completed ? '✓' : '✕'}
-                    </Text>
-                    <Text style={[styles.taskTitle, !task.completed && styles.taskTitleMissed]} numberOfLines={1}>
-                      {task.title}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            )}
           </View>
 
           <TouchableOpacity style={styles.shareBtn} onPress={handleShare} disabled={sharing} activeOpacity={0.85}>
@@ -143,12 +128,6 @@ const styles = StyleSheet.create({
   statValuePop: { color: Colors.pop },
   statLabel: { fontSize: 11, fontFamily: Fonts.medium, color: T('#8A8A8A'), textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 2 },
 
-  taskList: { gap: 10 },
-  taskRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  taskMark: { fontSize: 14, fontFamily: Fonts.bold, color: T('#C6C6C6'), width: 16, textAlign: 'center' },
-  taskMarkDone: { color: Colors.pop },
-  taskTitle: { flex: 1, fontSize: 14, fontFamily: Fonts.medium, color: T('#0A0A0A') },
-  taskTitleMissed: { color: T('#B0B0B0'), textDecorationLine: 'line-through' },
 
   shareBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,

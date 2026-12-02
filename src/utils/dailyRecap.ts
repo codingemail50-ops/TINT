@@ -1,6 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState, FutureGoal } from './storage';
-import { Task } from '../data/examPresets';
 import { FocusLogEntry } from './focusLog';
 import { now as devNow } from './devClock';
 
@@ -15,9 +14,6 @@ export interface DailyRecapData {
   dateLabel: string;
   goalText: string | null;
   daysLeft: number | null;
-  tasks: Task[];
-  completedCount: number;
-  totalCount: number;
   focusMins: number;
   focusGoalMins: number;
   focusAccuracy: number; // 0-100, focusMins / focusGoalMins
@@ -52,13 +48,10 @@ function daysUntil(targetIso: string): number {
 export function buildYesterdayRecap(appState: AppState, focusLog: FocusLogEntry[]): DailyRecapData | null {
   if (!appState.user) return null;
   const yesterday = yesterdayDateString();
-  const record = appState.history.find(h => h.date === yesterday);
   const focusMins = Math.round(focusLog.filter(e => e.date === yesterday).reduce((s, e) => s + e.mins, 0));
 
-  const tasks = record?.tasks ?? [];
-  // Nothing tracked at all that day — not worth interrupting the user with
-  // an empty card.
-  if (tasks.length === 0 && focusMins === 0) return null;
+  // Nothing focused that day — not worth interrupting the user with an empty card.
+  if (focusMins === 0) return null;
 
   const goal: FutureGoal | null | undefined = appState.user.futureGoal;
   const focusGoalMins = appState.user.dailyFocusGoalMins || 60;
@@ -69,9 +62,6 @@ export function buildYesterdayRecap(appState: AppState, focusLog: FocusLogEntry[
     dateLabel: formatShortDate(new Date(yesterday)),
     goalText: goal?.text ?? null,
     daysLeft: goal?.targetDate ? daysUntil(goal.targetDate) : null,
-    tasks,
-    completedCount: tasks.filter(t => t.completed).length,
-    totalCount: tasks.length,
     focusMins,
     focusGoalMins,
     focusAccuracy: focusGoalMins > 0 ? Math.round((focusMins / focusGoalMins) * 100) : 0,

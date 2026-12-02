@@ -19,6 +19,7 @@ import { Ask, SleepEditor, type AskState, type SleepEdit } from './SleepDialogs'
 import { ScheduleSettings, SettingsButton } from './ScheduleSettings';
 import { Tutorial, EDIT_HINT, TUTORIAL_STEPS } from './Tutorial';
 import { Portal } from '../../utils/overlayPortal';
+import { subscribeTutorial } from '../../utils/tutorialRequest';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // The schedule as a sheet on the home screen.
@@ -49,7 +50,7 @@ interface Props {
 const dayTitle = (d: string) => { const x = fromYmd(d); return `${WEEKDAYS[x.getDay()]} ${x.getDate()}`; };
 
 export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth, bottomInset, startOpen, visible = true, exams, onModeChange }) => {
-  const { blocks, holidays, sleep, sleepAsked, ready, colorNames, tutorialDone, sync } = useSchedule();
+  const { blocks, holidays, sleep, sleepAsked, ready, colorNames, tutorialDone } = useSchedule();
   const today = ymd(new Date());
   const insets = useSafeAreaInsets();
   const topPad = Math.max(insets.top, 24) + 8;                 // the day's name starts below the phone's status bar
@@ -231,6 +232,10 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
   const skipTutorial = useCallback(() => { void setTutorialDone(true); setReplay(false); setTStep(0); }, []);
   // "Show the tutorial again": back to the closed schedule, and from the very first step
   const restartTutorial = useCallback(() => { setTStep(0); zoomedOut.current = false; setReplay(true); snapTo('peek'); }, [snapTo]);
+  // "Show the tutorial again" in Settings
+  const restartRef = useRef(restartTutorial);
+  restartRef.current = restartTutorial;
+  useEffect(() => subscribeTutorial(() => restartRef.current()), []);
   // zoomed out and back to the day: the zoom step is done
   useEffect(() => {
     if (!tutorialOn || tStep !== 4) return;
@@ -440,9 +445,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
         onSleepOff={sleep ? () => { setSettingsOpen(false); turnSleepOff(); } : undefined}
         sleepBlocks={sleep ? sleepBlocks(sleep) : undefined}
         onSleepBlocks={sleep ? on => { void setSleep({ ...sleep, blockApps: on }); } : undefined}
-        onTutorial={() => { setSettingsOpen(false); restartTutorial(); }}
-        colorNames={colorNames} onColorNames={n => { void setColorNames(n); }}
-        sync={sync} onSyncNow={syncSoon} />
+        colorNames={colorNames} onColorNames={n => { void setColorNames(n); }} />
       <Ask state={ask} onClose={() => setAsk(null)} />
     </Animated.View>
   );

@@ -23,16 +23,13 @@ import { BlobDial } from '../components/BlobDial';
 import { IS_LIGHT } from '../constants/themeMode';
 import { scallopPath } from '../utils/scallopPath';
 import {
-  openPermissionSettings, getSelfReportedGrants, setSelfReportedGrant, checkPermission,
-  isNativeBlockingAvailable, missingBlockingPermissions, startAppBlocking, stopSessionBlocking, setBlockingPaused,
-  subscribeFocusNotificationAction, BlockingPermission,
+  missingBlockingPermissions, startAppBlocking, stopSessionBlocking, setBlockingPaused,
+  subscribeFocusNotificationAction,
 } from '../utils/appBlocking';
-import { BLOCKABLE_APPS, DEFAULT_BLOCKED_APPS, BLOCKED_APPS_STORAGE_KEY, packageNamesFor } from '../data/blockableApps';
-import { syncScheduleBlocking } from '../utils/scheduleBlocking';
+import { DEFAULT_BLOCKED_APPS, BLOCKED_APPS_STORAGE_KEY, packageNamesFor } from '../data/blockableApps';
 import {
   ensureNotificationPermission, notifySessionComplete, scheduleSessionEndNotification, cancelSessionEndNotification,
 } from '../utils/sessionNotifications';
-import { usePermissionConsentGate } from '../components/PermissionDisclosure';
 import { lockInDay, LOCK_IN_ON_MESSAGE } from '../utils/challenge';
 import { useLockInRunning } from '../hooks/useLockInRunning';
 import { tintAlert } from '../utils/dialog';
@@ -48,12 +45,6 @@ function formatDuration(mins: number): string {
   return `${h}h${m}m`;
 }
 
-const FOCUS_APPS = BLOCKABLE_APPS;
-
-const PERMISSIONS: { id: BlockingPermission; label: string; description: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { id: 'usageAccess', label: 'Usage Access', description: 'Lets TINT see which app is open right now.', icon: 'bar-chart-outline' },
-  { id: 'overlay', label: 'Display over other apps', description: 'Lets TINT show a block screen over the app.', icon: 'layers-outline' },
-];
 
 const KEYS = {
   BLOCKED_APPS: BLOCKED_APPS_STORAGE_KEY,
@@ -124,21 +115,23 @@ interface Props {
    *  close button (and enables swipe-down), which takes the person back to
    *  the Today list while the session keeps running underneath. */
   onMinimize?: () => void;
+  /** Back to the Accessories screen (the timer is opened from there). */
+  onBack?: () => void;
+  /** Blocked apps and the two blocking permissions are in Settings. */
+  onOpenSettings?: () => void;
   /** Focus tab only: opens the 7 Day Lock In (intro, permissions, solo or
    *  squad) for someone who already has a regular account. The white button
    *  under the stats. Left out for the task-linked instance. */
-  onOpenLockIn?: () => void;
 }
 
 type Phase = 'setup' | 'active' | 'done';
 
 export const FocusScreen: React.FC<Props> = ({
-  userId, externalTask, onExternalFinish, onExternalExit, visible = true, sessionSource = 'tab', onMinimize, onOpenLockIn,
+  userId, externalTask, onExternalFinish, onExternalExit, visible = true, sessionSource = 'tab', onMinimize, onBack, onOpenSettings,
 }) => {
   // Is a 7 Day Lock In running on this phone? While it is, the dial and Start
-  // button are switched off (one blocker at a time), and the Lock In button
-  // changes its wording.
-  const runningLockIn = useLockInRunning(!!onOpenLockIn && visible);
+  // button are switched off (one blocker at a time).
+  const runningLockIn = useLockInRunning(visible);
   const lockInRunning = !!runningLockIn;
   const lockInDayNo = runningLockIn ? lockInDay(runningLockIn) : null;
   const [phase, setPhase] = useState<Phase>(externalTask ? 'active' : 'setup');
@@ -187,31 +180,18 @@ export const FocusScreen: React.FC<Props> = ({
   const dialFadeAnim = useRef(new Animated.Value(1)).current;
   const blobEnterAnim = useRef(new Animated.Value(1)).current;
   const { taskComplete, buttonPress } = useHaptics();
-  const { requestWithConsent, disclosureModal } = usePermissionConsentGate();
   const { setStatus } = useFocusSessionStatus();
   const bootstrappedRef = useRef(false);
 
   const holdAnim = useRef(new Animated.Value(0)).current;
   const [holdLabel, setHoldLabel] = useState('Hold to end session');
 
-  const [grants, setGrants] = useState<Record<BlockingPermission, boolean>>({
-    usageAccess: false, overlay: false,
-  });
+  // A bump to redraw the setup screen when the person comes back from Android's Settings (the "allow access" note reads live).
+  const [, bumpAccess] = useState(0);
 
-  // Prefers the real OS-reported grant state (native Android builds); falls
-  // back to the self-reported flag only where the native module isn't
-  // linked (web preview, Expo Go, iOS) so that path keeps working unchanged.
-  const refreshGrants = useCallback(async () => {
-    const selfReported = await getSelfReportedGrants();
-    const next = { ...selfReported };
-    (['usageAccess', 'overlay'] as BlockingPermission[]).forEach(id => {
-      const real = checkPermission(id);
-      if (real !== null) next[id] = real;
-    });
-    setGrants(next);
-  }, []);
-
+  // The apps are picked in Settings, so read them again every time this screen comes into view (it stays mounted).
   useEffect(() => {
+    if (!visible) return;
     (async () => {
       try {
         const raw = await AsyncStorage.getItem(KEYS.BLOCKED_APPS);
@@ -219,9 +199,8 @@ export const FocusScreen: React.FC<Props> = ({
         else await AsyncStorage.setItem(KEYS.BLOCKED_APPS, JSON.stringify(DEFAULT_BLOCKED_APPS));
       } catch {}
       setFocusLog(await loadFocusLog());
-      await refreshGrants();
     })();
-  }, [refreshGrants]);
+  }, [visible]);
 
   // Today stays mounted alongside this tab now — a task-linked session
   // completed there should update this screen's Today/Week/All-Time stat
@@ -413,10 +392,8 @@ export const FocusScreen: React.FC<Props> = ({
           backgroundedAtRef.current = null;
         }
         if (endTimeRef.current > 0 && !paused) tick();
-        // Coming back from Settings (e.g. after granting Usage Access) —
-        // refresh the real permission pills rather than leaving them stale
-        // until the next full remount.
-        if (phaseRef.current === 'setup') void refreshGrants();
+        // Coming back from Android's Settings (e.g. after allowing Usage access): redraw the "allow access" note.
+        if (phaseRef.current === 'setup') bumpAccess(n => n + 1);
         // Re-arm the native blocker on every return to foreground during a
         // live, unpaused session — not just once on mount. This tab
         // instance never unmounts (see AppNavigator), so the boot-time
@@ -452,7 +429,7 @@ export const FocusScreen: React.FC<Props> = ({
     };
     const sub = RNAppState.addEventListener('change', onChange);
     return () => sub.remove();
-  }, [tick, paused, refreshGrants, sessionSource]);
+  }, [tick, paused, sessionSource]);
 
   useEffect(() => {
     if (phase === 'active' && !paused) {
@@ -526,11 +503,16 @@ export const FocusScreen: React.FC<Props> = ({
     // check lives here: Start takes them through the missing one instead.
     const missing = missingBlockingPermissions();
     if (missing.length > 0) {
-      await refreshGrants();
-      await handleGrantPermission(missing[0]);
+      tintAlert('Allow access first', 'TINT needs Usage access and Display over other apps to block distracting apps. Allow them in Settings, then start.', [
+        { text: 'Not now' },
+        { text: 'Open Settings', onPress: () => onOpenSettings?.() },
+      ]);
       return;
     }
     await buttonPress();
+    // the list may have been changed in Settings a moment ago: take it from storage, not from what was loaded earlier
+    let startApps = blockedApps;
+    try { const raw = await AsyncStorage.getItem(KEYS.BLOCKED_APPS); if (raw) startApps = JSON.parse(raw); } catch {}
     dialFadeAnim.setValue(1);
     Animated.sequence([
       Animated.timing(dialFadeAnim, { toValue: 0.15, duration: 45, useNativeDriver: true }),
@@ -549,7 +531,7 @@ export const FocusScreen: React.FC<Props> = ({
       setPaused(false);
       setPhase('active');
       void saveActiveSession({ source: sessionSource, startedAtMs, durationMins: duration, title: 'Focus Session' });
-      startAppBlocking(packageNamesFor(blockedApps), endTimeRef.current, 'Focus Session', duration);
+      startAppBlocking(packageNamesFor(startApps), endTimeRef.current, 'Focus Session', duration);
       void ensureNotificationPermission();
       void progressAfterSession(duration, sessionIdRef.current).then(p => scheduleSessionEndNotification(endTimeRef.current, duration, p));
       blobEnterAnim.setValue(0);
@@ -678,58 +660,6 @@ export const FocusScreen: React.FC<Props> = ({
     Animated.timing(holdAnim, { toValue: 0, duration: 150, useNativeDriver: false }).start();
   };
 
-  const toggleBlockedApp = async (id: string) => {
-    await buttonPress();
-    const updated = blockedApps.includes(id)
-      ? blockedApps.filter(a => a !== id)
-      : [...blockedApps, id];
-    setBlockedApps(updated);
-    try { await AsyncStorage.setItem(KEYS.BLOCKED_APPS, JSON.stringify(updated)); } catch {}
-    void syncScheduleBlocking();   // the schedule blocks the same apps
-  };
-
-  const handleGrantPermission = async (permission: BlockingPermission) => {
-    await buttonPress();
-    // First time only: explain why before Android Settings opens.
-    await requestWithConsent(permission, async () => {
-      try {
-        await openPermissionSettings(permission);
-      } catch {
-        tintAlert('Not available', 'This permission can only be granted on an Android build outside Expo Go.');
-      }
-    });
-  };
-
-  const handleToggleGrant = async (permission: BlockingPermission) => {
-    await buttonPress();
-    // On a real Android build this reflects the OS's actual answer, not
-    // something the user can fake by tapping — route the tap to the same
-    // "open Settings" action as Grant instead of leaving it a dead tap.
-    if (isNativeBlockingAvailable()) {
-      await handleGrantPermission(permission);
-      return;
-    }
-    // Expo Go / web preview: there is no real permission to read back, so the
-    // toggle is self-reported. Turning it OFF needs no explanation. Turning it
-    // ON follows the same steps as the real thing: the toggle stays OFF, the
-    // popup explains why, "Enable" opens Android Settings, and only when the
-    // user comes back does it flip ON. "Not now" leaves it OFF.
-    if (grants[permission]) {
-      setGrants(prev => ({ ...prev, [permission]: false }));
-      await setSelfReportedGrant(permission, false);
-      return;
-    }
-    await requestWithConsent(permission, async () => {
-      try {
-        await openPermissionSettings(permission);
-      } catch {
-        // Not on an Android phone (web preview): nothing to open.
-      }
-      setGrants(prev => ({ ...prev, [permission]: true }));
-      await setSelfReportedGrant(permission, true);
-    });
-  };
-
   const stats = computeFocusStats(focusLog);
   // The All-Time card includes 7 Day Lock In credit, like the Hall of Fame.
   const lockInCreditMins = useLockInCreditMins(focusLog);
@@ -754,8 +684,7 @@ export const FocusScreen: React.FC<Props> = ({
       if (e.translationY > 70 && onMinimize) runOnJS(onMinimize)();
     });
 
-  // Read from Android on every render of the setup screen (cheap, and
-  // refreshGrants re-renders it when the person comes back from Settings).
+  // Read from Android on every render of the setup screen (cheap; coming back from Settings redraws it).
   const accessNeeded = phase === 'setup' && !lockInRunning && missingBlockingPermissions().length > 0;
 
   const totalSeconds = duration * 60;
@@ -765,14 +694,19 @@ export const FocusScreen: React.FC<Props> = ({
   return (
     <View style={[styles.container, !visible && styles.hidden]} pointerEvents={visible ? 'auto' : 'none'}>
       <StatusBar style={STATUS_BAR_STYLE} />
-      {disclosureModal}
 
       {phase !== 'active' && (
         <Animated.ScrollView
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.title}>Focus</Text>
+          {phase === 'setup' && onBack && (
+            <TouchableOpacity style={styles.backRow} onPress={onBack} hitSlop={12} testID="timer-back" accessibilityRole="button" accessibilityLabel="Back to Accessories">
+              <Ionicons name="chevron-back" size={22} color={Colors.textSecondary} />
+              <Text style={styles.backText}>Accessories</Text>
+            </TouchableOpacity>
+          )}
+          <Text style={styles.title}>Timer</Text>
           <Text style={styles.subtitle}>Deep work, distraction-free.</Text>
 
           {phase === 'setup' && (
@@ -816,7 +750,7 @@ export const FocusScreen: React.FC<Props> = ({
               </TouchableOpacity>
               {accessNeeded && (
                 <Text style={styles.accessHint}>
-                  TINT needs Usage access and Display over other apps to block distracting apps. Allow both, then start.
+                  TINT needs Usage access and Display over other apps to block distracting apps. Allow both in Settings, then start.
                 </Text>
               )}
 
@@ -835,64 +769,14 @@ export const FocusScreen: React.FC<Props> = ({
                 </View>
               </View>
 
-              {onOpenLockIn && (
-                <TouchableOpacity style={styles.lockInBtn} onPress={onOpenLockIn} activeOpacity={0.85}>
-                  <Text style={styles.lockInBtnText}>
-                    {lockInRunning ? 'Your 7 Day Lock In is running' : 'Try the 7 Day Lock In challenge'}
-                  </Text>
-                  <Text style={styles.lockInBtnSub}>
-                    {lockInRunning ? 'Tap to see how it is going.' : 'No reels. No shorts. 7 days.'}
-                  </Text>
-                </TouchableOpacity>
-              )}
-
-              {/* Managed here, before a session starts, instead of a
-                  swipe-up sheet mid-session — deciding what to block is a
-                  setup decision, not something to fumble with while
-                  already trying to focus. */}
-              <View style={styles.appsSection}>
-                <Text style={styles.appsTitle}>Blocked Apps</Text>
-                <Text style={styles.appsSub}>Stay away from these while a session runs.</Text>
-
-                <Text style={styles.permTitle}>Permissions</Text>
-                <Text style={styles.permSub}>Grant these once so blocking can actually work on your phone.</Text>
-                {PERMISSIONS.map(perm => (
-                  <View key={perm.id} style={styles.permRow}>
-                    <Ionicons name={perm.icon} size={20} color={Colors.textPrimary} />
-                    <View style={styles.permTextWrap}>
-                      <Text style={styles.appName}>{perm.label}</Text>
-                      <Text style={styles.permDescription}>{perm.description}</Text>
-                    </View>
-                    <TouchableOpacity onPress={() => handleGrantPermission(perm.id)} activeOpacity={0.7}>
-                      <Text style={styles.permGrantText}>Grant</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => handleToggleGrant(perm.id)} activeOpacity={0.7}>
-                      <View style={[styles.appToggle, grants[perm.id] && styles.appToggleOn]}>
-                        <View style={[styles.appToggleDot, grants[perm.id] && styles.appToggleDotOn]} />
-                      </View>
-                    </TouchableOpacity>
-                  </View>
-                ))}
-
-                <Text style={[styles.permTitle, styles.appsListTitle]}>Apps</Text>
-                {FOCUS_APPS.map(app => {
-                  const on = blockedApps.includes(app.id);
-                  return (
-                    <TouchableOpacity
-                      key={app.id}
-                      style={styles.appRow}
-                      onPress={() => toggleBlockedApp(app.id)}
-                      activeOpacity={0.7}
-                    >
-                      <Ionicons name={app.icon} size={20} color={Colors.textPrimary} />
-                      <Text style={styles.appName}>{app.label}</Text>
-                      <View style={[styles.appToggle, on && styles.appToggleOn]}>
-                        <View style={[styles.appToggleDot, on && styles.appToggleDotOn]} />
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+              {/* The apps and the two permissions are set once, in Settings: here just what is blocked. */}
+              <TouchableOpacity style={styles.appsLink} onPress={onOpenSettings} activeOpacity={0.8} testID="timer-apps-link" accessibilityRole="button">
+                <Ionicons name="shield-outline" size={20} color={Colors.textPrimary} />
+                <Text style={styles.appsLinkText}>
+                  {blockedApps.length > 0 ? `${blockedApps.length} app${blockedApps.length === 1 ? '' : 's'} blocked` : 'No apps picked yet'}
+                </Text>
+                <Text style={styles.appsLinkChange}>Change in Settings  ›</Text>
+              </TouchableOpacity>
             </>
           )}
 
@@ -1011,7 +895,6 @@ export const FocusScreen: React.FC<Props> = ({
 // side only and left the text unreadable (2 Dec).
 const FIXED_LIGHT = IS_LIGHT ? '#292929' : '#F5F5F5';     // the surface
 const FIXED_INK = IS_LIGHT ? '#F5F5F5' : '#1A1A1A';       // what is drawn on it
-const FIXED_SUB = IS_LIGHT ? '#A5A5A5' : '#767676';
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
@@ -1050,17 +933,6 @@ const styles = StyleSheet.create({
 
   // The one white block in the app, so it stands out from the orange start
   // button and the grey stats above it.
-  lockInBtn: {
-    backgroundColor: FIXED_LIGHT,
-    borderRadius: BorderRadius.md,
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.lg,
-    alignItems: 'center',
-    gap: 2,
-    marginTop: Spacing.md,
-  },
-  lockInBtnText: { ...Typography.headlineSmall, color: FIXED_INK, fontSize: 16, textAlign: 'center' },
-  lockInBtnSub: { fontFamily: Fonts.medium, fontSize: 12, color: FIXED_SUB, textAlign: 'center' },
 
   statsRow: { flexDirection: 'row', gap: Spacing.sm },
   statCard: {
@@ -1143,32 +1015,13 @@ const styles = StyleSheet.create({
   doneSub: { ...Typography.bodyMedium, color: Colors.textSecondary, marginBottom: Spacing.lg },
 
   // ── Blocked apps (setup phase, not a mid-session sheet anymore) ──────────
-  appsSection: {
-    backgroundColor: Colors.surfaceElevated,
-    borderRadius: BorderRadius.lg,
-    borderWidth: 1, borderColor: Colors.border,
-    paddingHorizontal: 20, paddingTop: 18, paddingBottom: 6,
-    marginTop: Spacing.xl,
+  backRow: { flexDirection: 'row', alignItems: 'center', marginLeft: -6, marginBottom: 6, alignSelf: 'flex-start' },
+  backText: { fontSize: 14, fontFamily: Fonts.semibold, color: Colors.textSecondary },
+  appsLink: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: Spacing.lg,
+    backgroundColor: Colors.surfaceElevated, borderRadius: BorderRadius.lg, borderWidth: 1, borderColor: Colors.border,
+    paddingVertical: 14, paddingHorizontal: Spacing.md,
   },
-  appsTitle: { fontSize: 17, fontFamily: Fonts.bold, color: Colors.textPrimary, marginBottom: 4 },
-  appsSub: { fontSize: 12.5, color: Colors.textSecondary, marginBottom: 18, fontFamily: Fonts.regular },
-  permTitle: { fontSize: 12.5, fontFamily: Fonts.bold, color: Colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 2 },
-  appsListTitle: { marginTop: 16 },
-  permSub: { fontSize: 12, color: Colors.textSecondary, marginBottom: 10, fontFamily: Fonts.regular },
-  permRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: Colors.border,
-  },
-  permTextWrap: { flex: 1 },
-  permDescription: { fontSize: 11.5, color: Colors.textSecondary, marginTop: 2, fontFamily: Fonts.regular },
-  permGrantText: { color: Colors.primary, fontSize: 13.5, fontFamily: Fonts.semibold, marginRight: 2 },
-  appRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: Colors.border,
-  },
-  appName: { flex: 1, fontSize: 14.5, color: Colors.textPrimary, fontFamily: Fonts.regular },
-  appToggle: { width: 40, height: 24, borderRadius: 12, backgroundColor: Colors.border, justifyContent: 'center' },
-  appToggleOn: { backgroundColor: Colors.pop },
-  appToggleDot: { width: 18, height: 18, borderRadius: 9, backgroundColor: Colors.textPrimary, marginLeft: 3 },
-  appToggleDotOn: { marginLeft: 19, backgroundColor: Colors.background },
+  appsLinkText: { flex: 1, fontSize: 14.5, fontFamily: Fonts.semibold, color: Colors.textPrimary },
+  appsLinkChange: { fontSize: 13, fontFamily: Fonts.semibold, color: Colors.pop },
 });

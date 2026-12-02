@@ -27,6 +27,9 @@ import { FocusSessionProvider, useFocusSessionStatus } from '../context/FocusSes
 import { FocusMiniPlayer } from '../components/FocusMiniPlayer';
 import { ScheduleNowBar } from '../components/schedule/ScheduleNow';
 import { importScheduleFocus } from '../utils/scheduleFocus';
+import { requestTutorial } from '../utils/tutorialRequest';
+import { SettingsScreen } from '../screens/SettingsScreen';
+import { StopwatchScreen } from '../components/StopwatchScreen';
 import { loadDevOffset, subscribeDevClock } from '../utils/devClock';
 import { saveFocusLog, loadFocusLog, saveBestFlameMins } from '../utils/focusLog';
 import { saveDistractionLog } from '../utils/distractionLog';
@@ -134,13 +137,13 @@ async function ensureSession(): Promise<string | null> {
 
 type Screen =
   | 'boot' | 'walkthrough' | 'avatarExam' | 'focusGoal' | 'createAccount'
-  | 'todo' | 'focus' | 'productivity' | 'leaderboard' | 'profile'
+  | 'todo' | 'focus' | 'accessories' | 'settings' | 'leaderboard' | 'profile'
   | 'challengeIntro' | 'challengeSetup' | 'challengeHome';
 
 const TAB_CONFIG = [
   { id: 'todo' as Screen, label: 'Today', icon: 'checkbox' as const },
-  { id: 'focus' as Screen, label: 'Focus', icon: 'flash' as const },
-  { id: 'productivity' as Screen, label: 'Progress', icon: 'stats-chart' as const },
+  { id: 'settings' as Screen, label: 'Settings', icon: 'settings' as const },
+  { id: 'accessories' as Screen, label: 'Accessories', icon: 'apps' as const },
   { id: 'leaderboard' as Screen, label: 'Rank', icon: 'trophy' as const },
 ];
 
@@ -233,6 +236,7 @@ const AppNavigatorInner: React.FC = () => {
   const finishingSetupRef = useRef(false);
   // The optional "Choose your avatar" pop-up, shown once after moving from the Lock In to studying.
   const [avatarPromptOpen, setAvatarPromptOpen] = useState(false);
+  const [stopwatchOpen, setStopwatchOpen] = useState(false);
   // Waiting for the app's own daily pop-ups (today's message, the recap) to be
   // closed first, so two pop-ups never sit on top of each other.
   const [avatarPending, setAvatarPending] = useState(false);
@@ -463,9 +467,9 @@ const AppNavigatorInner: React.FC = () => {
     if (missingBlockingPermissions().length > 0) {
       tintAlert(
         'Allow access first',
-        'TINT needs Usage access and Display over other apps to block distracting apps during a focus session. Allow them on the Focus tab, then tap your task again.',
+        'TINT needs Usage access and Display over other apps to block distracting apps during a focus session. Allow them in Settings, then tap your task again.',
       );
-      navigateTo('focus');
+      navigateTo('settings');
       return;
     }
     setTaskSession(task);
@@ -490,7 +494,7 @@ const AppNavigatorInner: React.FC = () => {
   // In button) trying the Lock In from the Focus tab. Same screens as the
   // Lock In accounts, but with a way back to TINT instead of log out.
   const regularAccount = !!appState.user && !isChallengeOnly(appState.user);
-  const openLockInFromFocus = async () => {
+  const openLockIn = async () => {
     const local = await loadLocalChallenge().catch(() => null);
     // One blocker at a time: a Lock In cannot start while a focus session is running.
     if (!(local && local.status !== 'lobby') && (await loadActiveSession().catch(() => null))) {
@@ -501,7 +505,7 @@ const AppNavigatorInner: React.FC = () => {
     else if (local) setScreen('challengeSetup');                          // an unfinished squad lobby
     else setScreen('challengeIntro');                                     // first time: intro slides, then permissions
   };
-  const leaveLockIn = () => setScreen('focus');
+  const leaveLockIn = () => setScreen('accessories');
 
   // Alerts: channels and the "show while the app is open" handler are set up as soon as
   // the app starts (the Android channel has to exist before the first alert is posted).
@@ -518,7 +522,7 @@ const AppNavigatorInner: React.FC = () => {
     if (handledAlertRef.current === key) return;
     handledAlertRef.current = key;
     const target = targetFromResponse(lastResponse);
-    if (target === 'lockin') void openLockInFromFocus();
+    if (target === 'lockin') void openLockIn();
     else if (target === 'focus' && regularAccount) navigateTo('focus');
     else if ((target === 'today' || target === 'schedule') && regularAccount) navigateTo('todo');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1074,7 +1078,8 @@ const AppNavigatorInner: React.FC = () => {
                 visible={screen === 'focus' && !taskSession}
                 sessionSource="tab"
                 onMinimize={() => navigateTo('todo')}
-                onOpenLockIn={() => void openLockInFromFocus()}
+                onBack={() => navigateTo('accessories')}
+                onOpenSettings={() => navigateTo('settings')}
               />
               {taskSession && (
                 <FocusScreen
@@ -1090,12 +1095,19 @@ const AppNavigatorInner: React.FC = () => {
               )}
             </View>
           )}
-          {screen === 'productivity' && <ProductivityScreen appState={appState} />}
+          {screen === 'accessories' && (
+            <ProductivityScreen
+              appState={appState}
+              onOpenTimer={() => navigateTo('focus')}
+              onOpenStopwatch={() => setStopwatchOpen(true)}
+              onOpenLockIn={() => void openLockIn()}
+            />
+          )}
+          {screen === 'settings' && <SettingsScreen onShowTutorial={() => { requestTutorial(); navigateTo('todo'); }} />}
           {screen === 'leaderboard' && <LeaderboardScreen appState={appState} userId={userIdRef.current ?? undefined} />}
           {screen === 'profile' && (
             <ProfileScreen
               appState={appState}
-              userId={userIdRef.current ?? undefined}
               onStateChange={handleStateChange}
               onBack={() => navigateTo('todo')}
               onLogout={handleLogout}
@@ -1123,7 +1135,8 @@ const AppNavigatorInner: React.FC = () => {
       {showTabs && !ONBOARDING_SCREENS.has(screen) && (
         <Animated.View style={[styles.tabBar, { opacity: tabFadeAnim }]}>
           {TAB_CONFIG.map(tab => {
-            const isActive = screen === tab.id;
+            // the timer is opened from Accessories, so that tab stays lit while it is on screen
+            const isActive = screen === tab.id || (tab.id === 'accessories' && screen === 'focus');
             return (
               <TouchableOpacity
                 key={tab.id}
@@ -1147,6 +1160,8 @@ const AppNavigatorInner: React.FC = () => {
           })}
         </Animated.View>
       )}
+
+      {stopwatchOpen && <StopwatchScreen onClose={() => setStopwatchOpen(false)} />}
 
       {recapData && (
         <DailyRecapCard

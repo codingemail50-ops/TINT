@@ -1,13 +1,13 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, KeyboardAvoidingView, Platform, Modal, Pressable } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { Colors, Spacing, BorderRadius, Fonts, TAB_BAR_CLEARANCE, T, STATUS_BAR_STYLE } from '../constants/theme';
+import { Colors, Spacing, BorderRadius, Fonts, TAB_BAR_CLEARANCE, STATUS_BAR_STYLE } from '../constants/theme';
 import { LeaderboardEntry, LeaderboardPeriod, minsForPeriod, splitLockedIn } from '../data/leaderboard';
 import { LeaderboardCard } from '../components/LeaderboardCard';
 import { LeaderboardPodium } from '../components/LeaderboardPodium';
 import { FriendsPanel } from '../components/FriendsPanel';
 import { useLockInRunning } from '../hooks/useLockInRunning';
-import { AppState, computeLifetimeConsistency } from '../utils/storage';
+import { AppState } from '../utils/storage';
 import { loadLeaderboard, loadFriendsLeaderboard, CloudLeaderboardRow, isFocusSyncPending } from '../utils/supabaseStorage';
 import { loadFocusLog, computeFocusStats, subscribeFocusLog } from '../utils/focusLog';
 import { withLockInCredit } from '../utils/lockInCredit';

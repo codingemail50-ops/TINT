@@ -7,7 +7,7 @@ import { Colors, Spacing, BorderRadius, Fonts, T, STATUS_BAR_STYLE } from '../co
 import { BlobDial } from '../components/BlobDial';
 import { BLOCKABLE_APPS, DEFAULT_BLOCKED_APPS, BLOCKED_APPS_STORAGE_KEY } from '../data/blockableApps';
 import { syncScheduleBlocking } from '../utils/scheduleBlocking';
-import { openPermissionSettings, checkPermission, isNativeBlockingAvailable, BlockingPermission } from '../utils/appBlocking';
+import { openPermissionSettings, checkPermission, BlockingPermission } from '../utils/appBlocking';
 import { AppPicker } from '../components/ChallengeParts';
 import { useHaptics } from '../hooks/useHaptics';
 import { usePermissionConsentGate } from '../components/PermissionDisclosure';

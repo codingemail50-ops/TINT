@@ -12,7 +12,6 @@ import { StorageService, AppState } from '../utils/storage';
 import { TaskItem } from '../components/TaskItem';
 import { DurationSlider } from '../components/DurationSlider';
 import { FlameBadge } from '../components/FlameBadge';
-import { PixelFlame } from '../components/PixelFlame';
 import { Bonfire } from '../components/Bonfire';
 import { Confetti } from '../components/Confetti';
 import { ExamCountdowns } from '../components/ExamCountdowns';
@@ -25,6 +24,7 @@ import { tintAlert } from '../utils/dialog';
 import { SchedulePanel, PEEK_HEIGHT } from '../components/schedule/SchedulePanel';
 import { examMarks } from '../schedule/exams.ts';
 import { now as devNow, subscribeDevClock } from '../utils/devClock';
+import { focusStreakDays } from '../schedule/focusStreak';
 
 const CATEGORIES = [
   'Study', 'Practice', 'Revision', 'Reading', 'Writing',
@@ -219,7 +219,7 @@ export const TodoScreen: React.FC<Props> = ({
   // The Focus tab stays mounted alongside Today now, and logs sessions of
   // its own — without this, a standalone (non-task-linked) session
   // completed there would show up in Insights (which reloads every visit)
-  // but never update Today's Focused/Distracted pills or bonfire progress.
+  // but never update Today's flame or total.
   useEffect(() => subscribeFocusLog(() => { loadFocusLog().then(setFocusLog); }), []);
   useEffect(() => { loadBestFlameMins().then(setBestFlameMins); }, []);
 
@@ -234,6 +234,7 @@ export const TodoScreen: React.FC<Props> = ({
   const focusTodayExact = computeFocusStats(focusLog).today;
   const focusToday = Math.round(focusTodayExact);
   const dailyGoal = appState.user?.dailyFocusGoalMins ?? 0;
+  const flameStreak = focusStreakDays(focusLog, devNow());          // days in a row with 30+ minutes; only the flame uses it
   const focusAllTime = computeFocusStats(focusLog).allTime;     // everything focused with TINT, from your own log
 
   // Today setting a new personal-best total is what pushes the flame's
@@ -248,7 +249,6 @@ export const TodoScreen: React.FC<Props> = ({
 
   const completedCount = displayTasks.filter(t => t.completed).length;
   const totalCount     = displayTasks.length;
-  const progress       = totalCount > 0 ? completedCount / totalCount : 0;
 
   // ── Task completion (shared by instant un-toggle and timer completion) ───────
   // `celebrateLater`: the task was finished while this tab was hidden (its
@@ -456,7 +456,7 @@ export const TodoScreen: React.FC<Props> = ({
               <Bonfire
                 todayMins={focusTodayExact}
                 bestMins={bestFlameMins}
-                streak={appState.streak}
+                streak={flameStreak}
                 maxHeight={160}
               />
             </TouchableOpacity>

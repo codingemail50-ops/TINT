@@ -1,6 +1,6 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Modal,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal,
   KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -10,7 +10,6 @@ import { Colors, Spacing, BorderRadius, Fonts, Typography, TAB_BAR_CLEARANCE, T,
 import { PixelIcon } from '../components/PixelIcon';
 import { AVATARS, EXAM_TYPES, PICKABLE_EXAM_TYPES, ExamType, CustomExam, ClassTwelveStream, CLASS_TWELVE_STREAMS } from '../data/examPresets';
 import { AppState, StorageService } from '../utils/storage';
-import { FriendsPanel } from '../components/FriendsPanel';
 import { saveFocusLog, saveBestFlameMins } from '../utils/focusLog';
 import { saveDistractionLog } from '../utils/distractionLog';
 import { clearActiveSession } from '../utils/activeFocusSession';
@@ -24,7 +23,6 @@ import { askSwitchTheme, currentTheme } from '../utils/appearance';
 
 interface Props {
   appState: AppState;
-  userId?: string;
   onStateChange: (state: AppState) => void;
   onBack: () => void;
   /** Signs out of Supabase and clears local device data, then sends the
@@ -33,7 +31,7 @@ interface Props {
   onLogout: () => void;
 }
 
-export const ProfileScreen: React.FC<Props> = ({ appState, userId, onStateChange, onBack, onLogout }) => {
+export const ProfileScreen: React.FC<Props> = ({ appState, onStateChange, onBack, onLogout }) => {
   const [goalModalOpen, setGoalModalOpen] = useState(false);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [editName, setEditName] = useState('');
@@ -159,27 +157,12 @@ export const ProfileScreen: React.FC<Props> = ({ appState, userId, onStateChange
 
         <TouchableOpacity style={styles.avatarWrap} onPress={openEditProfile} activeOpacity={0.75}>
           <View style={styles.avatarCircle}>
-            <PixelIcon name={user?.avatar ?? 'star'} size={64} />
+            <PixelIcon name={user?.avatar ?? 'star'} size={104} />
           </View>
           <Text style={styles.name}>{user?.name || 'Anonymous'}</Text>
           {!!user?.email && <Text style={styles.email}>{user.email}</Text>}
-          <Text style={styles.editProfileHint}>Edit name / avatar</Text>
+          <Text style={styles.editProfileHint}>Edit name or avatar</Text>
         </TouchableOpacity>
-
-        <View style={styles.statsRow}>
-          <View style={styles.statCard}>
-            <Text style={styles.statValue}>{appState.streak}</Text>
-            <Text style={styles.statLabel}>Streak</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Text style={styles.statValue}>{appState.longestStreak}</Text>
-            <Text style={styles.statLabel}>Best</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Text style={styles.statValue}>{appState.totalTasksCompleted}</Text>
-            <Text style={styles.statLabel}>Tasks Done</Text>
-          </View>
-        </View>
 
         <TouchableOpacity style={styles.goalRow} onPress={() => setGoalModalOpen(true)} activeOpacity={0.75}>
           <View style={{ flex: 1 }}>
@@ -207,8 +190,6 @@ export const ProfileScreen: React.FC<Props> = ({ appState, userId, onStateChange
           <Text style={styles.goalChange}>Switch</Text>
           <Ionicons name={currentTheme() === 'light' ? 'sunny-outline' : 'moon-outline'} size={16} color={Colors.textMuted} />
         </TouchableOpacity>
-
-        <FriendsPanel userId={userId} />
 
         <TouchableOpacity style={styles.logoutBtn} onPress={() => setLogoutConfirmOpen(true)} activeOpacity={0.75}>
           <Ionicons name="log-out-outline" size={18} color={Colors.danger} />
@@ -398,20 +379,13 @@ const styles = StyleSheet.create({
 
   avatarWrap: { alignItems: 'center', marginBottom: Spacing.lg },
   avatarCircle: {
-    width: 100, height: 100, borderRadius: 50,
+    width: 160, height: 160, borderRadius: 80,
     backgroundColor: Colors.surfaceElevated, borderWidth: 2, borderColor: Colors.border,
     alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.sm,
   },
-  name: { ...Typography.headlineLarge, color: Colors.textPrimary },
+  name: { ...Typography.headlineLarge, fontSize: 28, color: Colors.textPrimary },
   email: { ...Typography.bodySmall, color: Colors.textMuted, marginTop: 2 },
 
-  statsRow: { flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.lg },
-  statCard: {
-    flex: 1, backgroundColor: Colors.surfaceElevated, borderRadius: BorderRadius.lg,
-    padding: Spacing.md, borderWidth: 1, borderColor: Colors.border, alignItems: 'center', gap: 2,
-  },
-  statValue: { fontFamily: Fonts.bold, fontSize: 22, color: Colors.textPrimary },
-  statLabel: { ...Typography.bodySmall, color: Colors.textSecondary },
 
   goalRow: {
     flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
