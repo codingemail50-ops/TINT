@@ -166,7 +166,7 @@ export const BlobDial: React.FC<Props> = ({
       <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
         <Animated.View style={[StyleSheet.absoluteFillObject, rotatingStyle]}>
           <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-            <Path d={blobPath} fill={Colors.gray[800]} stroke={Colors.gray[600]} strokeWidth={2} />
+            <Path d={blobPath} fill={DIAL_FILL} stroke={DIAL_STROKE} strokeWidth={2} />
             <Circle cx={size / 2} cy={size / 2 - dotRadius} r={size * 0.035} fill={Colors.pop} />
           </Svg>
         </Animated.View>
@@ -197,7 +197,13 @@ export const BlobDial: React.FC<Props> = ({
   );
 };
 
+// The dial stays the same dark grey in light mode too (owner's call, 2 Dec): fixed colours, not the theme's.
+const DIAL_FILL = '#292929';
+const DIAL_STROKE = '#575757';
+const DIAL_TEXT = '#F5F5F5';
+const DIAL_LABEL = '#A5A5A5';
+
 const styles = StyleSheet.create({
-  value: { fontFamily: Fonts.pixel, color: Colors.textPrimary, letterSpacing: 0 },
-  label: { fontSize: 12, color: Colors.textMuted, fontFamily: Fonts.regular, marginTop: -4, textTransform: 'uppercase', letterSpacing: 1 },
+  value: { fontFamily: Fonts.pixel, color: DIAL_TEXT, letterSpacing: 0 },
+  label: { fontSize: 12, color: DIAL_LABEL, fontFamily: Fonts.regular, marginTop: -4, textTransform: 'uppercase', letterSpacing: 1 },
 });

@@ -20,6 +20,7 @@ import { useFocusSessionStatus } from '../context/FocusSessionContext';
 import { now as devNow } from '../utils/devClock';
 import { PixelFlame } from '../components/PixelFlame';
 import { BlobDial } from '../components/BlobDial';
+import { IS_LIGHT } from '../constants/themeMode';
 import { scallopPath } from '../utils/scallopPath';
 import {
   openPermissionSettings, getSelfReportedGrants, setSelfReportedGrant, checkPermission,
@@ -920,7 +921,7 @@ export const FocusScreen: React.FC<Props> = ({
             <View style={styles.topBarActions}>
               {onMinimize && (
                 <TouchableOpacity style={[styles.closeBtn, styles.minimizeBtn]} onPress={onMinimize} activeOpacity={0.8}>
-                  <Ionicons name="chevron-down" size={18} color={Colors.ink} />
+                  <Ionicons name="chevron-down" size={18} color={FIXED_INK} />
                 </TouchableOpacity>
               )}
               <TouchableOpacity style={styles.closeBtn} onPress={openConfirm} activeOpacity={0.7}>
@@ -941,7 +942,7 @@ export const FocusScreen: React.FC<Props> = ({
               { opacity: blobEnterAnim, transform: [{ scale: blobEnterAnim.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }] },
             ]}>
               <Svg width={BLOB_WRAP} height={BLOB_WRAP} viewBox={`0 0 ${BLOB_SIZE} ${BLOB_SIZE}`}>
-                <Path d={BLOB_PATH} fill={Colors.gray[100]} />
+                <Path d={BLOB_PATH} fill={FIXED_LIGHT} />
                 <Path
                   d={TRACE_PATH}
                   fill="none"
@@ -955,7 +956,7 @@ export const FocusScreen: React.FC<Props> = ({
               <View style={styles.blobContent}>
                 <Text style={styles.blobTime}>{formatMMSS(timeLeft)}</Text>
                 <TouchableOpacity style={styles.pauseCircle} onPress={togglePause} activeOpacity={0.75}>
-                  <Ionicons name={paused ? 'play' : 'pause'} size={20} color={Colors.gray[100]} />
+                  <Ionicons name={paused ? 'play' : 'pause'} size={20} color={FIXED_LIGHT} />
                 </TouchableOpacity>
               </View>
             </Animated.View>
@@ -1005,6 +1006,13 @@ export const FocusScreen: React.FC<Props> = ({
   );
 };
 
+// The 7 Day Lock In button, the running timer's shape and the minimise button are near-white with dark text in dark mode
+// and dark grey with light text in light mode (like the dial). Fixed pairs, not the theme's greys, which flipped on one
+// side only and left the text unreadable (2 Dec).
+const FIXED_LIGHT = IS_LIGHT ? '#292929' : '#F5F5F5';     // the surface
+const FIXED_INK = IS_LIGHT ? '#F5F5F5' : '#1A1A1A';       // what is drawn on it
+const FIXED_SUB = IS_LIGHT ? '#A5A5A5' : '#767676';
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   hidden: { display: 'none' },
@@ -1043,7 +1051,7 @@ const styles = StyleSheet.create({
   // The one white block in the app, so it stands out from the orange start
   // button and the grey stats above it.
   lockInBtn: {
-    backgroundColor: Colors.gray[100],
+    backgroundColor: FIXED_LIGHT,
     borderRadius: BorderRadius.md,
     paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.lg,
@@ -1051,8 +1059,8 @@ const styles = StyleSheet.create({
     gap: 2,
     marginTop: Spacing.md,
   },
-  lockInBtnText: { ...Typography.headlineSmall, color: Colors.ink, fontSize: 16, textAlign: 'center' },
-  lockInBtnSub: { fontFamily: Fonts.medium, fontSize: 12, color: Colors.gray[600], textAlign: 'center' },
+  lockInBtnText: { ...Typography.headlineSmall, color: FIXED_INK, fontSize: 16, textAlign: 'center' },
+  lockInBtnSub: { fontFamily: Fonts.medium, fontSize: 12, color: FIXED_SUB, textAlign: 'center' },
 
   statsRow: { flexDirection: 'row', gap: Spacing.sm },
   statCard: {
@@ -1083,7 +1091,7 @@ const styles = StyleSheet.create({
   },
   // The minimise (down arrow) button is solid white so it reads as the way
   // back to the task list; the close (X) next to it stays grey.
-  minimizeBtn: { backgroundColor: Colors.gray[100], borderColor: Colors.gray[100] },
+  minimizeBtn: { backgroundColor: FIXED_LIGHT, borderColor: FIXED_LIGHT },
 
   // Deliberately quiet — the timer below is the focal point, this is just
   // context for which task it's tied to.
@@ -1095,10 +1103,10 @@ const styles = StyleSheet.create({
   hero: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   blobWrap: { width: BLOB_WRAP, height: BLOB_WRAP, alignItems: 'center', justifyContent: 'center' },
   blobContent: { position: 'absolute', alignItems: 'center', justifyContent: 'center', gap: 4 },
-  blobTime: { fontFamily: Fonts.pixel, fontSize: 64, color: Colors.ink, letterSpacing: 0, marginBottom: 14 },
+  blobTime: { fontFamily: Fonts.pixel, fontSize: 64, color: FIXED_INK, letterSpacing: 0, marginBottom: 14 },
   pauseCircle: {
     width: 50, height: 50, borderRadius: 25,
-    backgroundColor: Colors.ink, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: FIXED_INK, alignItems: 'center', justifyContent: 'center',
   },
 
   // ── Hold-to-end confirm overlay ──────────────────────────────────────────
