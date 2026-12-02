@@ -19,7 +19,6 @@ import { ExamCountdowns } from '../components/ExamCountdowns';
 import { useHaptics } from '../hooks/useHaptics';
 import { countIncomingRequests } from '../utils/supabaseStorage';
 import { FocusLogEntry, loadFocusLog, computeFocusStats, subscribeFocusLog, loadBestFlameMins, saveBestFlameMins } from '../utils/focusLog';
-import { DistractionLogEntry, loadDistractionLog, computeDistractedToday, subscribeDistractionLog } from '../utils/distractionLog';
 import { loadActiveSession } from '../utils/activeFocusSession';
 import { isLockInRunning, loadLocalChallenge, LOCK_IN_ON_MESSAGE } from '../utils/challenge';
 import { tintAlert } from '../utils/dialog';
@@ -45,9 +44,7 @@ interface Props {
   appState: AppState;
   onStateChange: (s: AppState) => void;
   userId?: string;
-  onNavigateFocus: () => void;
   onNavigateProfile: () => void;
-  onNavigateAnalytics: () => void;
   /** Whether Today is the tab on screen. It stays mounted when hidden, so
    *  this is how it knows when to play a celebration it was owed. */
   visible?: boolean;
@@ -69,7 +66,7 @@ export interface RunningTask { id: string; title: string; durationMins: number }
 const SCHEDULE_REPLACES_TASKS = true;
 
 export const TodoScreen: React.FC<Props> = ({
-  appState, onStateChange, userId, onNavigateFocus, onNavigateProfile, onNavigateAnalytics,
+  appState, onStateChange, userId, onNavigateProfile,
   visible = true, runningTaskId = null, onStartTask, onResumeTask, taskDone = null,
 }) => {
   const [containerH, setContainerH] = useState(0);
@@ -77,7 +74,6 @@ export const TodoScreen: React.FC<Props> = ({
   const [todayStr, setTodayStr]     = useState(() => devNow().toDateString());
   const [selectedDate, setSelectedDate] = useState(() => devNow().toDateString());
   const [focusLog, setFocusLog] = useState<FocusLogEntry[]>([]);
-  const [distractionLog, setDistractionLog] = useState<DistractionLogEntry[]>([]);
   // Highest single-day focus total ever reached — the home flame's
   // carry-over floor (see Bonfire.tsx). Bumped up (and persisted) whenever
   // today's total sets a new record, never lowered.
@@ -129,7 +125,6 @@ export const TodoScreen: React.FC<Props> = ({
   // A finished task's celebration that is waiting for this tab to be on screen.
   const [owedCelebration, setOwedCelebration] = useState<{ allDone: boolean } | null>(null);
 
-  const headerGlow = useRef(new Animated.Value(0)).current;
   const { taskComplete, allComplete, buttonPress } = useHaptics();
 
   const user        = appState.user;
@@ -175,7 +170,6 @@ export const TodoScreen: React.FC<Props> = ({
     }
 
     setFocusLog(await loadFocusLog());
-    setDistractionLog(await loadDistractionLog());
   }, [user, examTypes]);
 
   useEffect(() => { void refreshDay(); }, []);
@@ -227,7 +221,6 @@ export const TodoScreen: React.FC<Props> = ({
   // completed there would show up in Insights (which reloads every visit)
   // but never update Today's Focused/Distracted pills or bonfire progress.
   useEffect(() => subscribeFocusLog(() => { loadFocusLog().then(setFocusLog); }), []);
-  useEffect(() => subscribeDistractionLog(() => { loadDistractionLog().then(setDistractionLog); }), []);
   useEffect(() => { loadBestFlameMins().then(setBestFlameMins); }, []);
 
   const viewingPast = selectedDate !== todayStr;
@@ -240,7 +233,8 @@ export const TodoScreen: React.FC<Props> = ({
   const doneGroup = displayTasks.filter(t => t.completed);
   const focusTodayExact = computeFocusStats(focusLog).today;
   const focusToday = Math.round(focusTodayExact);
-  const distractedToday = Math.round(computeDistractedToday(distractionLog));
+  const dailyGoal = appState.user?.dailyFocusGoalMins ?? 0;
+  const focusAllTime = computeFocusStats(focusLog).allTime;     // everything focused with TINT, from your own log
 
   // Today setting a new personal-best total is what pushes the flame's
   // carry-over floor up for good — this only ever raises bestFlameMins,
@@ -255,12 +249,6 @@ export const TodoScreen: React.FC<Props> = ({
   const completedCount = displayTasks.filter(t => t.completed).length;
   const totalCount     = displayTasks.length;
   const progress       = totalCount > 0 ? completedCount / totalCount : 0;
-
-  useEffect(() => {
-    if (!viewingPast) {
-      Animated.timing(headerGlow, { toValue: progress, duration: 500, useNativeDriver: false }).start();
-    }
-  }, [progress, viewingPast]);
 
   // ── Task completion (shared by instant un-toggle and timer completion) ───────
   // `celebrateLater`: the task was finished while this tab was hidden (its
@@ -431,46 +419,26 @@ export const TodoScreen: React.FC<Props> = ({
     setEditingTask(null);
   };
 
-  const progressColor = progress >= 1 ? Colors.success : progress >= 0.5 ? Colors.primary : Colors.accent;
 
   return (
     <View style={styles.container} onLayout={e => setContainerH(e.nativeEvent.layout.height)}>
       <StatusBar style={STATUS_BAR_STYLE} />
 
       {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <Animated.View style={[styles.header, {
-        borderBottomColor: headerGlow.interpolate({
-          inputRange: [0, 1],
-          outputRange: [Colors.border, Colors.primary + '55'],
-        }),
-      }]}>
+      <View style={styles.header}>
         <View style={styles.headerTop}>
           <View style={{ flex: 1 }}>
             <Text style={styles.tagline}>THERE IS</Text>
             <Text style={styles.tagline}>NO TOMORROW</Text>
           </View>
           <FlameBadge
-            size={46}
+            size={58}
             onPress={onNavigateProfile}
             avatar={appState.user?.avatar}
             showNotificationDot={pendingRequestCount > 0}
           />
         </View>
-
-        {viewingPast && (
-          <View style={styles.progressSection}>
-            <View style={styles.progressHeader}>
-              <Text style={styles.progressLabel}>{selectedDate}</Text>
-              <Text style={[styles.progressCount, { color: progressColor }]}>
-                {completedCount}/{totalCount}
-              </Text>
-            </View>
-            <View style={styles.progressTrack}>
-              <View style={[styles.progressFill, { width: `${progress * 100}%` as any, backgroundColor: progressColor }]} />
-            </View>
-          </View>
-        )}
-      </Animated.View>
+      </View>
 
       {/* ── Task list ──────────────────────────────────────────────────────── */}
       <ScrollView
@@ -484,39 +452,35 @@ export const TodoScreen: React.FC<Props> = ({
             {/* Fire — the hero, like Opal's crystal. Grows through discrete
                 stages with today's focus progress; color tier escalates
                 with streak. */}
-            <TouchableOpacity style={styles.heroFlame} onPress={onNavigateFocus} activeOpacity={0.85}>
+            <TouchableOpacity style={styles.heroFlame} onPress={onNavigateProfile} activeOpacity={0.85}>
               <Bonfire
                 todayMins={focusTodayExact}
                 bestMins={bestFlameMins}
                 streak={appState.streak}
-                maxHeight={175}
+                maxHeight={160}
               />
             </TouchableOpacity>
 
-            {/* Focused / Distracted stats row — Focused pill leads to
-                Analytics. Distracted is honest, not simulated: time the
-                app was backgrounded during an active focus session (see
-                distractionLog.ts) — not real per-app usage, which needs a
-                native build we don't have. */}
-            <View style={styles.pillRow}>
-              <TouchableOpacity style={styles.pillCol} onPress={onNavigateAnalytics} activeOpacity={0.75}>
-                <View style={styles.pill}>
-                  <Text style={styles.pillVal}>{formatHrsMins(focusToday)}</Text>
-                </View>
-                <Text style={styles.pillLabel}>Focused</Text>
-              </TouchableOpacity>
-              <View style={styles.pillCol}>
-                <View style={styles.pill}>
-                  <Text style={styles.pillVal}>{formatHrsMins(distractedToday)}</Text>
-                </View>
-                <Text style={styles.pillLabel}>Distracted</Text>
-              </View>
-            </View>
+            {/* Everything focused with TINT, so every visit shows how much the app has done for you; today's number
+                sits under it. (This replaced the Focused / Distracted pills: too much analytics on one screen.) */}
+            <TouchableOpacity style={styles.totalBlock} onPress={onNavigateProfile} activeOpacity={0.85} testID="total-focus">
+              {focusAllTime >= 60 ? (
+                <>
+                  <Text style={styles.totalLabel}>FOCUSED WITH TINT</Text>
+                  <Text style={styles.totalValue}>{formatHrsMins(Math.round(focusAllTime))}</Text>
+                </>
+              ) : (
+                <Text style={styles.totalFirst}>Your first hour starts here</Text>
+              )}
+              <Text style={styles.totalToday}>
+                Today {formatHrsMins(focusToday)}{dailyGoal > 0 ? ` of ${formatHrsMins(dailyGoal)}` : ''}
+              </Text>
+            </TouchableOpacity>
 
-            {/* Exam countdown, right under the pills — leads to Analytics */}
+            {/* Exam countdown, right under it */}
             {examTypes.length > 0 && (
-              <TouchableOpacity style={styles.countdownStack} onPress={onNavigateAnalytics} activeOpacity={0.85}>
-                <ExamCountdowns examTypes={examTypes} />
+              <TouchableOpacity style={styles.countdownStack} onPress={onNavigateProfile} activeOpacity={0.85}>
+                <ExamCountdowns examTypes={examTypes} limit={1} />
               </TouchableOpacity>
             )}
           </>
@@ -868,48 +832,37 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
 
   // Header
+  // No line under the header (it looked cheap): the title and the avatar sit on the plain background, and stay put
+  // while the page scrolls.
   header: {
-    paddingTop: 48,
+    paddingTop: 56,
     paddingHorizontal: Spacing.xl,
-    paddingBottom: Spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-    gap: Spacing.sm,
+    paddingBottom: Spacing.md,
+    backgroundColor: Colors.background,
   },
   headerTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    alignItems: 'center',
   },
   tagline: {
-    fontFamily: Fonts.pixel, fontSize: 22, color: Colors.pop,
-    letterSpacing: 0.5, textTransform: 'uppercase', lineHeight: 22,
+    fontFamily: Fonts.pixel, fontSize: 28, color: Colors.pop,
+    letterSpacing: 0.5, textTransform: 'uppercase', lineHeight: 28,
   },
 
-  pillRow: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.lg, marginTop: 25, marginBottom: 30 },
-  pillCol: { alignItems: 'center', gap: 6 },
-  pill: {
-    backgroundColor: Colors.primary,
-    borderRadius: BorderRadius.full,
-    paddingHorizontal: 22, paddingVertical: 9,
-    minWidth: 96, alignItems: 'center',
+  totalBlock: {
+    alignSelf: 'stretch', alignItems: 'center', marginTop: 6, marginBottom: 14, paddingVertical: 14, paddingHorizontal: Spacing.lg,
+    borderRadius: BorderRadius.lg, backgroundColor: Colors.surfaceElevated, borderWidth: 1, borderColor: Colors.gray[700],
   },
-  pillVal: { fontFamily: Fonts.retro, fontSize: 16, color: Colors.background },
-  pillLabel: { fontSize: 11, color: Colors.textSecondary, fontFamily: Fonts.semibold, textTransform: 'uppercase', letterSpacing: 0.5 },
-  progressSection: { gap: 6 },
-  progressHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  progressLabel: { ...Typography.labelSmall, color: Colors.textSecondary },
-  progressCount: { ...Typography.labelLarge, fontFamily: Fonts.bold },
-  progressTrack: { height: 5, backgroundColor: Colors.border, borderRadius: 3, overflow: 'hidden' },
-  progressFill: {
-    height: '100%', borderRadius: 3,
-    shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.6, shadowRadius: 6,
-  },
+  totalLabel: { fontSize: 11, color: Colors.textSecondary, fontFamily: Fonts.semibold, letterSpacing: 1.4 },
+  totalValue: { fontFamily: Fonts.pixel, fontSize: 40, lineHeight: 44, color: Colors.textPrimary, marginTop: 2 },
+  totalFirst: { fontFamily: Fonts.pixel, fontSize: 26, lineHeight: 30, color: Colors.textPrimary },
+  totalToday: { fontSize: 13, color: Colors.textSecondary, fontFamily: Fonts.semibold, marginTop: 6 },
 
   // Scroll / list
   scroll: { flex: 1 },
   scrollContent: { paddingHorizontal: Spacing.xl, paddingTop: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE },
-  heroFlame: { alignItems: 'center', justifyContent: 'center', paddingTop: 79, paddingBottom: 0 },
+  heroFlame: { alignItems: 'center', justifyContent: 'center', paddingTop: 0, paddingBottom: 0 },
   listHeader: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
@@ -917,7 +870,7 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   listTitle: { ...Typography.headlineSmall, color: Colors.textPrimary, flex: 1, marginRight: Spacing.sm },
-  countdownStack: { gap: Spacing.sm, marginBottom: 24 },
+  countdownStack: { gap: Spacing.sm, marginBottom: 12 },
   blob: { borderRadius: BorderRadius.xl, padding: Spacing.lg, marginBottom: Spacing.lg },
   blobPriority: { backgroundColor: Colors.pop },
   blobTodo: { backgroundColor: Colors.gray[800], borderWidth: 1, borderColor: Colors.gray[700] },

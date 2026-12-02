@@ -36,3 +36,24 @@ test('one-off date, repeat days, skipped days and days off are carried over; dis
   const round = JSON.parse(planToJson(plan));
   assert.deepEqual(round, JSON.parse(JSON.stringify(plan)));
 });
+
+test('sleep: one night block per night, only when "block apps while I sleep" is on', () => {
+  const now = new Date(2026, 10, 26, 12, 0).getTime();            // Thu 26 Nov
+  const sleep = { bed: -60, wake: 420, nights: {} };                // 11 PM - 7 AM
+  const plan = buildBlockingPlan([base], [], ['p'], sleep, now)!;
+  const nights = plan.blocks.filter(b => b.kind === 'sleep');
+  assert.equal(nights.length, 15);                                  // today + 14 mornings
+  assert.deepEqual(nights[0], { id: 'sleep-2026-11-26', title: 'Sleep', days: [], date: '2026-11-25', startMin: 1380, endMin: 420, kind: 'sleep', enabled: true, skipDates: [] });
+  assert.equal(buildBlockingPlan([base], [], ['p'], { ...sleep, blockApps: false }, now)!.blocks.some(b => b.kind === 'sleep'), false);
+  assert.equal(buildBlockingPlan([base], [], ['p'], null, now)!.blocks.some(b => b.kind === 'sleep'), false);
+  // sleep alone is still a plan (so the phone runs it)
+  assert.ok(buildBlockingPlan([], [], ['p'], sleep, now));
+});
+
+test('sleep: a night that starts after midnight, and a changed night', () => {
+  const now = new Date(2026, 10, 26, 12, 0).getTime();
+  const sleep = { bed: -60, wake: 420, nights: { '2026-11-27': { bed: 30, wake: 480 } } };
+  const nights = buildBlockingPlan([], [], [], sleep, now)!.blocks.filter(b => b.kind === 'sleep');
+  const n27 = nights.find(b => b.id === 'sleep-2026-11-27')!;
+  assert.deepEqual([n27.date, n27.startMin, n27.endMin], ['2026-11-27', 30, 480]);
+});

@@ -12,14 +12,16 @@ import { useHaptics } from '../hooks/useHaptics';
 
 interface Props {
   userId?: string;
+  /** Open when the block first shows (with no friends yet it is open; with friends it is one closed line). */
+  startOpen?: boolean;
 }
 
-// The friend-request feature is the app's main USP, but it used to live
-// only inside Profile — a screen people rarely open. Extracted out of
-// ProfileScreen so it can be rendered there AND in the leaderboard/Squad
-// screen with byte-for-byte identical behavior, instead of two versions
-// that could drift apart.
-export const FriendsPanel: React.FC<Props> = ({ userId }) => {
+// Adding friends: one rounded block, "Add a friend". With no friends yet it is open at the top of the Friends
+// leaderboard (no "you have no friends" message, just the way to add some). Once there is a friend it drops below
+// the list and closes to one line; tap it to open. An orange dot shows when someone has asked to be your friend.
+export const FriendsPanel: React.FC<Props> = ({ userId, startOpen = true }) => {
+  const [open, setOpen] = useState(startOpen);
+  useEffect(() => { setOpen(startOpen); }, [startOpen]);
   const [friends, setFriends] = useState<CloudLeaderboardRow[]>([]);
   const [incoming, setIncoming] = useState<FriendRequestRow[]>([]);
   const [outgoingIds, setOutgoingIds] = useState<Set<string>>(new Set());
@@ -83,8 +85,16 @@ export const FriendsPanel: React.FC<Props> = ({ userId }) => {
   };
 
   return (
-    <View>
-      <Text style={[styles.sectionLabel, styles.sectionLabelPop]}>Add a friend</Text>
+    <View style={styles.block} testID="add-friend-block">
+      <TouchableOpacity style={styles.blockHead} onPress={() => setOpen(o => !o)} activeOpacity={0.8} testID="add-friend-head" accessibilityRole="button" accessibilityLabel="Add a friend">
+        <Ionicons name="person-add-outline" size={18} color={Colors.pop} />
+        <Text style={styles.blockTitle}>Add a friend</Text>
+        {incoming.length > 0 && <View style={styles.dot} testID="friend-request-dot" />}
+        <View style={{ flex: 1 }} />
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={Colors.textMuted} />
+      </TouchableOpacity>
+      {open && (
+      <View style={styles.blockBody}>
       <View style={styles.searchBox}>
         <Ionicons name="search" size={16} color={Colors.textMuted} />
         <TextInput
@@ -141,10 +151,8 @@ export const FriendsPanel: React.FC<Props> = ({ userId }) => {
         </>
       )}
 
-      <Text style={styles.sectionLabel}>Friends ({friends.length})</Text>
-      {friends.length === 0 ? (
-        <Text style={styles.emptyText}>No friends yet — search above to add some.</Text>
-      ) : (
+      {friends.length > 0 && <Text style={styles.sectionLabel}>Friends ({friends.length})</Text>}
+      {friends.length > 0 && (
         friends.map(f => (
           <View key={f.id} style={styles.friendRow}>
             <View style={styles.friendAvatar}>
@@ -152,7 +160,6 @@ export const FriendsPanel: React.FC<Props> = ({ userId }) => {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.friendName}>{f.name}</Text>
-              <Text style={styles.friendMeta}>{f.streak}d streak · {f.consistency}% consistent</Text>
             </View>
             <TouchableOpacity onPress={() => handleRemoveFriend(f.id)}>
               <Ionicons name="person-remove-outline" size={18} color={Colors.textMuted} />
@@ -160,11 +167,18 @@ export const FriendsPanel: React.FC<Props> = ({ userId }) => {
           </View>
         ))
       )}
+      </View>
+      )}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
+  block: { backgroundColor: Colors.surfaceElevated, borderRadius: BorderRadius.lg, borderWidth: 1, borderColor: Colors.border, overflow: 'hidden' },
+  blockHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14, paddingHorizontal: Spacing.md },
+  blockTitle: { fontSize: 15, fontFamily: Fonts.semibold, color: Colors.textPrimary },
+  blockBody: { paddingHorizontal: Spacing.md, paddingBottom: Spacing.md },
+  dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: Colors.pop },
   sectionLabel: { ...Typography.labelSmall, color: Colors.textSecondary, marginBottom: Spacing.sm, marginTop: Spacing.md },
   sectionLabelPop: { color: Colors.pop, fontFamily: Fonts.semibold },
   emptyText: { ...Typography.bodySmall, color: Colors.textMuted },
@@ -185,7 +199,6 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   friendName: { ...Typography.bodyMedium, color: Colors.textPrimary, fontFamily: Fonts.medium },
-  friendMeta: { fontSize: 11, color: Colors.textMuted, marginTop: 1 },
   addBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: BorderRadius.full, backgroundColor: Colors.primary },
   addBtnSent: { backgroundColor: Colors.surfaceElevated },
   addBtnText: { fontSize: 12, fontFamily: Fonts.semibold, color: Colors.background },

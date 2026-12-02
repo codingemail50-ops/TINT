@@ -71,10 +71,11 @@ const PendingCard: React.FC<CountdownCardProps> = ({ event }) => (
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: Colors.surface,
+    // a step lighter than the page, so the cards stand out from it
+    backgroundColor: Colors.surfaceElevated,
     borderRadius: BorderRadius.md,
     borderWidth: 1,
-    borderColor: Colors.gray[800],
+    borderColor: Colors.gray[700],
     padding: Spacing.md,
     marginBottom: Spacing.sm,
   },
@@ -90,12 +91,14 @@ const styles = StyleSheet.create({
 
 interface CountdownProps {
   examTypes: string[];
+  /** Show only the nearest few (the home screen has room for one). */
+  limit?: number;
 }
 
 /** One card per exam the person picked: a live countdown when the date is
  *  known, "Not announced" until it is. Dates live in data/examDates.ts. */
-export const ExamCountdowns: React.FC<CountdownProps> = ({ examTypes }) => (
+export const ExamCountdowns: React.FC<CountdownProps> = ({ examTypes, limit }) => (
   <>
-    {eventsFor(examTypes).map(e => (e.start ? <CountdownCard key={e.id} event={e} /> : <PendingCard key={e.id} event={e} />))}
+    {eventsFor(examTypes).slice(0, limit ?? Infinity).map(e => (e.start ? <CountdownCard key={e.id} event={e} /> : <PendingCard key={e.id} event={e} />))}
   </>
 );

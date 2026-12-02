@@ -32,6 +32,8 @@ internal data class ScheduleBlock(
   val skipDates: Set<String>,
   /** A Break: time off. Nothing is blocked while it is on. */
   val isBreak: Boolean = false,
+  /** The person's sleep (only when "block apps while I sleep" is on): blocks the chosen apps, is never counted as focus. */
+  val isSleep: Boolean = false,
 )
 
 /** Days off: every REPEATING block whose start date falls in the range is skipped
@@ -47,6 +49,7 @@ internal data class Occurrence(
   /** Local date the occurrence starts on (YYYY-MM-DD). */
   val startDate: String,
   val isBreak: Boolean = false,
+  val isSleep: Boolean = false,
 )
 
 /** Declared in the order alerts are sorted when they share a moment. */
@@ -115,7 +118,7 @@ internal object ScheduleEngine {
   private fun occurrenceOn(b: ScheduleBlock, t: Ymd, tz: TimeZone): Occurrence {
     val startMs = atMinute(t, b.startMin, tz)
     val endMs = if (b.endMin > b.startMin) atMinute(t, b.endMin, tz) else atMinute(addDays(t, 1, tz), b.endMin, tz)
-    return Occurrence(b.id, b.title, b.apps, startMs, endMs, t.text(), b.isBreak)
+    return Occurrence(b.id, b.title, b.apps, startMs, endMs, t.text(), b.isBreak, b.isSleep)
   }
 
   /** Every occurrence that overlaps [fromMs, toMs), earliest start first. */

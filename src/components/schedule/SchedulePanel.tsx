@@ -6,7 +6,7 @@ import { Colors, Fonts, T } from '../../constants/theme';
 import { occurrencesOverlapping } from '../../schedule/engine.ts';
 import { moveOccurrence, removeBlock } from '../../schedule/edits.ts';
 import { getSchedule, setBlocks, setSleep, setBlocksAndSleep, setColorNames, setTutorialDone, syncSoon, useSchedule, type UiBlock } from '../../schedule/store.ts';
-import { makeRoom, shortestAfter, outsideSleep, setNight, nightOf, sleepLength, isUnhealthy, hoursLabel, nightLabel, DEFAULT_SLEEP, type Night } from '../../schedule/sleep.ts';
+import { makeRoom, shortestAfter, outsideSleep, setNight, nightOf, sleepLength, isUnhealthy, hoursLabel, nightLabel, sleepBlocks, DEFAULT_SLEEP, type Night, type SleepPlan } from '../../schedule/sleep.ts';
 import { DEFAULT_BLOCK_COLOR, meaningOf, ymd, fromYmd, addDays, addMonths, weekDates, startOfDayMs, endOfDayMs, durationLabel } from '../../schedule/layout.ts';
 import { isDaily, isRepeating, saveEdit } from '../../schedule/apply.ts';
 import { phases, gutter, clamp, RIGHT_PAD } from '../../schedule/zoom.ts';
@@ -19,6 +19,7 @@ import { Ask, SleepEditor, type AskState, type SleepEdit } from './SleepDialogs'
 import { ScheduleSettings, SettingsButton } from './ScheduleSettings';
 import { Tutorial, EDIT_HINT, TUTORIAL_STEPS } from './Tutorial';
 import { Portal } from '../../utils/overlayPortal';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // The schedule as a sheet on the home screen.
 //   peek : the top of today, above the tab bar, where the task list used to be (tap or swipe up to open)
@@ -26,11 +27,12 @@ import { Portal } from '../../utils/overlayPortal';
 // Pull down at the top of the day, or drag the date area down, and the home screen comes back.
 
 export const PEEK_HEIGHT = 214;
-const HEADER_H = 150;
+const STRIP_H = 78;           // the week's day names and numbers, with room under them for the "Today" tag
+const TITLE_H = 70;
 const PEEK_BODY_TOP = 72;
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 interface Props {
   containerHeight: number;
@@ -49,6 +51,11 @@ const dayTitle = (d: string) => { const x = fromYmd(d); return `${WEEKDAYS[x.get
 export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth, bottomInset, startOpen, visible = true, exams, onModeChange }) => {
   const { blocks, holidays, sleep, sleepAsked, ready, colorNames, tutorialDone, sync } = useSchedule();
   const today = ymd(new Date());
+  const insets = useSafeAreaInsets();
+  const topPad = Math.max(insets.top, 24) + 8;                 // the day's name starts below the phone's status bar
+  const headerH = topPad + TITLE_H + 2 + STRIP_H;
+  const [sleepUndo, setSleepUndo] = useState<SleepPlan | null>(null);   // "Sleep block turned off · Undo"
+  const sleepUndoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [date, setDate] = useState(today);
   const [level, setLevel] = useState<ZoomLevel>(0);
   const [mode, setMode] = useState<'peek' | 'full'>(startOpen ? 'full' : 'peek');
@@ -291,7 +298,21 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
       void setBlocksAndSleep(moved(getSchedule().blocks), fix.plan);
     }
   }, [confirmLessSleep, showNotice, nextStep]);
-  useEffect(() => () => { if (undoTimer.current) clearTimeout(undoTimer.current); }, []);
+  useEffect(() => () => { if (undoTimer.current) clearTimeout(undoTimer.current); if (sleepUndoTimer.current) clearTimeout(sleepUndoTimer.current); }, []);
+  const turnSleepOff = useCallback(() => {
+    const prev = getSchedule().sleep;
+    if (!prev) return;
+    void setSleep(null);
+    setSleepUndo(prev);
+    if (sleepUndoTimer.current) clearTimeout(sleepUndoTimer.current);
+    sleepUndoTimer.current = setTimeout(() => setSleepUndo(null), 5000);
+  }, []);
+  const undoSleepOff = useCallback(() => {
+    const prev = sleepUndo;
+    if (sleepUndoTimer.current) clearTimeout(sleepUndoTimer.current);
+    setSleepUndo(null);
+    if (prev) void setSleep(prev);
+  }, [sleepUndo]);
 
   // ── header text ──
   const week = weekDates(date);
@@ -316,7 +337,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
   // (a hook: it must stay ABOVE the `containerHeight <= 0` early return below, or the number of hooks changes between renders and the app crashes)
   const stripStyle = useAnimatedStyle(() => ({ transform: [{ translateX: stripX.value }], opacity: 1 - Math.min(0.5, Math.abs(stripX.value) / (width * 0.8)) }));
 
-  const bodyH = Math.max(0, containerHeight - HEADER_H);
+  const bodyH = Math.max(0, containerHeight - headerH);
 
   const sheetStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: sheetY.value }],
@@ -324,7 +345,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
     borderTopRightRadius: interpolate(sheetY.value, [0, 80], [0, 26], Extrapolation.CLAMP),
     borderTopWidth: interpolate(sheetY.value, [0, 60], [0, 2.5], Extrapolation.CLAMP),
   }));
-  const bodyStyle = useAnimatedStyle(() => ({ top: interpolate(sheetY.value, [0, collapsedY || 1], [HEADER_H, PEEK_BODY_TOP], Extrapolation.CLAMP) }));
+  const bodyStyle = useAnimatedStyle(() => ({ top: interpolate(sheetY.value, [0, collapsedY || 1], [headerH, PEEK_BODY_TOP], Extrapolation.CLAMP) }));
   const fullHead = useAnimatedStyle(() => ({ opacity: interpolate(sheetY.value, [0, (collapsedY || 1) * 0.5], [1, 0], Extrapolation.CLAMP) }));
   const peekHead = useAnimatedStyle(() => ({ opacity: interpolate(sheetY.value, [(collapsedY || 1) * 0.5, collapsedY || 1], [0, 1], Extrapolation.CLAMP) }));
 
@@ -348,7 +369,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
   return (
     <Animated.View testID="schedule-sheet" onLayout={e => setWidth(e.nativeEvent.layout.width)} style={[styles.sheet, { height: containerHeight }, sheetStyle]}>
       <GestureDetector gesture={topGesture}>
-        <View ref={handleRef} onLayout={measureHandle} style={[styles.top, { height: full ? HEADER_H : PEEK_HEIGHT + bottomInset }]} testID="schedule-handle" accessibilityLabel={full ? 'Schedule' : 'Open the schedule'}>
+        <View ref={handleRef} onLayout={measureHandle} style={[styles.top, { height: full ? headerH : PEEK_HEIGHT + bottomInset }]} testID="schedule-handle" accessibilityLabel={full ? 'Schedule' : 'Open the schedule'}>
           <Animated.View style={[styles.grab, peekHead]} pointerEvents="none" />
 
           {/* The closed schedule is the orange bar of the home screen: orange title, a grey "swipe up", then today's blocks. */}
@@ -361,7 +382,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
             <Animated.Text style={[styles.peekHint, peekHead]} pointerEvents="none">Nothing planned yet. Swipe up, then hold a time to add your first block. Go on.</Animated.Text>
           )}
 
-          <Animated.View style={[styles.header, fullHead]} pointerEvents={full ? 'box-none' : 'none'}>
+          <Animated.View style={[styles.header, { top: topPad }, fullHead]} pointerEvents={full ? 'box-none' : 'none'}>
             <View style={styles.titleRow}>
               <View style={styles.titles}>
                 <Animated.View style={[styles.titleLayer, dayT]}><Text style={styles.title} testID="schedule-title">{dayTitle(date)}</Text><Text style={styles.sub}>{daySub}</Text></Animated.View>
@@ -374,7 +395,10 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
             </View>
             <GestureDetector gesture={stripSwipe}>
               <Animated.View style={[styles.strip, stripStyle]} testID="date-strip">
-                {week.map((d, i) => <StripCell key={d} i={i} d={d} z={z} width={width} chosen={d === date} today={d === today} onPress={() => pickStrip(d)} />)}
+                {week.map((d, i) => <StripCell key={d} i={i} d={d} z={z} width={width} chosen={d === date} today={d === today} showTag={d === today && date !== today} onPress={() => pickStrip(d)} onToday={goToday} />)}
+                {date !== today && !week.includes(today) && level < 2 && (
+                  <TodayEdge side={today < week[0] ? 'left' : 'right'} onPress={goToday} />
+                )}
               </Animated.View>
             </GestureDetector>
           </Animated.View>
@@ -406,13 +430,16 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
         </Portal>
       )}
       {full && <UndoToast visible={!!undo} onUndo={onUndo} bottom={bottomInset + 8} />}
-      {full && <UndoToast visible={!!notice && !undo} text={notice ?? ''} action={null} bottom={bottomInset + 8} />}
+      {full && <UndoToast visible={!!sleepUndo && !undo} text="Sleep block turned off" onUndo={undoSleepOff} bottom={bottomInset + 8} />}
+      {full && <UndoToast visible={!!notice && !undo && !sleepUndo} text={notice ?? ''} action={null} bottom={bottomInset + 8} />}
       <EditBlock state={edit} colorNames={colorNames} hint={tutorialOn && tStep === 2 ? EDIT_HINT : null} onDone={s => { void onDone(s); }} onDelete={onDelete} />
       <SleepEditor state={sleepEdit} onSave={(n, every) => { void onSleepSave(n, every); }} onCancel={onSleepCancel} />
       <ScheduleSettings open={settingsOpen} onClose={() => setSettingsOpen(false)}
         sleepText={sleep ? `${nightLabel(sleep)} · ${hoursLabel(sleepLength(sleep))}` : 'Off'}
         onSleep={() => { setSettingsOpen(false); openSleep(addDays(ymd(new Date()), 1)); }}
-        onSleepOff={sleep ? () => { setSettingsOpen(false); void setSleep(null); showNotice('Sleep block turned off'); } : undefined}
+        onSleepOff={sleep ? () => { setSettingsOpen(false); turnSleepOff(); } : undefined}
+        sleepBlocks={sleep ? sleepBlocks(sleep) : undefined}
+        onSleepBlocks={sleep ? on => { void setSleep({ ...sleep, blockApps: on }); } : undefined}
         onTutorial={() => { setSettingsOpen(false); restartTutorial(); }}
         colorNames={colorNames} onColorNames={n => { void setColorNames(n); }}
         sync={sync} onSyncNow={syncSoon} />
@@ -422,7 +449,7 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
 };
 
 // one date of the week strip: spaced like the week's columns, so at Week zoom it sits right above its column
-const StripCell: React.FC<{ i: number; d: string; z: SharedValue<number>; width: number; chosen: boolean; today: boolean; onPress: () => void }> = ({ i, d, z, width, chosen, today, onPress }) => {
+const StripCell: React.FC<{ i: number; d: string; z: SharedValue<number>; width: number; chosen: boolean; today: boolean; showTag: boolean; onPress: () => void; onToday: () => void }> = ({ i, d, z, width, chosen, today, showTag, onPress, onToday }) => {
   const style = useAnimatedStyle(() => {
     const g = gutter(z.value);
     const area = width - g - RIGHT_PAD * (1 - phases(z.value).t2);
@@ -432,7 +459,7 @@ const StripCell: React.FC<{ i: number; d: string; z: SharedValue<number>; width:
   return (
     <Animated.View style={[styles.stripCell, style]}>
       <Pressable onPress={onPress} style={{ alignItems: 'center' }} testID={`strip-${d}`} accessibilityRole="button">
-        <Text style={styles.stripLetter}>{LETTERS[i]}</Text>
+        <Text style={styles.stripLetter}>{DAY_NAMES[i]}</Text>
         <Animated.View style={num}>
           {/* The circle is its own layer UNDER the number, and the whole thing is rebuilt when the day is chosen or not
               (key), so the number can never end up hidden behind the orange circle. */}
@@ -442,9 +469,24 @@ const StripCell: React.FC<{ i: number; d: string; z: SharedValue<number>; width:
           </View>
         </Animated.View>
       </Pressable>
+      {showTag && (
+        <Animated.View style={num}>
+          <Pressable onPress={onToday} hitSlop={8} style={styles.tagWrap} testID="today-tag" accessibilityRole="button" accessibilityLabel="Back to today">
+            <View style={styles.tagTip} />
+            <Text style={styles.tagText}>Today</Text>
+          </Pressable>
+        </Animated.View>
+      )}
     </Animated.View>
   );
 };
+
+// today is in another week: a tag at the edge that points the way back
+const TodayEdge: React.FC<{ side: 'left' | 'right'; onPress: () => void }> = ({ side, onPress }) => (
+  <Pressable onPress={onPress} hitSlop={8} style={[styles.edgeTag, side === 'left' ? { left: 14 } : { right: 14 }]} testID="today-edge" accessibilityRole="button" accessibilityLabel="Back to today">
+    <Text style={styles.tagText}>{side === 'left' ? '‹ Today' : 'Today ›'}</Text>
+  </Pressable>
+);
 
 const styles = StyleSheet.create({
   sheet: { position: 'absolute', left: 0, right: 0, top: 0, backgroundColor: T('#0b0b0d'), borderTopColor: Colors.pop, overflow: 'hidden', zIndex: 5, elevation: 16 },
@@ -456,16 +498,20 @@ const styles = StyleSheet.create({
   peekSubRow: { position: 'absolute', top: 47, left: 20, fontSize: 12, fontFamily: Fonts.semibold, color: T('#cfcfcf') },
   // solid ground, so the hour lines under the peek never show through the words
   peekHint: { position: 'absolute', top: 68, left: 0, right: 0, paddingTop: 5, paddingBottom: 10, paddingHorizontal: 20, backgroundColor: T('#0b0b0d'), fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular, color: Colors.textMuted },
-  header: { position: 'absolute', top: 18, left: 0, right: 0 },
+  header: { position: 'absolute', left: 0, right: 0 },
   titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingHorizontal: 18, height: 70 },
   titles: { flex: 1, height: 70 },
   titleLayer: { position: 'absolute', left: 0, top: 0 },
   title: { fontFamily: Fonts.pixel, fontSize: 44, lineHeight: 46, color: Colors.textPrimary, letterSpacing: 1 },
   sub: { fontSize: 13, fontFamily: Fonts.regular, color: Colors.textMuted, marginTop: 2 },
   gear: { position: 'absolute', right: 18, top: 8 },
-  strip: { height: 60, marginTop: 2 },
+  strip: { height: STRIP_H, marginTop: 2 },
   stripCell: { position: 'absolute', top: 0, alignItems: 'center' },
-  stripLetter: { fontSize: 11, fontFamily: Fonts.regular, color: Colors.textMuted },
+  stripLetter: { fontSize: 11.5, fontFamily: Fonts.semibold, color: Colors.textMuted, letterSpacing: 0.4 },
+  tagWrap: { alignItems: 'center', marginTop: 4 },
+  tagTip: { width: 0, height: 0, borderLeftWidth: 5, borderRightWidth: 5, borderBottomWidth: 6, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderBottomColor: Colors.pop },
+  tagText: { backgroundColor: Colors.pop, color: '#000000', fontSize: 11, fontFamily: Fonts.bold, paddingVertical: 3, paddingHorizontal: 9, borderRadius: 9, overflow: 'hidden' },
+  edgeTag: { position: 'absolute', top: 58 },
   stripNum: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginTop: 3 },
   stripCircle: { backgroundColor: Colors.pop, borderRadius: 16 },
   stripToday: { borderWidth: 1.5, borderColor: T('#ffffff') },

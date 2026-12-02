@@ -1052,9 +1052,7 @@ const AppNavigatorInner: React.FC = () => {
                 appState={appState}
                 onStateChange={handleStateChange}
                 userId={userIdRef.current ?? undefined}
-                onNavigateFocus={() => navigateTo('focus')}
                 onNavigateProfile={() => navigateTo('profile')}
-                onNavigateAnalytics={() => navigateTo('productivity')}
                 visible={screen === 'todo'}
                 runningTaskId={taskSession?.id ?? null}
                 onStartTask={startTaskSession}

@@ -174,7 +174,7 @@ internal object ScheduleSessionStore {
     val left = st.phase == SchedulePhase.WORK && st.key == leftKey(ctx)
     val emergencyUntil = emergencyUntil(ctx)
     val emergencyOn = st.phase == SchedulePhase.WORK && emergencyUntil > now && emergencyKey(ctx) == st.key
-    o.put("phase", when (st.phase) { SchedulePhase.WORK -> "work"; SchedulePhase.BREAK -> "break"; SchedulePhase.FREE -> "free" })
+    o.put("phase", when (st.phase) { SchedulePhase.WORK -> "work"; SchedulePhase.BREAK -> "break"; SchedulePhase.SLEEP -> "sleep"; SchedulePhase.FREE -> "free" })
     o.put("title", st.title)
     o.put("startMs", st.startMs)
     o.put("endMs", st.untilMs)
@@ -184,7 +184,7 @@ internal object ScheduleSessionStore {
     o.put("emergencyUntilMs", if (emergencyOn) emergencyUntil else 0L)
     o.put("hasApps", plan.apps.isNotEmpty())
     o.put("permitted", permitted)
-    o.put("blocking", st.phase == SchedulePhase.WORK && plan.apps.isNotEmpty() && !left && !emergencyOn && permitted)
+    o.put("blocking", ((st.phase == SchedulePhase.WORK && !left && !emergencyOn) || st.phase == SchedulePhase.SLEEP) && plan.apps.isNotEmpty() && permitted)
     val n = st.next
     if (n != null) {
       o.put("nextTitle", n.title); o.put("nextStartMs", n.startMs); o.put("nextIsBreak", n.isBreak)

@@ -96,6 +96,22 @@ fun main() {
   check("left: under a minute", ScheduleMode.leftText(30_000L) == "under 1 min left", ScheduleMode.leftText(30_000L))
   check("left: zero", ScheduleMode.leftText(0L) == "under 1 min left", ScheduleMode.leftText(0L))
 
+  // Sleep (the person's night, only sent when "block apps while I sleep" is on): blocks, but is its own phase.
+  val sleepBlock = ScheduleBlock("sleep-n", "Sleep", emptySet(), "2026-11-26", 1380, 420, emptySet(), true, emptySet(), false, true)   // 23:00 -> 7:00
+  val withSleep = all + sleepBlock
+  s = ScheduleMode.evaluate(withSleep, at(26, 23, 30), tz)
+  check("sleep phase at night", s.phase == SchedulePhase.SLEEP && s.title == "Sleep" && s.untilMs == at(27, 7), "$s")
+  s = ScheduleMode.evaluate(withSleep, at(27, 3), tz)
+  check("still sleep after midnight", s.phase == SchedulePhase.SLEEP, "$s")
+  s = ScheduleMode.evaluate(withSleep, at(26, 10), tz)
+  check("work wins over a sleep that is not on", s.phase == SchedulePhase.WORK && s.title == "work", "$s")
+  val lateWork = block("late", 1380, 1440, false, setOf(4))                    // a Work block planned into the night
+  s = ScheduleMode.evaluate(withSleep + lateWork, at(26, 23, 15), tz)
+  check("a real Work block beats sleep", s.phase == SchedulePhase.WORK && s.title == "late", "$s")
+  val lateBreak = block("lbreak", 1380, 1440, true, setOf(4))
+  s = ScheduleMode.evaluate(withSleep + lateBreak, at(26, 23, 15), tz)
+  check("a Break beats sleep", s.phase == SchedulePhase.BREAK, "$s")
+
   println(if (fails == 0) "ALL PASS ($passes checks)" else "$fails FAILED, $passes passed")
   if (fails > 0) System.exit(1)
 }

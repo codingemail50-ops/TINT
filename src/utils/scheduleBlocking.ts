@@ -12,6 +12,7 @@ import { getSchedule, isScheduleReady } from '../schedule/store';
 import { isNativeBlockingAvailable, setSchedulePlanBlocking } from './appBlocking';
 import type { DateRange } from '../schedule/engine';
 import type { UiBlock } from '../schedule/doc';
+import type { SleepPlan } from '../schedule/sleep';
 
 async function pickedApps(): Promise<string[]> {
   try {
@@ -24,14 +25,15 @@ async function pickedApps(): Promise<string[]> {
 }
 
 /** Sends the plan for these blocks (or, with no arguments, the saved schedule). Never throws. */
-export async function syncScheduleBlocking(blocks?: UiBlock[], holidays?: DateRange[]): Promise<void> {
+export async function syncScheduleBlocking(blocks?: UiBlock[], holidays?: DateRange[], sleep?: SleepPlan | null): Promise<void> {
   if (!isNativeBlockingAvailable()) return;
   // Asked for from a screen before the schedule has loaded: the store is empty then, and sending that would clear the
   // plan the phone is running. The store sends the real one as soon as it has loaded.
   if (!(blocks && holidays) && !isScheduleReady()) return;
   try {
     const cur = blocks && holidays ? { blocks, holidays } : getSchedule();
-    const plan = buildBlockingPlan(cur.blocks, cur.holidays, await pickedApps());
+    const sleepPlan = blocks && holidays ? (sleep ?? null) : getSchedule().sleep;
+    const plan = buildBlockingPlan(cur.blocks, cur.holidays, await pickedApps(), sleepPlan);
     setSchedulePlanBlocking(planToJson(plan));
   } catch {
     // The schedule must never break because the phone refused a message.

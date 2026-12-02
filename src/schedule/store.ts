@@ -59,7 +59,7 @@ async function remindersFor(blocks: ScheduleData['blocks'], holidays: ScheduleDa
     try {
       if (reminders) { await reminders(blocks, holidays, sleep); return; }
       const { syncScheduleBlocking } = await import('../utils/scheduleBlocking');
-      await syncScheduleBlocking(blocks, holidays);          // blocking first: it matters most and is quick
+      await syncScheduleBlocking(blocks, holidays, sleep);          // blocking first: it matters most and is quick
       const { syncBlockAlerts } = await import('../utils/alerts');
       await syncBlockAlerts(blocks, holidays, Date.now(), 14, sleep);
     } catch {}

@@ -11,7 +11,14 @@
 import { addDays, DAY_MIN, shortTime } from './layout.ts';
 
 export interface Night { bed: number; wake: number }
-export interface SleepPlan extends Night { nights: Record<string, Night> }
+export interface SleepPlan extends Night {
+  nights: Record<string, Night>;
+  /** "Block apps while I sleep" (the Work-block apps are blocked at night; the time never counts as focus). Missing = on. */
+  blockApps?: boolean;
+}
+/** Is the apps blocking at night switched on? (On unless it was switched off.) */
+export const sleepBlocks = (plan: SleepPlan | null | undefined): boolean => !!plan && plan.blockApps !== false;
+const keepFlag = (plan: SleepPlan | null | undefined): { blockApps?: boolean } => (plan && plan.blockApps !== undefined ? { blockApps: plan.blockApps } : {});
 
 export const DEFAULT_SLEEP: SleepPlan = { bed: -60, wake: 420, nights: {} };
 export const HEALTHY_SLEEP_MIN = 360;
@@ -44,7 +51,7 @@ export function normalizeSleep(raw: unknown): SleepPlan | null {
       if (isNum(n.bed) && isNum(n.wake)) nights[k] = fixNight({ bed: n.bed, wake: n.wake });
     }
   }
-  return { ...base, nights };
+  return { ...base, nights, ...(typeof r.blockApps === 'boolean' ? { blockApps: r.blockApps } : {}) };
 }
 
 /** The night that ends on the morning of `wakeDate`. */
@@ -112,7 +119,7 @@ export function makeRoom(plan: SleepPlan, date: string, startMin: number, endMin
       else if (v.bed !== nightOf(plan, date).bed) usual = { ...usual, bed: v.bed };
       else usual = { ...usual, wake: v.wake };
     }
-    out = { ...usual, nights: {} };
+    out = { ...usual, nights: {}, ...keepFlag(plan) };
   } else {
     out = { ...plan, nights: { ...plan.nights, ...changed } };
   }
@@ -142,7 +149,7 @@ export function outsideSleep(plan: SleepPlan, date: string, startMin: number, en
 export function setNight(plan: SleepPlan | null, wakeDate: string, n: Night, everyNight: boolean): SleepPlan {
   const f = fixNight(n);
   const base = plan ?? DEFAULT_SLEEP;
-  if (everyNight) return { ...f, nights: {} };
+  if (everyNight) return { ...f, nights: {}, ...keepFlag(base) };
   return { ...base, nights: { ...base.nights, [wakeDate]: f } };
 }
 
@@ -151,4 +158,22 @@ export function pruneNights(plan: SleepPlan, today: string): SleepPlan {
   const nights: Record<string, Night> = {};
   for (const [k, v] of Object.entries(plan.nights)) if (k >= addDays(today, -40)) nights[k] = v;
   return { ...plan, nights };
+}
+
+export interface SleepBlockSpec { id: string; date: string; startMin: number; endMin: number }
+
+/** The nights to send to the phone as blocks (the night that ends on each wake-up date from `today` to `today + days`).
+ *  Empty when there is no sleep or "block apps while I sleep" is off. A night that starts the evening before begins at
+ *  (1440 + bed) on the day before; one that starts after midnight begins on the wake-up date. */
+export function sleepBlockSpecs(plan: SleepPlan | null, today: string, days = 14): SleepBlockSpec[] {
+  if (!plan || !sleepBlocks(plan)) return [];
+  const out: SleepBlockSpec[] = [];
+  for (let i = 0; i <= days; i++) {
+    const wakeDate = addDays(today, i);
+    const n = nightOf(plan, wakeDate);
+    if (!(n.wake > n.bed) || n.wake <= 0 || n.wake > DAY_MIN) continue;
+    const evening = n.bed < 0;
+    out.push({ id: `sleep-${wakeDate}`, date: evening ? addDays(wakeDate, -1) : wakeDate, startMin: evening ? DAY_MIN + n.bed : n.bed, endMin: n.wake });
+  }
+  return out;
 }

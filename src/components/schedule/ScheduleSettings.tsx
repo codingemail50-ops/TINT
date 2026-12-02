@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, TextInput, Platform, ScrollView, Keyboard, KeyboardEvent, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, Pressable, TextInput, Platform, ScrollView, Keyboard, KeyboardEvent, useWindowDimensions, Switch } from 'react-native';
 import { Colors, Fonts, T } from '../../constants/theme';
 import { BLOCK_COLORS, MEANING_MAX } from '../../schedule/layout.ts';
 import { Portal, useBackClose } from '../../utils/overlayPortal';
@@ -113,6 +113,9 @@ interface Props {
   sleepText: string;
   onSleep: () => void;
   onSleepOff?: () => void;
+  /** "Block apps while I sleep": shown when there is a sleep block. */
+  sleepBlocks?: boolean;
+  onSleepBlocks?: (on: boolean) => void;
   onTutorial?: () => void;
   colorNames: Record<string, string>;
   onColorNames: (names: Record<string, string>) => void;
@@ -125,9 +128,10 @@ export const ScheduleSettings: React.FC<Props> = props => {
   return <Portal id="schedule-settings"><SettingsCard {...props} /></Portal>;
 };
 
-const SettingsCard: React.FC<Props> = ({ onClose, sleepText, onSleep, onSleepOff, onTutorial, colorNames, onColorNames, sync, onSyncNow }) => {
+const SettingsCard: React.FC<Props> = ({ onClose, sleepText, onSleep, onSleepOff, sleepBlocks, onSleepBlocks, onTutorial, colorNames, onColorNames, sync, onSyncNow }) => {
   const { height: H } = useWindowDimensions();
   const [names, setNames] = useState<Record<string, string>>(colorNames);
+  const [view, setView] = useState<'main' | 'colours'>('main');   // the colours open as their own small page, not inline
   const [kbTop, setKbTop] = useState(H);
   const scroll = useRef<ScrollView>(null);
   const rowY = useRef<Record<string, number>>({});
@@ -142,7 +146,9 @@ const SettingsCard: React.FC<Props> = ({ onClose, sleepText, onSleep, onSleepOff
 
   const close = () => { onColorNames(names); onClose(); };
   const leave = (next: () => void) => () => { onColorNames(names); next(); };
-  useBackClose(close);
+  const backToMain = () => { onColorNames(names); setView('main'); };
+  useBackClose(() => { if (view === 'colours') backToMain(); else close(); });
+  const named = BLOCK_COLORS.filter(c => (names[c.id] ?? '').trim()).length;
 
   // the row you tapped scrolls into view once the keyboard is up
   const reveal = (id: string) => {
@@ -157,11 +163,13 @@ const SettingsCard: React.FC<Props> = ({ onClose, sleepText, onSleep, onSleepOff
       <View style={[styles.area, { paddingBottom: keyboardRoom + 14 }]} pointerEvents="box-none">
         <View style={styles.card} testID="schedule-settings-card">
           <View style={styles.head}>
-            <Text style={styles.title}>Schedule</Text>
-            <Pressable onPress={close} hitSlop={12} testID="settings-done" accessibilityRole="button"><Text style={styles.done}>Done</Text></Pressable>
+            <Text style={styles.title}>{view === 'colours' ? 'Colours' : 'Schedule'}</Text>
+            <Pressable onPress={view === 'colours' ? backToMain : close} hitSlop={12} testID="settings-done" accessibilityRole="button"><Text style={styles.done}>Done</Text></Pressable>
           </View>
 
           <ScrollView ref={scroll} style={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            {view === 'main' ? (
+              <>
             <Text style={styles.section}>ONLINE BACKUP</Text>
             <Pressable onPress={onSyncNow} style={styles.syncRow} testID="settings-sync" accessibilityRole="button">
               <View style={[styles.syncDot, { backgroundColor: st.ok ? '#3ddc84' : Colors.pop }]} />
@@ -178,6 +186,15 @@ const SettingsCard: React.FC<Props> = ({ onClose, sleepText, onSleep, onSleepOff
               <Text style={styles.rowLabel}>☾ Sleep</Text>
               <Text style={styles.rowValue} numberOfLines={2}>{sleepText}  ›</Text>
             </Pressable>
+            {sleepBlocks !== undefined && onSleepBlocks && (
+              <View style={[styles.row, { marginTop: 8 }]} testID="settings-sleep-blocks">
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.rowLabel}>Block apps while I sleep</Text>
+                  <Text style={styles.hint2}>Your picked apps stay blocked at night. It never counts as focus time.</Text>
+                </View>
+                <Switch value={sleepBlocks} onValueChange={onSleepBlocks} trackColor={{ true: Colors.pop, false: T('#3a3a44') }} thumbColor="#ffffff" accessibilityLabel="Block apps while I sleep" />
+              </View>
+            )}
             {onSleepOff && (
               <Pressable onPress={leave(onSleepOff)} hitSlop={8} testID="settings-sleep-off" accessibilityRole="button">
                 <Text style={styles.off}>Turn off the sleep block</Text>
@@ -185,6 +202,23 @@ const SettingsCard: React.FC<Props> = ({ onClose, sleepText, onSleep, onSleepOff
             )}
 
             <Text style={styles.section}>COLOURS</Text>
+            <Pressable onPress={() => setView('colours')} style={styles.row} testID="settings-colours" accessibilityRole="button">
+              <Text style={styles.rowLabel}>What each colour is for</Text>
+              <Text style={styles.rowValue}>{named > 0 ? `${named} named  ›` : '›'}</Text>
+            </Pressable>
+
+            {onTutorial && (
+              <>
+                <Text style={styles.section}>HELP</Text>
+                <Pressable onPress={leave(onTutorial)} style={styles.row} testID="settings-tutorial" accessibilityRole="button">
+                  <Text style={styles.rowLabel}>Show the tutorial again</Text>
+                  <Text style={styles.rowValue}>›</Text>
+                </Pressable>
+              </>
+            )}
+              </>
+            ) : (
+              <>
             <Text style={styles.hint}>What is each colour for? A block with no name takes its colour's.</Text>
             {BLOCK_COLORS.map(c => (
               <View key={c.id} style={styles.colorRow} onLayout={e => { rowY.current[c.id] = e.nativeEvent.layout.y; }}>
@@ -203,13 +237,6 @@ const SettingsCard: React.FC<Props> = ({ onClose, sleepText, onSleep, onSleepOff
               </View>
             ))}
 
-            {onTutorial && (
-              <>
-                <Text style={styles.section}>HELP</Text>
-                <Pressable onPress={leave(onTutorial)} style={styles.row} testID="settings-tutorial" accessibilityRole="button">
-                  <Text style={styles.rowLabel}>Show the tutorial again</Text>
-                  <Text style={styles.rowValue}>›</Text>
-                </Pressable>
               </>
             )}
             <View style={{ height: 6 }} />
@@ -246,6 +273,7 @@ const styles = StyleSheet.create({
   rowValue: { color: T('#b4b4be'), fontSize: 14, fontFamily: Fonts.semibold, flexShrink: 1, textAlign: 'right' },
   off: { color: T('#8d8d99'), fontSize: 13, fontFamily: Fonts.semibold, marginTop: 10, marginLeft: 2 },
   hint: { color: T('#8d8d99'), fontSize: 12, fontFamily: Fonts.regular, marginBottom: 8 },
+  hint2: { color: T('#8d8d99'), fontSize: 12, lineHeight: 16, fontFamily: Fonts.regular, marginTop: 3 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { borderRadius: 999, borderWidth: 1, borderColor: T('#3a3a44'), paddingVertical: 8, paddingHorizontal: 12, backgroundColor: T('#202026') },
   chipOn: { borderColor: Colors.pop, backgroundColor: T('rgba(255,106,0,0.16)') },

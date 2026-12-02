@@ -538,7 +538,8 @@ class BlockingForegroundService : Service() {
     val plan = schedulePlan ?: return false
     val state = st ?: return false
     val emergencyOn = now < schedEmergencyUntilMs && state.key == schedEmergencyKey
-    return state.phase == SchedulePhase.WORK && plan.apps.isNotEmpty() && state.key != schedLeftKey && !emergencyOn
+    val onDuty = (state.phase == SchedulePhase.WORK && state.key != schedLeftKey && !emergencyOn) || state.phase == SchedulePhase.SLEEP
+    return onDuty && plan.apps.isNotEmpty()
   }
 
   /** True while the person is in a Work block: not left, no 5 minute unblock running. Apps and permissions do not matter. */
@@ -930,6 +931,7 @@ class BlockingForegroundService : Service() {
     BREAK(0xFFFFFFFF.toInt(), 0xFF000000.toInt()),
     FREE(0xFFEDEBE6.toInt(), 0xFF000000.toInt()),
     ALERT(0xFFFF6A00.toInt(), 0xFF000000.toInt()),
+    SLEEP(0xFF292929.toInt(), 0xFFFFFFFF.toInt()),
   }
 
   private data class ScheduleCard(
@@ -963,6 +965,8 @@ class BlockingForegroundService : Service() {
       }
       SchedulePhase.BREAK ->
         ScheduleCard(CardLook.BREAK, name.ifBlank { "Break" }, st.untilMs, "", remainingFraction(st.startMs, st.untilMs, now))
+      SchedulePhase.SLEEP ->
+        ScheduleCard(CardLook.SLEEP, "Sleep", st.untilMs, "", remainingFraction(st.startMs, st.untilMs, now))
       SchedulePhase.FREE -> {
         val next = st.next
         ScheduleCard(CardLook.FREE, "Free time", 0L, if (next != null) "Next ${clockText(next.startMs)}" else "No blocks", -1f)

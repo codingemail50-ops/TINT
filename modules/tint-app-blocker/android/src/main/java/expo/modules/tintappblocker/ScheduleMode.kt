@@ -10,8 +10,10 @@ import java.util.TimeZone
 //   BREAK  a Break block is on (even if a Work block overlaps it): nothing is blocked. If the person pressed "Get back to
 //          work" the rest of that Break counts as a Work block called "Back to work" (same key, so it is counted and ticked
 //          like any other).
+//   SLEEP  the person's sleep is on (only sent when "block apps while I sleep" is switched on) and no Work or Break block is:
+//          the chosen apps are blocked, but it is never counted as focus, has no Leave / emergency and sends no reminders.
 //   FREE   no block is on: nothing is blocked.
-internal enum class SchedulePhase { WORK, BREAK, FREE }
+internal enum class SchedulePhase { WORK, BREAK, SLEEP, FREE }
 
 internal data class ScheduleState(
   val phase: SchedulePhase,
@@ -37,7 +39,7 @@ internal object ScheduleMode {
     val active = ScheduleEngine.activeOccurrences(blocks, nowMs, tz, holidays)
     val next = ScheduleEngine.nextOccurrence(blocks, nowMs, tz, holidays)
     // A Break wins over a Work block it overlaps: "break = everything unblocked".
-    val breaks = active.filter { it.isBreak }
+    val breaks = active.filter { it.isBreak && !it.isSleep }
     if (breaks.isNotEmpty()) {
       val last = breaks.maxByOrNull { it.endMs }!!
       val first = breaks.first()
@@ -45,7 +47,12 @@ internal object ScheduleMode {
       if (key == skippedBreakKey) return ScheduleState(SchedulePhase.WORK, BACK_TO_WORK, first.startMs, last.endMs, next, key)
       return ScheduleState(SchedulePhase.BREAK, first.title, first.startMs, last.endMs, next, key)
     }
-    val work = active.filter { !it.isBreak }
+    val work = active.filter { !it.isBreak && !it.isSleep }
+    val sleeping = active.filter { it.isSleep }
+    if (work.isEmpty() && sleeping.isNotEmpty()) {
+      val first = sleeping.first()
+      return ScheduleState(SchedulePhase.SLEEP, first.title, first.startMs, sleeping.maxOf { it.endMs }, next, "${first.blockId}@${first.startMs}")
+    }
     if (work.isNotEmpty()) {
       val first = work.first()
       return ScheduleState(SchedulePhase.WORK, first.title, first.startMs, work.maxOf { it.endMs }, next, "${first.blockId}@${first.startMs}")

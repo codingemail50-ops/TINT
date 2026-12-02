@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, KeyboardAvoidingView, Platform, Modal, Pressable } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Colors, Spacing, BorderRadius, Fonts, TAB_BAR_CLEARANCE, T, STATUS_BAR_STYLE } from '../constants/theme';
 import { LeaderboardEntry, LeaderboardPeriod, minsForPeriod, splitLockedIn } from '../data/leaderboard';
@@ -15,35 +15,54 @@ import { EXAM_TYPES } from '../data/examPresets';
 
 interface Props { appState: AppState; userId?: string }
 
-// 'local' is the internal id (matches the existing friends-scoped query) —
-// only the displayed label changed to "Squad", since testers found "Local"
-// unclear as a name for "just my friends."
+// 'local' is the internal id of the friends-only list (the screen calls it "Friends"), 'global' is "Everyone".
 type Scope = 'local' | 'global';
 const EXAM_ALL = 'all';
+// Fewer people than this studying your exam: the list starts on everyone, so it never looks empty.
+const MIN_EXAM_PEOPLE = 10;
 
 const PERIOD_TABS: { id: LeaderboardPeriod; label: string }[] = [
   { id: 'today', label: 'Today' },
-  { id: 'week', label: 'This Week' },
-  { id: 'overall', label: 'Hall of Fame' },
+  { id: 'week', label: 'This week' },
+  { id: 'overall', label: 'All-time' },
 ];
 
 export const LeaderboardScreen: React.FC<Props> = ({ appState, userId }) => {
+  const myExams = (appState.user?.examTypes ?? []) as string[];
   const [scope, setScope] = useState<Scope>('global');
   const [period, setPeriod] = useState<LeaderboardPeriod>('today');
   const [rows, setRows] = useState<CloudLeaderboardRow[]>([]);
   const [myFocus, setMyFocus] = useState({ today: 0, week: 0, allTime: 0 });
-  const [examFilter, setExamFilter] = useState<string>(EXAM_ALL);
+  // Everyone starts on YOUR exam (with two or more exams a chip switches between them), because that is who you compete
+  // with. With no exam picked, or too few people in it, it is everyone.
+  const [examPick, setExamPick] = useState<string>(myExams[0] ?? EXAM_ALL);
+  const [fellBack, setFellBack] = useState(false);
+  const [examMenu, setExamMenu] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const examFilter = fellBack || scope === 'local' ? EXAM_ALL : examPick;
+  // the exams were changed in the profile: follow them
+  useEffect(() => { if (examPick !== EXAM_ALL && !myExams.includes(examPick)) setExamPick(myExams[0] ?? EXAM_ALL); }, [myExams.join('|')]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Global is the top 100 for the tab being looked at (and the chosen exam),
   // sorted on the server, so a high-hours player is never cut off by a low streak.
   useEffect(() => {
     let current = true;
-    const request = scope === 'local'
-      ? loadFriendsLeaderboard()
-      : loadLeaderboard(period, examFilter === EXAM_ALL ? undefined : examFilter);
-    request.then(r => { if (current) setRows(r); });
+    setLoaded(false);
+    (async () => {
+      let r: CloudLeaderboardRow[];
+      let fell = false;
+      if (scope === 'local') r = await loadFriendsLeaderboard();
+      else {
+        r = await loadLeaderboard(period, examPick === EXAM_ALL ? undefined : examPick);
+        if (examPick !== EXAM_ALL && r.length < MIN_EXAM_PEOPLE) { r = await loadLeaderboard(period); fell = true; }
+      }
+      if (!current) return;
+      setFellBack(fell);
+      setRows(r);
+      setLoaded(true);
+    })();
     return () => { current = false; };
-  }, [scope, period, examFilter]);
+  }, [scope, period, examPick]);
 
   // True while the last attempt to send this phone's focus time failed: others
   // are still seeing the older number until the automatic retry succeeds.
@@ -64,12 +83,6 @@ export const LeaderboardScreen: React.FC<Props> = ({ appState, userId }) => {
   const userConsistency = appState.history.length > 0
     ? Math.round(appState.history.reduce((s, h) => s + h.consistency, 0) / appState.history.length)
     : 0;
-
-  // Competing purely on raw focus time doesn't make sense across different
-  // exams — this is the current user's own enrolled exam list, used both to
-  // decide whether to even show the toggle (no point with just one) and as
-  // the set of tabs offered.
-  const myExams = (user?.examTypes ?? []) as string[];
 
   const userEntry: LeaderboardEntry = {
     id: userId ?? 'me',
@@ -123,6 +136,8 @@ export const LeaderboardScreen: React.FC<Props> = ({ appState, userId }) => {
   const top3 = ranked.slice(0, 3);
   const meIndex = ranked.findIndex(e => e.isCurrentUser);
   const meEntry = meIndex >= 0 ? ranked[meIndex] : null;
+  // In Friends the cloud list is only friends (it never holds me); any row means there is a friend.
+  const hasFriends = scope === 'local' && rows.some(r => !userId || r.id !== userId);
 
   const rest = ranked.slice(3).map((entry, i) => ({ entry, rank: i + 4 })).filter(x => !x.entry.isCurrentUser);
 
@@ -142,68 +157,37 @@ export const LeaderboardScreen: React.FC<Props> = ({ appState, userId }) => {
           </Text>
         )}
 
-        <View style={styles.periodRow}>
+        {/* The big choice first: your friends, or everyone. */}
+        <View style={styles.scopeRow}>
+          <TouchableOpacity style={[styles.scopeBtn, scope === 'local' && styles.scopeBtnActive]} onPress={() => setScope('local')} activeOpacity={0.8} testID="scope-friends">
+            <Text style={[styles.scopeText, scope === 'local' && styles.scopeTextActive]}>Friends</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.scopeBtn, scope === 'global' && styles.scopeBtnActive]} onPress={() => setScope('global')} activeOpacity={0.8} testID="scope-everyone">
+            <Text style={[styles.scopeText, scope === 'global' && styles.scopeTextActive]}>Everyone</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Then the time: one bar, the chosen one lit, the other two dimmed inside it. */}
+        <View style={styles.periodBar}>
           {PERIOD_TABS.map(tab => (
-            <TouchableOpacity key={tab.id} onPress={() => setPeriod(tab.id)} activeOpacity={0.7}>
-              <Text
-                style={[
-                  styles.periodTab,
-                  tab.id === 'overall' && styles.periodTabHallOfFame,
-                  period === tab.id && (tab.id === 'overall' ? styles.periodTabHallOfFameActive : styles.periodTabActive),
-                ]}
-              >
-                {tab.label}
-              </Text>
+            <TouchableOpacity key={tab.id} style={[styles.periodBtn, period === tab.id && styles.periodBtnActive]} onPress={() => setPeriod(tab.id)} activeOpacity={0.8} testID={`period-${tab.id}`}>
+              <Text style={[styles.periodText, period === tab.id && styles.periodTextActive]}>{tab.label}</Text>
             </TouchableOpacity>
           ))}
         </View>
 
-        <View style={styles.scopeRow}>
-          <TouchableOpacity
-            style={[styles.scopeBtn, scope === 'local' && styles.scopeBtnActive]}
-            onPress={() => setScope('local')}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.scopeText, scope === 'local' && styles.scopeTextActive]}>Squad</Text>
+        {/* Two or more exams: one small chip to switch between them (Everyone only). */}
+        {scope === 'global' && myExams.length > 1 && (
+          <TouchableOpacity style={styles.examChip} onPress={() => setExamMenu(true)} activeOpacity={0.8} testID="exam-chip">
+            <Text style={styles.examChipText}>Exam: {examFilter === EXAM_ALL ? 'All' : (EXAM_TYPES.find(e => e.id === examFilter)?.label ?? examFilter)}  ▾</Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.scopeBtn, scope === 'global' && styles.scopeBtnActive]}
-            onPress={() => setScope('global')}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.scopeText, scope === 'global' && styles.scopeTextActive]}>Global</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Friend requests are the app's main USP but used to live only in
-            Profile, a screen people rarely open — surfaced here too, right
-            where someone looking at their Squad would want to grow it. Kept
-            high up (right under the scope toggle) rather than at the
-            bottom of the list, so the "Add a friend" field is never far
-            enough down the scroll to end up hidden behind the keyboard. */}
-        {scope === 'local' && (
-          <View style={styles.friendsSection}>
-            <FriendsPanel userId={userId} />
-          </View>
+        )}
+        {scope === 'global' && fellBack && (
+          <Text style={styles.fewNote}>Few {EXAM_TYPES.find(e => e.id === examPick)?.label ?? 'exam'} people here yet. Showing everyone :)</Text>
         )}
 
-        {/* Only worth showing when there's an actual choice to make —
-            enrolled in one exam, "compare within my exam" is the whole
-            leaderboard already. */}
-        {myExams.length > 1 && (
-          <View style={styles.examRow}>
-            <TouchableOpacity onPress={() => setExamFilter(EXAM_ALL)} activeOpacity={0.7}>
-              <Text style={[styles.examTab, examFilter === EXAM_ALL && styles.examTabActive]}>All</Text>
-            </TouchableOpacity>
-            {myExams.map(exam => (
-              <TouchableOpacity key={exam} onPress={() => setExamFilter(exam)} activeOpacity={0.7}>
-                <Text style={[styles.examTab, examFilter === exam && styles.examTabActive]}>
-                  {EXAM_TYPES.find(e => e.id === exam)?.label ?? exam}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
+        {/* No friends yet: the way to add one is the first thing you see. */}
+        {scope === 'local' && loaded && !hasFriends && <View style={styles.addBlock}><FriendsPanel userId={userId} startOpen /></View>}
 
         {top3.length > 0 && <LeaderboardPodium top3={top3} period={period} />}
 
@@ -232,8 +216,24 @@ export const LeaderboardScreen: React.FC<Props> = ({ appState, userId }) => {
           ))}
         </View>
 
+        {scope === 'local' && hasFriends && <View style={styles.addBlock}><FriendsPanel userId={userId} startOpen={false} /></View>}
+
         <View style={{ height: 100 }} />
       </ScrollView>
+
+      <Modal visible={examMenu} transparent animationType="fade" onRequestClose={() => setExamMenu(false)}>
+        <Pressable style={styles.menuDim} onPress={() => setExamMenu(false)}>
+          <View style={styles.menuCard}>
+            <Text style={styles.menuTitle}>Show people studying</Text>
+            {[...myExams, EXAM_ALL].map(id => (
+              <TouchableOpacity key={id} style={styles.menuRow} onPress={() => { setExamPick(id); setExamMenu(false); }} testID={`exam-${id}`}>
+                <Text style={[styles.menuText, examPick === id && styles.menuTextOn]}>{id === EXAM_ALL ? 'All exams' : (EXAM_TYPES.find(e => e.id === id)?.label ?? id)}</Text>
+                {examPick === id && <Text style={styles.menuText}>✓</Text>}
+              </TouchableOpacity>
+            ))}
+          </View>
+        </Pressable>
+      </Modal>
       </KeyboardAvoidingView>
     </View>
   );
@@ -248,37 +248,40 @@ const styles = StyleSheet.create({
 
   syncNote: { fontSize: 12, fontFamily: Fonts.regular, color: Colors.textSecondary, marginBottom: Spacing.md },
 
-  periodRow: { flexDirection: 'row', gap: Spacing.lg, marginBottom: Spacing.md },
-  periodTab: { fontSize: 12, fontFamily: Fonts.semibold, color: Colors.textMuted, letterSpacing: 0.5, textTransform: 'uppercase' },
-  periodTabActive: { color: Colors.textPrimary },
-  // "Hall of Fame" (the lifetime/overall tab) reads as a distinct, special
-  // caption rather than a third plain tab -- orange in both states, just
-  // muted when not selected instead of grey like the other two.
-  periodTabHallOfFame: { color: T('rgba(255,106,0,0.55)') },
-  periodTabHallOfFameActive: { color: Colors.pop },
-
   scopeRow: {
     flexDirection: 'row', backgroundColor: Colors.surfaceElevated,
-    borderRadius: BorderRadius.full, padding: 4, marginBottom: Spacing.md,
+    borderRadius: BorderRadius.full, padding: 4, marginBottom: Spacing.sm,
   },
-  scopeBtn: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: BorderRadius.full },
+  scopeBtn: { flex: 1, alignItems: 'center', paddingVertical: 11, borderRadius: BorderRadius.full },
   scopeBtnActive: { backgroundColor: Colors.primary },
-  scopeText: { fontSize: 13, fontFamily: Fonts.semibold, color: Colors.textSecondary },
+  scopeText: { fontSize: 14, fontFamily: Fonts.semibold, color: Colors.textSecondary },
   scopeTextActive: { color: Colors.background },
 
-  examRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: Spacing.xl, flexWrap: 'wrap', gap: Spacing.sm },
-  examTab: {
-    fontSize: 12, fontFamily: Fonts.semibold, color: Colors.textMuted,
-    textTransform: 'uppercase', letterSpacing: 0.4,
-    paddingVertical: 6, paddingHorizontal: 12, borderRadius: BorderRadius.full,
-    borderWidth: 1, borderColor: Colors.border, overflow: 'hidden',
+  // the period bar: one track, the chosen segment lit in orange, the others quiet
+  periodBar: {
+    flexDirection: 'row', borderRadius: BorderRadius.full, borderWidth: 1, borderColor: Colors.border,
+    padding: 3, marginBottom: Spacing.md,
   },
-  examTabActive: { color: Colors.pop, borderColor: Colors.pop },
+  periodBtn: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: BorderRadius.full },
+  periodBtnActive: { backgroundColor: Colors.pop },
+  periodText: { fontSize: 12.5, fontFamily: Fonts.semibold, color: Colors.textMuted },
+  periodTextActive: { color: '#000000', fontFamily: Fonts.bold },
 
-  friendsSection: {
-    marginTop: Spacing.md, paddingTop: Spacing.lg, marginBottom: Spacing.lg,
-    borderTopWidth: 1, borderTopColor: Colors.border,
+  examChip: {
+    alignSelf: 'flex-start', borderRadius: BorderRadius.full, borderWidth: 1, borderColor: Colors.border,
+    paddingVertical: 6, paddingHorizontal: 14, marginBottom: Spacing.md, backgroundColor: Colors.surfaceElevated,
   },
+  examChipText: { fontSize: 12.5, fontFamily: Fonts.semibold, color: Colors.textPrimary },
+  fewNote: { fontSize: 12, fontFamily: Fonts.regular, color: Colors.textSecondary, marginBottom: Spacing.md },
+
+  menuDim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 28 },
+  menuCard: { width: '100%', maxWidth: 340, backgroundColor: Colors.surface, borderRadius: BorderRadius.lg, borderWidth: 1, borderColor: Colors.border, padding: Spacing.lg },
+  menuTitle: { fontSize: 12, fontFamily: Fonts.semibold, color: Colors.textMuted, letterSpacing: 1, textTransform: 'uppercase', marginBottom: Spacing.sm },
+  menuRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14 },
+  menuText: { fontSize: 16, fontFamily: Fonts.semibold, color: Colors.textSecondary },
+  menuTextOn: { color: Colors.pop },
+
+  addBlock: { marginTop: Spacing.lg, marginBottom: Spacing.sm },
 
   listCard: { marginTop: Spacing.xl },
   listHeaderRow: {

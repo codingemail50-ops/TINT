@@ -10,7 +10,7 @@ import org.json.JSONObject
 //   { "apps": ["com.instagram.android", ...],
 //     "holidays": [{ "id", "title", "startDate", "endDate" }],
 //     "blocks": [{ "id", "title", "days": [0..6], "date": "YYYY-MM-DD"?, "startMin", "endMin",
-//                  "kind": "work" | "break", "enabled": true, "skipDates": [...] }] }
+//                  "kind": "work" | "break" | "sleep", "enabled": true, "skipDates": [...] }] }
 //
 // A plan with no enabled block is "no plan": the service does not need to run for it.
 internal data class SchedulePlan(
@@ -56,6 +56,7 @@ internal object SchedulePlanStore {
               id, o.optString("title", ""), days, date, start, end, emptySet(),
               o.optBoolean("enabled", true), strings(o.optJSONArray("skipDates")).toSet(),
               o.optString("kind", "work") == "break",
+              o.optString("kind", "work") == "sleep",
             )
           )
         }
