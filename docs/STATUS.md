@@ -91,12 +91,14 @@ Updated 2 Dec 2026 (night). Plain words. Ask for details only when you want them
 
 ## Fix memo: waiting for your go (3 Dec, NOTHING started, no build)
 Say "start" (or name the numbers) and I begin. More items will be added as you send them.
-1. Home spacing (from your phone photo):
-   - "Focused with TINT" box: same width as the exam countdown card (today it is only as wide as its text). Same rounded look, number stays beside the label.
-   - More space between the title bar ("There is no tomorrow" + avatar) and the flame: flame moves slightly down.
-   - More space between the flame and the "Focused with TINT" box.
-   - More space between that box and the first exam card.
-   - Applies to every exam countdown card on Today (they all stay full width).
+1. Home layout (owner's hand-drawn sketch, 3 Dec; a rough guide, not exact numbers). Top to bottom:
+   - Title bar ("There is no tomorrow" + avatar), unchanged.
+   - Flame: same size, pushed DOWN a bit, so there is clear space under the title bar.
+   - More space under the flame.
+   - "Focused with TINT" box: same height and look as now, but as long as the exam cards (full width, same left and right edges).
+   - Exam countdown cards: same size as now, start lower down. The first exam card is fully visible.
+   - Schedule sheet (collapsed bar at the bottom): pushed a little lower, so a second exam card shows partly in the gap between the first exam card and the sheet.
+   - More exams: the person scrolls the home screen to see them. (Scrolling already works, last card clears the sheet.)
 2. Notification colour = the block's colour (asked 3 Dec; NOT approved yet, say "fix colours"): the running-block card and the "block starting soon" alerts use the colour picked for that block in the schedule, text black or white for contrast. Today they are fixed (Work black, Break white). Needs a new build; card look can only be confirmed on a phone.
 3. Accessories screen (photo 3 Dec): the heading "Widgets" should read "Widgets loading" instead. (Waiting for the owner to confirm the exact words and whether it should animate, see the question in chat.)
 4. Tab order (owner, 3 Dec): left to right = Today (schedule), Accessories, Rank, Settings. Today it is Today, Settings, Accessories, Rank (TAB_CONFIG in src/navigation/AppNavigator.tsx). When doing it: swipe left/right between tabs must follow the new order, and the tutorial / first-visit tips / any "go to Settings" shortcuts must still land on the right tab.
