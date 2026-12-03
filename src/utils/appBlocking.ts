@@ -8,7 +8,7 @@
 // Admin, or a VPN — see modules/tint-app-blocker's own comments for why
 // (Play policy risk for the former, UX mismatch for the latter two).
 
-import { Platform } from 'react-native';
+import { Platform, ToastAndroid } from 'react-native';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as TintAppBlocker from 'tint-app-blocker';
 
@@ -55,22 +55,24 @@ export async function openPermissionSettings(permission: BlockingPermission): Pr
   }
   // Start watching before Settings opens (the call below only finishes when Settings closes).
   returnToAppWhenGranted(permission);
-  switch (permission) {
-    case 'usageAccess':
-      // Unlike overlay, Android doesn't officially guarantee this deep-links
-      // straight to TINT's row — but passing the package URI does scope it
-      // correctly on stock Android and most OEMs (Pixel, Samsung, etc.),
-      // instead of dropping the user on the generic "all apps" list to hunt
-      // through themselves, which reads as suspicious for an unfamiliar app.
-      await IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.USAGE_ACCESS_SETTINGS, {
-        data: `package:${ANDROID_PACKAGE_NAME}`,
-      });
-      break;
-    case 'overlay':
-      await IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.MANAGE_OVERLAY_PERMISSION, {
-        data: `package:${ANDROID_PACKAGE_NAME}`,
-      });
-      break;
+  // Some phones (Realme / Oppo / Xiaomi ...) ignore "open TINT's own page" and show the long list of apps instead.
+  // A toast stays on top of Settings, so the person is told what to look for either way.
+  const where = permission === 'overlay' ? 'Display over other apps' : 'Usage access';
+  try { ToastAndroid.show(`Find TINT in the list, tap it and switch on "${where}"`, ToastAndroid.LONG); } catch {}
+  const pkg = { data: `package:${ANDROID_PACKAGE_NAME}` };
+  if (permission === 'overlay') {
+    // Android 11 and newer ignore the package address on the ordinary overlay screen and show the long list of apps
+    // (seen on a CMF Phone 1). The per-app overlay page has its own address that still opens TINT's switch directly.
+    for (const action of ['android.settings.MANAGE_APP_OVERLAY_PERMISSION', IntentLauncher.ActivityAction.MANAGE_OVERLAY_PERMISSION]) {
+      try { await IntentLauncher.startActivityAsync(action, pkg); return; } catch { /* try the next one */ }
+    }
+    await IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.MANAGE_OVERLAY_PERMISSION);
+    return;
+  }
+  try {
+    await IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.USAGE_ACCESS_SETTINGS, pkg);
+  } catch {
+    await IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.USAGE_ACCESS_SETTINGS);
   }
 }
 

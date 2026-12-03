@@ -107,6 +107,11 @@ Updated 2 Dec 2026 (night). Plain words. Ask for details only when you want them
   every change, 3,600 random taps, no crash.
 - versionCode is still 2 (higher than the closed test's 1). Tell me if Play already has a 2.
 
+- Permission pages (3 Dec, after the tour build): Display over other apps now tries the per-app overlay page first
+  (Android 11+ ignores the package address on the ordinary overlay screen and shows the whole app list, seen on a CMF
+  Phone 1), then the ordinary screen, then the plain list; a hint on top says what to switch on. Usage access unchanged.
+  Not verified on a phone. This build is versionCode 2 and goes to Play.
+
 ## Needs you
 1. Install build #31 on a phone and test it (uninstall the Play version first). Run the Lock In SQL in Supabase first.
 2. Try the new schedule (needs push + build: say the branch) and send changes.
