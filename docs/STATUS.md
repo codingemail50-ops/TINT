@@ -99,7 +99,8 @@ Say "start" (or name the numbers) and I begin. More items will be added as you s
    - Applies to every exam countdown card on Today (they all stay full width).
 2. Notification colour = the block's colour (asked 3 Dec; NOT approved yet, say "fix colours"): the running-block card and the "block starting soon" alerts use the colour picked for that block in the schedule, text black or white for contrast. Today they are fixed (Work black, Break white). Needs a new build; card look can only be confirmed on a phone.
 3. Accessories screen (photo 3 Dec): the heading "Widgets" should read "Widgets loading" instead. (Waiting for the owner to confirm the exact words and whether it should animate, see the question in chat.)
-4. Open questions for you: remove unused permissions (microphone, storage, advertising ID) before the Play build? Highest versionCode already uploaded to Play (app.json says 2)?
+4. Tab order (owner, 3 Dec): left to right = Today (schedule), Accessories, Rank, Settings. Today it is Today, Settings, Accessories, Rank (TAB_CONFIG in src/navigation/AppNavigator.tsx). When doing it: swipe left/right between tabs must follow the new order, and the tutorial / first-visit tips / any "go to Settings" shortcuts must still land on the right tab.
+5. Open questions for you: remove unused permissions (microphone, storage, advertising ID) before the Play build? Highest versionCode already uploaded to Play (app.json says 2)?
 
 ## Needs you
 1. Install build #31 on a phone and test it (uninstall the Play version first). Run the Lock In SQL in Supabase first.
