@@ -103,9 +103,9 @@ Say "start" (or name the numbers) and I begin. More items will be added as you s
 5. "Widgets loading" (asked TWICE, 2 Dec and 3 Dec; I only renamed Progress to Widgets): heading text on Accessories.
 6. First-visit tips for the other tabs (Accessories, Rank, Settings): asked 2 Dec ("a tutorial for each of them"), only the schedule has one. Not built.
 7. Name a stopwatch result after Stop (asked 2 Dec): not built.
-8. Break notification missing (3 Dec, owner's phone, older build): code posts a white Break card whenever the phone service runs, so likely the service was not running or the card is hidden. Needs from owner: which build, whether the Work card shows, whether a "TINT stopped" notice appeared. NOT reproduced.
+8. NOTIFICATION PERMISSION NEVER ASKED (owner 3 Dec; this was why the Break card did not show; FIX BEFORE THE PLAY UPLOAD, same code in the Play build). Android 13+ hides ALL TINT notifications (the running Work/Break card too) until the person says yes. The question (ensureAlertPermission in src/utils/alerts.ts) is only asked when a focus-session timer starts or a Lock In starts; nothing in the schedule asks, and the schedule is the main feature. Fix: ask once when the person reaches Today after the tutorial (only if still undecided), and add a "Notifications" row in Settings (On / Off, tap to ask or open Android settings, uses askForNotifications in src/utils/notificationAccess.ts). Workaround on the current APK: Android Settings > Apps > TINT > Notifications > allow.
 9. Check with owner: colour meanings are a small separate page inside Schedule settings (owner said pop-up). Sign-up walkthrough still draws a task-style screen (owner said keep as is). Hidden old task code still in the app (feeds the flame / leaderboard streak).
-10. Open questions for you: remove unused permissions (microphone, storage, advertising ID) before the Play build? Highest versionCode already uploaded to Play (app.json says 2)?
+10. Open question for you: highest versionCode already uploaded to Play (app.json says 2)? (Unused permissions: already blocked in app.json, microphone, storage, advertising ID are NOT in the app.)
 
 ## Needs you
 1. Install build #31 on a phone and test it (uninstall the Play version first). Run the Lock In SQL in Supabase first.
