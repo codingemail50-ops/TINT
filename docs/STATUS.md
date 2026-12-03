@@ -89,6 +89,17 @@ Updated 2 Dec 2026 (night). Plain words. Ask for details only when you want them
 - Next (owner's list): go page by page: finish one page, declutter, next page.
 - Not done yet: streak counting from blocks ("Did you do it?"), desktop layout design.
 
+## Fix memo: waiting for your go (3 Dec, NOTHING started, no build)
+Say "start" (or name the numbers) and I begin. More items will be added as you send them.
+1. Home spacing (from your phone photo):
+   - "Focused with TINT" box: same width as the exam countdown card (today it is only as wide as its text). Same rounded look, number stays beside the label.
+   - More space between the title bar ("There is no tomorrow" + avatar) and the flame: flame moves slightly down.
+   - More space between the flame and the "Focused with TINT" box.
+   - More space between that box and the first exam card.
+   - Applies to every exam countdown card on Today (they all stay full width).
+2. Notification colour = the block's colour (asked 3 Dec; NOT approved yet, say "fix colours"): the running-block card and the "block starting soon" alerts use the colour picked for that block in the schedule, text black or white for contrast. Today they are fixed (Work black, Break white). Needs a new build; card look can only be confirmed on a phone.
+3. Open questions for you: remove unused permissions (microphone, storage, advertising ID) before the Play build? Highest versionCode already uploaded to Play (app.json says 2)?
+
 ## Needs you
 1. Install build #31 on a phone and test it (uninstall the Play version first). Run the Lock In SQL in Supabase first.
 2. Try the new schedule (needs push + build: say the branch) and send changes.
