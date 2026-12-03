@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Share, AppState as RNAppState, ActivityIndicator, Platform, BackHandler } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Share, AppState as RNAppState, ActivityIndicator, BackHandler } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import * as IntentLauncher from 'expo-intent-launcher';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius, Fonts, T, STATUS_BAR_STYLE } from '../constants/theme';
 import { PixelIcon } from '../components/PixelIcon';
@@ -20,6 +19,7 @@ import { usePermissionConsentGate } from '../components/PermissionDisclosure';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { notificationsAllowed, askForNotifications } from '../utils/notificationAccess';
 import { tintAlert } from '../utils/dialog';
+import { PermissionRows } from '../components/PermissionGate';
 
 type Step = 'loading' | 'permissions' | 'choose' | 'solo' | 'squad' | 'create' | 'join' | 'lobby';
 type StartChoice = 'now' | 'tonight' | 'tomorrow';
@@ -224,13 +224,7 @@ export const ChallengeSetupScreen: React.FC<Props> = ({ onStarted, onLogout, onA
     return true;
   };
 
-  const openBatterySettings = async () => {
-    void buttonPress();
-    if (Platform.OS !== 'android') return;
-    try {
-      await IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
-    } catch {}
-  };
+
 
   const run = async (fn: () => Promise<void>) => {
     if (busy) return;
@@ -390,30 +384,12 @@ export const ChallengeSetupScreen: React.FC<Props> = ({ onStarted, onLogout, onA
             <Eyebrow>Before you start</Eyebrow>
             <Text style={cs.title}>Let TINT block apps</Text>
             <Text style={cs.sub}>Turn these 3 on so TINT can cover the apps you pick. Tap Allow on each one to see why it's needed.</Text>
-            <PermissionRow
-              title="Usage access"
-              body="Lets TINT see which app is open."
-              granted={grants.usageAccess}
-              onPress={() => void grant('usageAccess')}
-            />
-            <PermissionRow
-              title="Display over other apps"
-              body="Lets TINT show the block screen."
-              granted={grants.overlay}
-              onPress={() => void grant('overlay')}
-            />
-            <PermissionRow
-              title="Notifications (required)"
-              body="Lets you see your 7 Day Lock In is live and how much time is left. TINT also sends two short reminders a day and one when it ends. No ads."
-              granted={notifGranted}
-              onPress={() => void askNotifications()}
-            />
-            <PermissionRow
-              title="Battery: Unrestricted (recommended)"
-              body="Find TINT and set it to Unrestricted, so your phone doesn't stop the block."
-              granted={false}
-              optional
-              onPress={() => void openBatterySettings()}
+            {/* The same rows as sign-up and the check on every app open (components/PermissionGate). */}
+            <PermissionRows
+              grants={{ usageAccess: grants.usageAccess, overlay: grants.overlay, notifications: notifGranted }}
+              grant={p => void grant(p)}
+              allowNotifications={() => void askNotifications()}
+              notificationsBody="Lets you see your 7 Day Lock In is live and how much time is left. TINT also sends two short reminders a day and one when it ends. No ads."
             />
             <TouchableOpacity onPress={openPrivacyPolicy} hitSlop={8}>
               <Text style={cs.link}>Read the privacy policy</Text>
@@ -601,22 +577,6 @@ const ChoiceCard: React.FC<{ icon: keyof typeof Ionicons.glyphMap; title: string
   </TouchableOpacity>
 );
 
-const PermissionRow: React.FC<{ title: string; body: string; granted: boolean; optional?: boolean; onPress: () => void }> = ({ title, body, granted, optional, onPress }) => (
-  <View style={[cs.card, styles.permRow]}>
-    <View style={styles.choiceText}>
-      <Text style={styles.choiceTitle}>{title}</Text>
-      <Text style={cs.sub}>{body}</Text>
-    </View>
-    {granted ? (
-      <Ionicons name="checkmark-circle" size={26} color={Colors.success} />
-    ) : (
-      <TouchableOpacity style={[styles.grantBtn, optional && styles.grantBtnOptional]} onPress={onPress} activeOpacity={0.8}>
-        <Text style={[styles.grantText, optional && styles.grantTextOptional]}>{optional ? 'Open' : 'Allow'}</Text>
-      </TouchableOpacity>
-    )}
-  </View>
-);
-
 const styles = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
   stickyFooter: {
@@ -639,11 +599,6 @@ const styles = StyleSheet.create({
   },
   choiceText: { flex: 1, gap: 2 },
   choiceTitle: { fontSize: 17, fontFamily: Fonts.bold, color: Colors.textPrimary },
-  permRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
-  grantBtn: { backgroundColor: Colors.pop, borderRadius: BorderRadius.full, paddingVertical: 8, paddingHorizontal: 16 },
-  grantBtnOptional: { backgroundColor: 'transparent', borderWidth: 2, borderColor: Colors.border },
-  grantText: { fontSize: 13, fontFamily: Fonts.bold, color: T('#000') },
-  grantTextOptional: { color: Colors.textPrimary },
   // three equal boxes in one row, the name on top and the time under it, so they line up
   startRow: { flexDirection: 'row', gap: 8 },
   startChip: {

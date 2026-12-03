@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, AppState } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { notificationsAllowed, askForNotifications } from '../utils/notificationAccess';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius, Fonts, Typography, TAB_BAR_CLEARANCE, STATUS_BAR_STYLE } from '../constants/theme';
 import { BLOCKABLE_APPS } from '../data/blockableApps';
@@ -49,6 +50,7 @@ export const SettingsScreen: React.FC<Props> = ({ onShowTutorial }) => {
   const [appsOpen, setAppsOpen] = useState(false);
   const [appIds, setAppIds] = useState<string[]>([]);
   const [granted, setGranted] = useState<Record<BlockingPermission, boolean | null>>({ usageAccess: null, overlay: null });
+  const [notifOn, setNotifOn] = useState<boolean | null>(null);
   const [session, setSession] = useState(readScheduleSession);
   const [now, setNow] = useState(Date.now());
   const { requestWithConsent, disclosureModal } = usePermissionConsentGate();
@@ -59,6 +61,7 @@ export const SettingsScreen: React.FC<Props> = ({ onShowTutorial }) => {
   useEffect(() => {
     const read = () => {
       setGranted({ usageAccess: checkPermission('usageAccess'), overlay: checkPermission('overlay') });
+      void notificationsAllowed().then(setNotifOn);
       setSession(readScheduleSession());
       setNow(Date.now());
     };
@@ -71,7 +74,7 @@ export const SettingsScreen: React.FC<Props> = ({ onShowTutorial }) => {
   const allow = (p: BlockingPermission) => { void requestWithConsent(p, () => openPermissionSettings(p).catch(() => {})); };
   const picked = appIds.filter(id => BLOCKABLE_APPS.some(a => a.id === id)).length;
   const health = healthText(session, now);
-  const missing = PERMS.some(p => granted[p.id] === false);
+  const missing = PERMS.some(p => granted[p.id] === false) || notifOn === false;
   const st = syncText(sync);
 
   return (
@@ -108,6 +111,15 @@ export const SettingsScreen: React.FC<Props> = ({ onShowTutorial }) => {
               </TouchableOpacity>
             );
           })}
+          {/* Notifications: the Work / Break card and the reminders (Android 13+ hides them all until allowed) */}
+          <TouchableOpacity style={styles.permRow} onPress={() => { void askForNotifications().then(() => notificationsAllowed()).then(setNotifOn); }} activeOpacity={0.75} disabled={!native || notifOn === true} testID="settings-allow-notifications" accessibilityRole="button">
+            <Ionicons name="notifications-outline" size={20} color="#fff" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.permLabel}>Notifications</Text>
+              <Text style={styles.permWhy}>Shows your Work or Break and the time left, and a few reminders.</Text>
+            </View>
+            <Text style={[styles.permState, notifOn === true ? { color: '#3ddc84' } : { color: Colors.pop }]}>{!native ? 'Phone only' : notifOn === true ? 'On' : 'Allow ›'}</Text>
+          </TouchableOpacity>
           {native && (
             <>
               <Text style={styles.health} testID="settings-blocking-title">{missing ? 'Without these, blocking cannot cover your apps.' : health.text}</Text>

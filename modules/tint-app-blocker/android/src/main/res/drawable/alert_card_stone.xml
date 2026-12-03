@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A pop-up alert's card in the stone block colour (AlertLook.STONE in AlertLines.kt), so a "starts soon" alert matches its block. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#FF767676" />
+    <corners android:radius="22dp" />
+</shape>

@@ -28,6 +28,9 @@ fun main() {
   check("bad blocks dropped, bad days and date cleaned", bad != null && bad.blocks.size == 1 && bad.blocks[0].days == setOf(2) && bad.blocks[0].date == null, "$bad")
   check("no apps is fine (notification only)", bad != null && bad.apps.isEmpty())
 
+  val col = SchedulePlanStore.parse("""{"blocks":[{"id":"o","days":[1],"startMin":1,"endMin":2,"color":"#FF6A00"},{"id":"n","days":[1],"startMin":1,"endMin":2,"color":"red"}]}""")
+  check("block colour read (orange), bad colour ignored", col != null && col.colors["o"] == 0xFFFF6A00.toInt() && !col.colors.containsKey("n"), "${col?.colors}")
+
   println(if (fails == 0) "ALL PASS ($passes checks)" else "$fails FAILED, $passes passed")
   if (fails > 0) System.exit(1)
 }

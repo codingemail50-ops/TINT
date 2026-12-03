@@ -10,7 +10,7 @@ import { sleepBlockSpecs, type SleepPlan } from './sleep.ts';
 import { ymd } from './layout.ts';
 
 export type BlockKind = 'work' | 'break' | 'sleep';
-type KindedBlock = ScheduleBlock & { kind?: 'work' | 'break' };
+type KindedBlock = ScheduleBlock & { kind?: 'work' | 'break'; color?: string };
 
 export interface BlockingPlan {
   /** Android package names, blocked during Work blocks. */
@@ -19,6 +19,8 @@ export interface BlockingPlan {
   blocks: {
     id: string; title: string; days: number[]; date?: string; startMin: number; endMin: number;
     kind: BlockKind; enabled: boolean; skipDates: string[];
+    /** The block's colour ("#FF6A00"), so the phone's Work / Break card matches it. */
+    color?: string;
   }[];
 }
 
@@ -36,6 +38,7 @@ export function buildBlockingPlan(
     kind: (b.kind === 'break' ? 'break' : 'work') as BlockKind,
     enabled: true,
     skipDates: [...(b.skipDates ?? [])],
+    ...(typeof b.color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(b.color) ? { color: b.color } : {}),
   }));
   // Sleep: one concrete night per block, 14 days ahead (the app sends the plan again whenever it opens), only when
   // "block apps while I sleep" is on. It blocks the same apps as Work but is never counted as focus (phone side: SLEEP).

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Animated, Easing, AppState as RNAppState, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Animated, Easing, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -7,11 +7,10 @@ import { Colors, Spacing, BorderRadius, Fonts, T, STATUS_BAR_STYLE } from '../co
 import { BlobDial } from '../components/BlobDial';
 import { BLOCKABLE_APPS, DEFAULT_BLOCKED_APPS, BLOCKED_APPS_STORAGE_KEY } from '../data/blockableApps';
 import { syncScheduleBlocking } from '../utils/scheduleBlocking';
-import { openPermissionSettings, checkPermission, BlockingPermission } from '../utils/appBlocking';
+import { BlockingPermission } from '../utils/appBlocking';
 import { AppPicker } from '../components/ChallengeParts';
 import { useHaptics } from '../hooks/useHaptics';
-import { usePermissionConsentGate } from '../components/PermissionDisclosure';
-import { tintAlert } from '../utils/dialog';
+import { useGrants, usePermissionActions, allGranted } from '../components/PermissionGate';
 
 const MIN_MINS = 15;
 const MAX_MINS = 1080;
@@ -52,13 +51,12 @@ export const FocusGoalScreen: React.FC<Props> = ({ initialMins = DEFAULT_MINS, o
   const [mins, setMins] = useState(initialMins);
   const [blockedApps, setBlockedApps] = useState<string[]>(DEFAULT_BLOCKED_APPS);
   const [locking, setLocking] = useState(false);
-  // null = native module not linked (Expo Go/web) — no real answer to show,
-  // so the row still opens the "not available" alert instead of claiming
-  // granted/not-granted either way.
-  const [overlayGranted, setOverlayGranted] = useState<boolean | null>(null);
-  const [usageGranted, setUsageGranted] = useState<boolean | null>(null);
+  // The three permissions (shared with the check on every app open and the 7 Day Lock In), re-read on coming back.
+  const { grants, refresh } = useGrants();
+  const { grant, allowNotifications, disclosureModal } = usePermissionActions('focus', refresh);
+  const overlayGranted = grants?.overlay ?? null;
+  const usageGranted = grants?.usageAccess ?? null;
   const { buttonPress } = useHaptics();
-  const { requestWithConsent, disclosureModal } = usePermissionConsentGate();
   const { height: screenH, width: screenW } = useWindowDimensions();
   // Both title words look the same height. The pixel font is shorter than the
   // plain one at the same number, so it gets a bigger number (29 vs 22). Both
@@ -69,12 +67,10 @@ export const FocusGoalScreen: React.FC<Props> = ({ initialMins = DEFAULT_MINS, o
   // Smaller phones get a smaller dial, so the app list below it keeps room.
   const dialSize = screenH >= 780 ? 220 : screenH >= 700 ? 195 : 150;
   const signUp = !onBack;
-  // Sign-up no longer asks for the two blocking permissions: that moved to the
-  // first time a focus session is started (FocusScreen), where the explanation
-  // screen is still shown before Android Settings opens. Nothing here gates
-  // "Lock This In" any more.
-  const needsPermissions = false;
-  const permissionsDone = overlayGranted === true && usageGranted === true;
+  // Sign-up asks for all three here (as the Play Store version did, plus Notifications), and "Lock This In" stays off
+  // until they are on: without them the schedule can neither block nor show its card. Nothing to grant on web / Expo Go.
+  const needsPermissions = signUp;
+  const permissionsDone = !!grants && allGranted(grants);
   const canLockIn = !needsPermissions || permissionsDone;
 
   const dialScale = useRef(new Animated.Value(1)).current;
@@ -89,25 +85,6 @@ export const FocusGoalScreen: React.FC<Props> = ({ initialMins = DEFAULT_MINS, o
     })();
   }, []);
 
-  // Settings opens as a separate activity on top of this one — the app
-  // itself never unmounts, so there's no navigation to redo once the user
-  // backs out of it. All that's actually missing is noticing they came
-  // back: re-checking both permissions the moment the app becomes active
-  // again picks up whatever they just granted immediately, with no extra
-  // tap needed on this screen.
-  const refreshPermissions = () => {
-    setOverlayGranted(checkPermission('overlay'));
-    setUsageGranted(checkPermission('usageAccess'));
-  };
-
-  useEffect(() => {
-    refreshPermissions();
-    const sub = RNAppState.addEventListener('change', (state) => {
-      if (state === 'active') refreshPermissions();
-    });
-    return () => sub.remove();
-  }, []);
-
   const changeBlockedApps = (ids: string[]) => {
     setBlockedApps(ids);
     AsyncStorage.setItem(BLOCKED_APPS_STORAGE_KEY, JSON.stringify(ids)).then(() => syncScheduleBlocking()).catch(() => {});
@@ -115,14 +92,7 @@ export const FocusGoalScreen: React.FC<Props> = ({ initialMins = DEFAULT_MINS, o
 
   const handlePermissionPress = async (permission: BlockingPermission) => {
     await buttonPress();
-    // First time only: explain why before Android Settings opens.
-    await requestWithConsent(permission, async () => {
-      try {
-        await openPermissionSettings(permission);
-      } catch {
-        tintAlert('Not available', 'App blocking can only be set up on an Android build outside Expo Go.');
-      }
-    });
+    await grant(permission);
   };
 
   const handleLockIn = () => {
@@ -182,13 +152,8 @@ export const FocusGoalScreen: React.FC<Props> = ({ initialMins = DEFAULT_MINS, o
       <View style={styles.divider} />
 
       <View style={styles.blockSection}>
-        {signUp ? (
-          <Text style={styles.gateHint}>
-            The first time you start a focus session, TINT explains and asks for the two permissions it needs to block apps.
-          </Text>
-        ) : null}
-        {!signUp ? <Text style={styles.permissionsHeading}>Needed to block distracting apps</Text> : null}
-        {!signUp ? (<>
+        <Text style={styles.permissionsHeading}>{signUp && !permissionsDone ? 'Allow all 3 to lock this in' : 'Needed to block distracting apps'}</Text>
+        <>
         <TouchableOpacity
           style={styles.permissionRow}
           onPress={() => handlePermissionPress('overlay')}
@@ -217,7 +182,22 @@ export const FocusGoalScreen: React.FC<Props> = ({ initialMins = DEFAULT_MINS, o
             <Text style={styles.permissionAction}>Allow</Text>
           )}
         </TouchableOpacity>
-        </>) : null}
+        <TouchableOpacity
+          style={styles.permissionRow}
+          onPress={() => { void buttonPress(); void allowNotifications(); }}
+          activeOpacity={0.8}
+          disabled={grants?.notifications === true}
+          testID="goal-perm-notifications"
+        >
+          <Ionicons name="notifications-outline" size={16} color={Colors.textPrimary} />
+          <Text style={styles.permissionText}>Notifications</Text>
+          {grants?.notifications === true ? (
+            <Ionicons name="checkmark-circle" size={18} color={Colors.pop} />
+          ) : (
+            <Text style={styles.permissionAction}>Allow</Text>
+          )}
+        </TouchableOpacity>
+        </>
         {!signUp ? (
           <View style={styles.appIconsRow}>
             {blockedApps.map(id => {
@@ -282,7 +262,6 @@ const styles = StyleSheet.create({
   divider: { height: 1, backgroundColor: Colors.border, marginHorizontal: Spacing.xl, marginBottom: Spacing.md },
   blockSection: { paddingHorizontal: Spacing.xl, paddingBottom: Spacing.sm, gap: Spacing.sm },
   pickerSection: { flex: 1, paddingHorizontal: Spacing.xl, paddingBottom: Spacing.sm, gap: Spacing.sm },
-  gateHint: { fontSize: 12, fontFamily: Fonts.medium, color: Colors.pop, textAlign: 'center' },
   permissionsHeading: {
     fontSize: 12, fontFamily: Fonts.semibold, color: Colors.textMuted,
     textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 2,

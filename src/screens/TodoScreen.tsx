@@ -473,7 +473,7 @@ export const TodoScreen: React.FC<Props> = ({
             {/* Everything focused with TINT, so every visit shows how much the app has done for you; today's number
                 sits under it. (This replaced the Focused / Distracted pills: too much analytics on one screen.) */}
             <TouchableOpacity style={styles.totalBlock} onPress={onNavigateProfile} activeOpacity={0.85} testID="total-focus" accessibilityRole="button" accessibilityLabel={`Focused with TINT, ${formatHrsMins(focusAllMins)}`}>
-              <Text style={styles.totalLabel}>FOCUSED WITH TINT</Text>
+              <Text style={styles.totalLabel}>{'FOCUSED\nWITH TINT'}</Text>
               <Text style={styles.totalValue} testID="total-focus-value">{formatHrsMins(focusAllMins)}</Text>
             </TouchableOpacity>
 
@@ -852,17 +852,23 @@ const styles = StyleSheet.create({
 
   // One centred rounded box: "FOCUSED WITH TINT" and, beside it, the hours (kept up to date while you focus)
   totalBlock: {
-    alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 6, marginBottom: 14,
-    paddingVertical: 12, paddingHorizontal: Spacing.lg, borderRadius: BorderRadius.md,
-    backgroundColor: Colors.surfaceElevated, borderWidth: 1, borderColor: Colors.gray[700],
+    // As long as the exam cards below it (same left and right edges), same height as before.
+    // Black with white text (owner, 3 Dec), laid out like an exam card: label on the left at the card's own padding,
+    // the hours on the right. Same rounded corners and edge as the exam cards; black in light mode too.
+    alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 40, marginBottom: 16,
+    // About half an exam card tall; a tiny dotted "pixel" edge around it (owner, 3 Dec).
+    paddingVertical: 16, paddingHorizontal: Spacing.md, minHeight: 72, borderRadius: BorderRadius.md,
+    backgroundColor: '#000000', borderWidth: 2, borderStyle: 'dotted', borderColor: '#8A8A8A',
   },
-  totalLabel: { ...Typography.labelSmall, fontFamily: Fonts.bold, color: Colors.gray[300], textTransform: 'uppercase', letterSpacing: 0.5 },
-  totalValue: { fontFamily: Fonts.pixel, fontSize: 28, lineHeight: 30, color: Colors.textPrimary, letterSpacing: 0 },
+  // the same type as "TODAY'S SCHEDULE" (bold, wide letter spacing), in white
+  totalLabel: { fontSize: 16, lineHeight: 20, fontFamily: Fonts.bold, color: '#FFFFFF', textTransform: 'uppercase', letterSpacing: 1.2 },
+  totalValue: { fontFamily: Fonts.pixel, fontSize: 32, lineHeight: 34, color: '#FFFFFF', letterSpacing: 0 },
 
   // Scroll / list
   scroll: { flex: 1 },
   scrollContent: { paddingHorizontal: Spacing.xl, paddingTop: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE },
-  heroFlame: { alignItems: 'center', justifyContent: 'center', paddingTop: 0, paddingBottom: 0 },
+  // Space under the title bar, so the flame does not sit right under it (owner's sketch, 3 Dec).
+  heroFlame: { alignItems: 'center', justifyContent: 'center', paddingTop: 56, paddingBottom: 0 },
   listHeader: {
     flexDirection: 'row',
     justifyContent: 'flex-end',

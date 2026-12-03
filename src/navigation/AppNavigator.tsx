@@ -34,6 +34,9 @@ import { loadDevOffset, subscribeDevClock } from '../utils/devClock';
 import { saveFocusLog, loadFocusLog, saveBestFlameMins } from '../utils/focusLog';
 import { clearActiveSession, loadActiveSession } from '../utils/activeFocusSession';
 import { stopAppBlocking, syncExamCountdowns, missingBlockingPermissions } from '../utils/appBlocking';
+import { PermissionGate, readGrants, allGranted } from '../components/PermissionGate';
+import { AppTour, TOUR_TAB } from '../components/AppTour';
+import { startTour, resumeTour, nextTour, endTour, clearTour, subscribeTour, getTourStep } from '../utils/appTour';
 import { examCountdownItems } from '../data/examDates';
 import { updateLockInCredit } from '../utils/lockInCredit';
 import { buildYesterdayRecap, hasShownRecapFor, markRecapShown, DailyRecapData } from '../utils/dailyRecap';
@@ -140,10 +143,11 @@ type Screen =
   | 'challengeIntro' | 'challengeSetup' | 'challengeHome';
 
 const TAB_CONFIG = [
+  // Left to right (owner, 3 Dec): Today, Accessories, Rank, Settings. Swiping follows this order.
   { id: 'todo' as Screen, label: 'Today', icon: 'checkbox' as const },
-  { id: 'settings' as Screen, label: 'Settings', icon: 'settings' as const },
   { id: 'accessories' as Screen, label: 'Accessories', icon: 'apps' as const },
   { id: 'leaderboard' as Screen, label: 'Rank', icon: 'trophy' as const },
+  { id: 'settings' as Screen, label: 'Settings', icon: 'settings' as const },
 ];
 
 // showTabs stays true for the rest of the session once a profile exists, but
@@ -259,11 +263,35 @@ const AppNavigatorInner: React.FC = () => {
     if (message) setMotivationMessage(message);
   };
 
+  // The three permissions TINT needs (Usage access, Display over other apps, Notifications). Checked when the app
+  // opens and every time it comes back: if one is off (a new phone, or switched off later) a full-screen page asks for
+  // them before anything else, exactly like the 7 Day Lock In does. Not inside sign-up or the Lock In (they ask
+  // themselves) and never on web / Expo Go (readGrants says all on there).
+  const [permGateOpen, setPermGateOpen] = useState(false);
+  const inMainApp = showTabs && splashGone && !!appState.user && !ONBOARDING_SCREENS.has(screen);
+  useEffect(() => {
+    if (!inMainApp) return;
+    let alive = true;
+    const check = () => { void readGrants().then(g => { if (alive && !allGranted(g)) setPermGateOpen(true); }).catch(() => {}); };
+    check();
+    const sub = RNAppState.addEventListener('change', st => { if (st === 'active') check(); });
+    return () => { alive = false; sub.remove(); };
+  }, [inMainApp]);
+
+  // The first-time tour of the tabs (only after a brand-new sign-up; see utils/appTour.ts). Opening the tab a step
+  // points at moves it on; opening Today on the last step ends it, and the schedule tutorial starts after it.
+  const [tourStep, setTourStep] = useState<number | null>(getTourStep());
+  useEffect(() => { const off = subscribeTour(setTourStep); void resumeTour(); return off; }, []);
+  useEffect(() => {
+    if (tourStep === null || tourStep === 0) return;
+    if (screen === TAB_CONFIG[TOUR_TAB[tourStep]]?.id) nextTour(tourStep);
+  }, [screen, tourStep]);
+
   // Checks once per app-open (guarded by the ref, not just `showTabs`,
   // since appState updates constantly from ordinary task toggles) whether
   // yesterday's recap hasn't been shown yet, and pops it if so.
   useEffect(() => {
-    if (!showTabs || !splashGone || recapCheckedRef.current || !appState.user) return;
+    if (!showTabs || !splashGone || permGateOpen || recapCheckedRef.current || !appState.user) return;
     recapCheckedRef.current = true;
     void (async () => {
       const focusLog = await loadFocusLog();
@@ -274,7 +302,7 @@ const AppNavigatorInner: React.FC = () => {
         void checkMotivation();
       }
     })();
-  }, [showTabs, splashGone, appState]);
+  }, [showTabs, splashGone, permGateOpen, appState]);
 
   // Resolves session/local state while the boot screen's splash animation
   // plays — sets bootTargetScreen (not screen directly) so the gating
@@ -713,6 +741,7 @@ const AppNavigatorInner: React.FC = () => {
   // and kicks off a fresh anonymous session, the same state a brand-new
   // install would boot into.
   const handleLogout = () => {
+    clearTour();
     // Belt-and-braces alongside the native service's own endAtMs self-stop
     // (see BlockingForegroundService) — a stray leftover session (app
     // killed mid-session, timer that never fired) shouldn't keep blocking
@@ -751,6 +780,8 @@ const AppNavigatorInner: React.FC = () => {
 
   const finishOnboarding = (user: UserProfile) => {
     const cameFromChallenge = upgradingFromChallengeRef.current;
+    // Only a brand-new sign-up gets the tour (not an account finishing its setup, not one coming from a Lock In).
+    const brandNew = !cameFromChallenge && !finishingSetupRef.current;
     upgradingFromChallengeRef.current = false;
     finishingSetupRef.current = false;
     // The Lock In time earned before this account became a regular one goes to
@@ -773,6 +804,7 @@ const AppNavigatorInner: React.FC = () => {
         setAppState(state);
         setShowTabs(true);
         setScreen('todo');
+        if (brandNew) startTour();
         if (cameFromChallenge) setAvatarPending(true);
         Animated.timing(tabFadeAnim, { toValue: 1, duration: 400, useNativeDriver: true }).start();
 
@@ -1159,6 +1191,16 @@ const AppNavigatorInner: React.FC = () => {
       )}
 
       {stopwatchOpen && <StopwatchScreen onClose={() => setStopwatchOpen(false)} />}
+
+      {tourStep !== null && inMainApp && !permGateOpen && (
+        <AppTour step={tourStep} onNext={() => nextTour(tourStep)} onSkip={endTour} />
+      )}
+
+      {permGateOpen && inMainApp && (
+        <View style={StyleSheet.absoluteFill}>
+          <PermissionGate onDone={() => setPermGateOpen(false)} onLogout={() => { setPermGateOpen(false); handleLogout(); }} />
+        </View>
+      )}
 
       {recapData && (
         <DailyRecapCard

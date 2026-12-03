@@ -89,31 +89,23 @@ Updated 2 Dec 2026 (night). Plain words. Ask for details only when you want them
 - Next (owner's list): go page by page: finish one page, declutter, next page.
 - Not done yet: streak counting from blocks ("Did you do it?"), desktop layout design.
 
-## Fix memo: waiting for your go (3 Dec, NOTHING started, no build)
-Say "start" (or name the numbers) and I begin. More items will be added as you send them.
-1. Home layout (owner's hand-drawn sketch, 3 Dec; a rough guide, not exact numbers). Top to bottom:
-   - Title bar ("There is no tomorrow" + avatar), unchanged.
-   - Flame: same size, pushed DOWN a bit, so there is clear space under the title bar.
-   - More space under the flame.
-   - "Focused with TINT" box: same height and look as now, but as long as the exam cards (full width, same left and right edges).
-   - Exam countdown cards: same size as now, start lower down. The first exam card is fully visible.
-   - Schedule sheet (collapsed bar at the bottom): pushed a little lower, so a second exam card shows partly in the gap between the first exam card and the sheet.
-   - More exams: the person scrolls the home screen to see them. (Scrolling already works, last card clears the sheet.)
-2. Notification colour = the block's colour (asked 3 Dec; NOT approved yet, say "fix colours"): the running-block card and the "block starting soon" alerts use the colour picked for that block in the schedule, text black or white for contrast. Today they are fixed (Work black, Break white). Needs a new build; card look can only be confirmed on a phone.
-3. Accessories screen (photo 3 Dec): the heading "Widgets" should read "Widgets loading" instead. (Waiting for the owner to confirm the exact words and whether it should animate, see the question in chat.)
-4. Tab order (owner, 3 Dec): left to right = Today (schedule), Accessories, Rank, Settings. Today it is Today, Settings, Accessories, Rank (TAB_CONFIG in src/navigation/AppNavigator.tsx). When doing it: swipe left/right between tabs must follow the new order, and the tutorial / first-visit tips / any "go to Settings" shortcuts must still land on the right tab.
-5. "Widgets loading" (asked TWICE, 2 Dec and 3 Dec; I only renamed Progress to Widgets): heading text on Accessories.
-6. First-visit tips for the other tabs (Accessories, Rank, Settings): asked 2 Dec ("a tutorial for each of them"), only the schedule has one. Not built.
-7. Name a stopwatch result after Stop (asked 2 Dec): not built.
-8. NOTIFICATION PERMISSION NEVER ASKED (owner 3 Dec; this was why the Break card did not show; FIX BEFORE THE PLAY UPLOAD, same code in the Play build). Android 13+ hides ALL TINT notifications (the running Work/Break card too) until the person says yes. Today only a focus-session timer or a Lock In asks (ensureAlertPermission, src/utils/alerts.ts); sign-up asks nothing since "Shorten sign-up" (26 Nov, eb9de62), so a schedule user is never asked. Owner's spec (3 Dec): do exactly what the 7 Day Lock In does (ChallengeSetupScreen 'permissions' step: three rows, the consent pop-up usePermissionConsentGate, re-check when the person comes back from Android Settings, cannot go on until all are on):
-   a) New user: in sign-up, right after the daily focus goal (the same page the Play Store version had; its permission rows are still in FocusGoalScreen), "Lock This In" stays off until all 3 are on: Display over other apps, Usage access, Notifications (Android 13+ only; older phones skip it).
-   b) Signed in on a new device, or any of the 3 switched off later: a full-screen gate comes first, before Today, the moment the app opens ("allow these to go on"), and goes away by itself when all are on. The app checks every time it opens and when it comes back from Android Settings.
-   c) Nothing to grant on web / Expo Go: no gate there.
-   d) Refused notifications twice = the button opens Android's settings page for TINT.
-   e) Also add a "Notifications" row (On / Off) in Settings (askForNotifications in src/utils/notificationAccess.ts). Share one component between a), b) and the Lock In step so they cannot drift.
-   Workaround on the current APK: Android Settings > Apps > TINT > Notifications > allow. Play Console: add "Allow all 3 permissions on the first screen" to App access.
-9. Check with owner: colour meanings are a small separate page inside Schedule settings (owner said pop-up). Sign-up walkthrough still draws a task-style screen (owner said keep as is). Hidden old task code still in the app (feeds the flame / leaderboard streak).
-10. Open question for you: highest versionCode already uploaded to Play (app.json says 2)? (Unused permissions: already blocked in app.json, microphone, storage, advertising ID are NOT in the app.)
+## Build after the 3 Dec memo (built in code, checked on a computer, NOT seen on a phone yet)
+- Home: flame lower, more even spacing; "Focused with TINT" is a black box as wide as the exam cards, two lines, the
+  schedule title's font, a thin dotted edge, hours on the right; schedule bar lower so a second exam card peeks out.
+- Tabs left to right: Today, Accessories, Rank, Settings (swiping follows).
+- Accessories heading: "Widgets loading".
+- Permissions: sign-up asks for Usage access, Display over other apps and Notifications, "Lock This In" stays off until
+  all 3 are on. Every app open checks them; if one is off a full page asks first (same rows as the 7 Day Lock In,
+  components/PermissionGate.tsx). Settings has a Notifications row.
+- Notification colours: the running Work / Break card and the "starts soon" alerts use the block's own colour.
+- First-time tour (brand-new sign-up only): Today, Accessories, Rank, Settings, back to Today, then the schedule
+  tutorial. "Show the tutorial again" runs both. (utils/appTour.ts, components/AppTour.tsx)
+- Stopwatch: after Stop, name the time and save it; saved times listed under the clock, delete with x.
+- Colour meanings: kept in the schedule's pop-up card (already a pop-up).
+- Not done on purpose: sign-up walkthrough left as is (owner); hidden old task code still feeds the flame.
+- Checks: type check, hooks, all JS tests, 5 Kotlin suites + Android type check, Android bundle, browser checks of
+  every change, 3,600 random taps, no crash.
+- versionCode is still 2 (higher than the closed test's 1). Tell me if Play already has a 2.
 
 ## Needs you
 1. Install build #31 on a phone and test it (uninstall the Play version first). Run the Lock In SQL in Supabase first.

@@ -57,3 +57,9 @@ test('sleep: a night that starts after midnight, and a changed night', () => {
   const n27 = nights.find(b => b.id === 'sleep-2026-11-27')!;
   assert.deepEqual([n27.date, n27.startMin, n27.endMin], ['2026-11-27', 30, 480]);
 });
+
+test('each block carries its colour so the phone card matches it; a bad colour is left out', () => {
+  const plan = buildBlockingPlan([{ ...base, color: '#FF6A00' } as ScheduleBlock, { ...base, id: 'b', color: 'red' } as ScheduleBlock], [], [])!;
+  assert.equal(plan.blocks[0].color, '#FF6A00');
+  assert.equal(plan.blocks[1].color, undefined);
+});

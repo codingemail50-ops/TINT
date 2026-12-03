@@ -101,6 +101,8 @@ internal object AlertCards {
     AlertLook.WHITE -> R.drawable.alert_card_white
     AlertLook.ORANGE -> R.drawable.alert_card_orange
     AlertLook.GREY -> R.drawable.alert_card_grey
+    AlertLook.GRAPHITE -> R.drawable.alert_card_graphite
+    AlertLook.STONE -> R.drawable.alert_card_stone
   }
 
   private fun channelOf(id: String): Pair<String, Int> = when (id) {

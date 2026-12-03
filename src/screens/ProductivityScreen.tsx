@@ -261,7 +261,7 @@ export const ProductivityScreen: React.FC<Props> = ({ appState, onOpenTimer, onO
         <Text style={styles.title}>Accessories</Text>
         <Accessories onOpenTimer={onOpenTimer} onOpenStopwatch={onOpenStopwatch} onOpenLockIn={onOpenLockIn} />
 
-        <Text style={styles.progressTitle}>Widgets</Text>
+        <Text style={styles.progressTitle}>Widgets loading</Text>
         <Text style={styles.subtitle}>{summary.periodLabel}</Text>
 
         <View style={styles.tabRow}>

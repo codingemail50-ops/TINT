@@ -18,6 +18,8 @@ internal data class SchedulePlan(
   val holidays: List<DateRange>,
   /** Android package names blocked while a Work block is on. */
   val apps: Set<String>,
+  /** Each block's colour (by block id), so the Work / Break card matches the block. Missing = the usual look. */
+  val colors: Map<String, Int> = emptyMap(),
 )
 
 internal object SchedulePlanStore {
@@ -39,6 +41,7 @@ internal object SchedulePlanStore {
     return try {
       val root = JSONObject(json)
       val blocks = ArrayList<ScheduleBlock>()
+      val colors = HashMap<String, Int>()
       val list = root.optJSONArray("blocks")
       if (list != null) {
         for (i in 0 until minOf(list.length(), MAX_BLOCKS)) {
@@ -51,6 +54,8 @@ internal object SchedulePlanStore {
           val d = o.optJSONArray("days")
           if (d != null) for (k in 0 until d.length()) { val v = d.optInt(k, -1); if (v in 0..6) days.add(v) }
           val date = o.optString("date", "").takeIf { Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(it) }
+          val hex = o.optString("color", "")
+          if (Regex("^#[0-9A-Fa-f]{6}$").matches(hex)) colors[id] = (0xFF000000L or hex.substring(1).toLong(16)).toInt()
           blocks.add(
             ScheduleBlock(
               id, o.optString("title", ""), days, date, start, end, emptySet(),
@@ -72,7 +77,7 @@ internal object SchedulePlanStore {
           holidays.add(DateRange(o.optString("id", "h$i"), o.optString("title", ""), s, e))
         }
       }
-      SchedulePlan(blocks, holidays, strings(root.optJSONArray("apps")).toSet())
+      SchedulePlan(blocks, holidays, strings(root.optJSONArray("apps")).toSet(), colors)
     } catch (e: Exception) {
       null
     }

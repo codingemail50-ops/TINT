@@ -8,7 +8,10 @@ internal enum class AlertLook(val bg: Int, val fg: Int) {
   BLACK(0xFF000000.toInt(), 0xFFFFFFFF.toInt()),
   WHITE(0xFFFFFFFF.toInt(), 0xFF000000.toInt()),
   ORANGE(0xFFFF6A00.toInt(), 0xFF000000.toInt()),
-  GREY(0xFF292929.toInt(), 0xFFFFFFFF.toInt());
+  GREY(0xFF292929.toInt(), 0xFFFFFFFF.toInt()),
+  // The two other greys a schedule block can be (layout.ts BLOCK_COLORS), so a heads-up can match its block.
+  GRAPHITE(0xFF434343.toInt(), 0xFFFFFFFF.toInt()),
+  STONE(0xFF767676.toInt(), 0xFFFFFFFF.toInt());
 
   companion object {
     /** By name ("black", "orange" ...); anything else is black. */

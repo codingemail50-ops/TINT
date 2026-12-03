@@ -20,6 +20,7 @@ import { ScheduleSettings, SettingsButton } from './ScheduleSettings';
 import { Tutorial, EDIT_HINT, TUTORIAL_STEPS } from './Tutorial';
 import { Portal } from '../../utils/overlayPortal';
 import { subscribeTutorial } from '../../utils/tutorialRequest';
+import { getTourStep, subscribeTour } from '../../utils/appTour';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // The schedule as a sheet on the home screen.
@@ -27,7 +28,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 //   full : the date, the week strip and the calendar (Day / Week / Month, one smooth zoom)
 // Pull down at the top of the day, or drag the date area down, and the home screen comes back.
 
-export const PEEK_HEIGHT = 214;
+export const PEEK_HEIGHT = 150;   // a little lower than before, so a second exam card peeks out above it
 const STRIP_H = 78;           // the week's day names and numbers, with room under them for the "Today" tag
 const TITLE_H = 70;
 const PEEK_BODY_TOP = 72;
@@ -211,16 +212,18 @@ export const SchedulePanel: React.FC<Props> = ({ containerHeight, containerWidth
     z.value = withTiming(l, { duration: 300, easing: Easing.out(Easing.cubic) }, fin => { if (fin) runOnJS(setLevel)(l); });
   }, [z]);
 
-  // ── the first-time guide ──
-  const tutorialOn = full && ready && sleepAsked && (!tutorialDone || replay);
+  // ── the first-time guide ── (waits while the tour of the tabs is on, see utils/appTour.ts)
+  const [touring, setTouring] = useState(getTourStep() !== null);
+  useEffect(() => subscribeTour(s => setTouring(s !== null)), []);
+  const tutorialOn = full && ready && sleepAsked && !touring && (!tutorialDone || replay);
   // step 0 is shown over the home screen while the sheet is still closed: "swipe the orange bar up"
-  const openStepOn = !full && ready && (!tutorialDone || replay) && tStep === 0;
+  const openStepOn = !full && ready && !touring && (!tutorialDone || replay) && tStep === 0;
   const handleRef = useRef<View>(null);
   const [handleY, setHandleY] = useState<number | null>(null);
   const measureHandle = useCallback(() => { handleRef.current?.measureInWindow?.((_x, y) => { if (Number.isFinite(y) && y > 0) setHandleY(y); }); }, []);
   useEffect(() => { if (!openStepOn) return; const t = setTimeout(measureHandle, 350); return () => clearTimeout(t); }, [openStepOn, measureHandle, containerHeight]);
   // the schedule was opened: the first step is done
-  useEffect(() => { if (full && (!tutorialDone || replay) && tStep === 0) setTStep(1); }, [full]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (full && !touring && (!tutorialDone || replay) && tStep === 0) setTStep(1); }, [full]);   // eslint-disable-line react-hooks/exhaustive-deps
   const tutorialOnRef = useRef(false);
   tutorialOnRef.current = tutorialOn;
   const nextStep = useCallback((from?: number) => setTStep(cur => {

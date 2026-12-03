@@ -107,3 +107,13 @@ test('evening progress check-ins', () => {
   assert.deepEqual(planEveningCheckIns(at(26, 15), 0, 0), []);
   assert.equal(atLocalHour(at(26, 15), 20, 1), at(27, 20));
 });
+
+test('a "starts soon" alert wears the colour of its block; no colour keeps the usual look', () => {
+  const orange = { ...thu('w', 540, 720), color: '#FF6A00' };
+  const greyBreak = { ...thu('b', 720, 780, 'break'), color: '#767676' };
+  const plain = thu('w2', 780, 900, 'work');
+  const plan = planScheduleAlerts([orange, greyBreak, plain], [], at(26, 0), at(26, 23));
+  assert.deepEqual(plan.map(p => p.look), ['orange', 'stone', 'black']);
+  assert.equal(C.lookOfBlockColor('#f5f5f5'), 'white');
+  assert.equal(C.lookOfBlockColor('#123456'), undefined);
+});

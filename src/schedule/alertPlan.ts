@@ -11,7 +11,7 @@
 import { alertsBetween, DEFAULT_LEADS, occurrencesOverlapping, type AlertKind, type DateRange, type ScheduleBlock } from './engine.ts';
 import type { BlockKind } from './blockingPlan.ts';
 import { DEFAULT_SLEEP, nightOf, type SleepPlan } from './sleep.ts';
-import { breakSoonCard, lockInDoneCard, morningCard, nightCard, progressCard, sessionOverCard, workSoonCard, type AlertLook } from './alertCopy.ts';
+import { breakSoonCard, lockInDoneCard, lookOfBlockColor, morningCard, nightCard, progressCard, sessionOverCard, workSoonCard, type AlertLook } from './alertCopy.ts';
 
 /** Where tapping an alert takes the person. */
 export type AlertTarget = 'focus' | 'lockin' | 'today' | 'schedule';
@@ -67,9 +67,11 @@ export const BREAK_LEAD_MS = 5 * 60_000;
  * heads-up covers it. The words are in alertCopy.ts; the same occurrence always gets the same line.
  */
 export function planScheduleAlerts(
-  blocks: (ScheduleBlock & { kind?: BlockKind })[], holidays: DateRange[], fromMs: number, toMs: number, opts: { max?: number } = {},
+  blocks: (ScheduleBlock & { kind?: BlockKind; color?: string })[], holidays: DateRange[], fromMs: number, toMs: number, opts: { max?: number } = {},
 ): PlannedAlert[] {
   const out: PlannedAlert[] = [];
+  // A heads-up wears the colour of the block it is about (owner, 3 Dec).
+  const colorOf = new Map(blocks.map(b => [b.id, b.color]));
   for (const kind of ['work', 'break'] as BlockKind[]) {
     const lead = kind === 'break' ? BREAK_LEAD_MS : WORK_LEAD_MS;
     const mine = blocks.filter(b => (b.kind === 'break' ? 'break' : 'work') === kind);
@@ -77,7 +79,7 @@ export function planScheduleAlerts(
       if (a.kind !== 'pre-start') continue;
       const id = `tint-sched-${a.blockId}-${a.startMs}-${kind}`;
       const card = kind === 'break' ? breakSoonCard(id, a.title, a.startMs) : workSoonCard(id, a.title, a.startMs);
-      out.push({ id, atMs: a.atMs, kind: a.kind, target: 'schedule', title: card.title, body: card.body, look: card.look });
+      out.push({ id, atMs: a.atMs, kind: a.kind, target: 'schedule', title: card.title, body: card.body, look: lookOfBlockColor(colorOf.get(a.blockId)) ?? card.look });
     }
   }
   out.sort((x, y) => x.atMs - y.atMs || (x.id < y.id ? -1 : 1));

@@ -5,7 +5,21 @@
 
 /** The colour of the card: the app's palette. black = work and progress, white = a break, grey = night, orange = something
  *  to come back to or to celebrate. (The phone's notification code, AlertCards.kt, knows what each looks like.) */
-export type AlertLook = 'black' | 'white' | 'orange' | 'grey';
+export type AlertLook = 'black' | 'white' | 'orange' | 'grey' | 'graphite' | 'stone';
+
+/** The card colour that matches a schedule block's colour (layout.ts BLOCK_COLORS), so a "starts soon" alert looks like
+ *  the block it is about. Unknown colours give undefined (the alert keeps its usual look). */
+export function lookOfBlockColor(hex: string | undefined): AlertLook | undefined {
+  switch ((hex ?? '').toUpperCase()) {
+    case '#000000': return 'black';
+    case '#292929': return 'grey';
+    case '#434343': return 'graphite';
+    case '#767676': return 'stone';
+    case '#F5F5F5': return 'white';
+    case '#FF6A00': return 'orange';
+    default: return undefined;
+  }
+}
 
 export interface AlertCard {
   /** Bold: what this is, with the facts ("Deep work starts at 9:00 AM"). */
